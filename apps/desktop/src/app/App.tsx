@@ -20,7 +20,7 @@ export function App() {
     getAppVersion()
       .then(setVersion)
       .catch(() => setVersion(null));
-    // Para el estado del daemon que muestra el inicio (conectado y terminales vivas).
+    // Conecta con el daemon; si se cae, se avisa abajo y se puede reconectar.
     void loadSessions();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));

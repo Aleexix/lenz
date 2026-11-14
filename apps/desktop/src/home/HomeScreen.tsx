@@ -1,9 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import mark from "@/assets/brand/lenz-mark-white.svg";
 import { CanvasIcon, TerminalIcon } from "@/components/ui/icons";
-import { hasBackend } from "@/lib/ipc";
 import { modLabel } from "@/lib/platform";
-import { useCanvasStore } from "@/stores/canvas-store";
 import { OceanBackground } from "./OceanBackground";
 
 type HomeScreenProps = {
@@ -39,7 +37,6 @@ export function HomeScreen({ version }: HomeScreenProps) {
       />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 px-4 text-center">
-        <DaemonStatus />
         <div className="flex flex-col items-center gap-3.5">
           <img src={mark} alt="" className="w-24" />
           <h1 className="m-0 font-semibold text-[clamp(64px,8vw,120px)] text-white leading-[0.9] tracking-[-0.055em]">
@@ -108,33 +105,5 @@ function ViewChoice({ icon, title, description, shortcut, onClick }: ViewChoiceP
         <span className="text-[12.5px] text-ice/60">{description}</span>
       </span>
     </button>
-  );
-}
-
-/** Píldora con el estado de la conexión al daemon. */
-function DaemonStatus() {
-  const status = useCanvasStore((s) => s.status);
-  const count = useCanvasStore((s) => s.nodes.filter((n) => !n.data.exited).length);
-
-  let dot = "bg-ice/40";
-  let text = "modo web · sin daemon";
-  if (hasBackend()) {
-    if (status === "ready") {
-      dot = "bg-emerald-400";
-      text = `daemon conectado · ${count} ${count === 1 ? "terminal viva" : "terminales vivas"}`;
-    } else if (status === "error") {
-      dot = "bg-red-400";
-      text = "sin conexión con el daemon";
-    } else {
-      dot = "bg-amber-400";
-      text = "conectando con el daemon…";
-    }
-  }
-
-  return (
-    <div className="inline-flex items-center gap-2.5 rounded-full border border-electric-400/35 bg-(--ocean-background)/75 px-3.5 py-1.5 font-mono text-[11px] text-electric-400 uppercase tracking-[0.12em]">
-      <span aria-hidden className={`size-1.5 rounded-full ${dot}`} />
-      {text}
-    </div>
   );
 }

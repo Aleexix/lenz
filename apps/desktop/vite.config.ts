@@ -1,11 +1,29 @@
+import { readFile } from "node:fs/promises";
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+/**
+ * Los archivos de `src/vendor/` se copian sin modificar y apuntan a un `.map` que no
+ * viene con ellos; Vite avisaría en cada carga. Se cargan sin esa referencia.
+ */
+function vendorWithoutSourcemaps(): Plugin {
+  return {
+    name: "lenz:vendor-without-sourcemaps",
+    enforce: "pre",
+    async load(id) {
+      const file = id.split("?")[0].replaceAll("\\", "/");
+      if (!file.includes("/src/vendor/") || !file.endsWith(".js")) return null;
+      const code = await readFile(file, "utf8");
+      return code.replace(/^\/\/# sourceMappingURL=.*$/m, "");
+    },
+  };
+}
 
 // Configuración recomendada por Tauri: puerto fijo y sin observar src-tauri.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [vendorWithoutSourcemaps(), react(), tailwindcss()],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
