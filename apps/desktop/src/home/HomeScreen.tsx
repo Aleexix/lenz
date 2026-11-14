@@ -1,18 +1,16 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import mark from "@/assets/brand/lenz-mark-white.svg";
-import { CanvasIcon, TerminalIcon } from "@/components/ui/icons";
-import { modLabel } from "@/lib/platform";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { OceanBackground } from "./OceanBackground";
 
 type HomeScreenProps = {
   version: string | null;
+  /** Se llama al pulsar la flecha para salir del inicio. */
+  onEnter: () => void;
 };
 
-/**
- * Pantalla de inicio: el océano ASCII de fondo y la elección entre Terminales y Lienzo.
- * TODO: las vistas Terminales y Lienzo se rehacen paso a paso; por ahora los botones no navegan.
- */
-export function HomeScreen({ version }: HomeScreenProps) {
+/** Pantalla de inicio: el océano ASCII de fondo y un recuadro con una flecha para entrar. */
+export function HomeScreen({ version, onEnter }: HomeScreenProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   // El océano escucha `pointerdown` en todo el documento para salpicar. Lo cortamos aquí
@@ -42,26 +40,17 @@ export function HomeScreen({ version }: HomeScreenProps) {
           <h1 className="m-0 font-semibold text-[clamp(64px,8vw,120px)] text-white leading-[0.9] tracking-[-0.055em]">
             Lenz
           </h1>
-          <p className="m-0 text-ice/70 text-lg">
-            El sexto sentido de tu código. ¿Cómo quieres trabajar hoy?
-          </p>
+          <p className="m-0 text-ice/70 text-lg">El sexto sentido de tu código.</p>
         </div>
 
-        <fieldset className="pointer-events-auto m-0 flex flex-wrap justify-center gap-3 border-0 p-0">
-          <legend className="sr-only">Elegir vista</legend>
-          <ViewChoice
-            icon={<TerminalIcon />}
-            title="Terminales"
-            description="Pestañas y paneles divididos"
-            shortcut={modLabel("1")}
-          />
-          <ViewChoice
-            icon={<CanvasIcon />}
-            title="Lienzo"
-            description="Tus terminales como nodos"
-            shortcut={modLabel("2")}
-          />
-        </fieldset>
+        <button
+          type="button"
+          onClick={onEnter}
+          aria-label="Entrar"
+          className="group pointer-events-auto flex size-13 items-center justify-center cursor-pointer rounded-[14px] border border-ice/35 bg-navy-900/50 text-ice/90 transition-colors hover:border-electric-400/70 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 motion-reduce:transition-none"
+        >
+          <ArrowRightIcon className="size-5 stroke-[1.75] transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
+        </button>
       </div>
 
       <p className="pointer-events-none absolute bottom-3.5 left-4.5 m-0 font-mono text-[11px] text-ice/35">
@@ -73,37 +62,5 @@ export function HomeScreen({ version }: HomeScreenProps) {
         </p>
       )}
     </div>
-  );
-}
-
-type ViewChoiceProps = {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  shortcut: string;
-  onClick?: () => void;
-};
-
-function ViewChoice({ icon, title, description, shortcut, onClick }: ViewChoiceProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex w-64 max-w-full items-center gap-3.5 rounded-[14px] border border-electric-400/20 bg-navy-900/70 px-3.5 py-3 text-left transition-colors hover:border-electric-400/60 hover:bg-navy-900/90 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none"
-    >
-      <span
-        aria-hidden
-        className="flex size-10 shrink-0 items-center justify-center rounded-[10px] border border-electric-400/30 bg-electric-600/15 text-electric-400 transition-colors group-hover:border-electric-600 group-hover:bg-electric-600 group-hover:text-white motion-reduce:transition-none"
-      >
-        {icon}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2">
-          <span className="font-semibold text-[15px] text-white tracking-[-0.01em]">{title}</span>
-          <span className="ml-auto font-mono text-[10.5px] text-ice/35">{shortcut}</span>
-        </span>
-        <span className="text-[12.5px] text-ice/60">{description}</span>
-      </span>
-    </button>
   );
 }

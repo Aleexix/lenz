@@ -1,4 +1,8 @@
-import type { NodeTypes } from "@xyflow/react";
+import type { EdgeTypes, NodeTypes } from "@xyflow/react";
+import { FlowEdgeView } from "./edges/FlowEdgeView";
+import { NoteNode } from "./nodes/NoteNode";
+import { SquadNode } from "./nodes/SquadNode";
+import { TaskNode } from "./nodes/TaskNode";
 import { TerminalNode } from "./nodes/TerminalNode";
 
 /**
@@ -9,4 +13,11 @@ import { TerminalNode } from "./nodes/TerminalNode";
  */
 export const nodeTypes = {
   terminal: TerminalNode,
+  task: TaskNode,
+  note: NoteNode,
+  squad: SquadNode,
 } satisfies NodeTypes;
+
+export const edgeTypes = {
+  flow: FlowEdgeView,
+} satisfies EdgeTypes;

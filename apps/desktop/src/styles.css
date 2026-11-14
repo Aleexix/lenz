@@ -11,6 +11,10 @@
   --color-electric-600: #2f6bf0;
   --color-electric-400: #5b9bff;
   --color-ice: #eef3fd;
+  /* Estados (lienzo y sesiones): listo, pide atención, error. */
+  --color-ok: #4fd1a1;
+  --color-warn: #f5b94a;
+  --color-err: #ff6b7d;
 
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;

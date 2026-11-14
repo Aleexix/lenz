@@ -1,0 +1,133 @@
+/* Lienzo: ajustes sobre los estilos de React Flow que no se expresan bien con utilidades. */
+
+.lenz-canvas {
+  --edge: rgba(238, 243, 253, 0.4);
+  background: var(--color-navy-950);
+}
+
+.lenz-canvas .react-flow {
+  --xy-background-color: var(--color-navy-950);
+  --xy-controls-button-background-color: var(--color-navy-900);
+  --xy-controls-button-background-color-hover: var(--color-navy-800);
+  --xy-controls-button-color: var(--color-ice);
+  --xy-controls-button-border-color: rgba(91, 155, 255, 0.25);
+  --xy-minimap-background-color: rgba(5, 11, 34, 0.92);
+  --xy-selection-background-color: rgba(91, 155, 255, 0.1);
+  --xy-selection-border: 1px solid var(--color-electric-400);
+  --xy-node-boxshadow-selected: none;
+}
+
+/* Los nodos dibujan su propio marco. */
+.lenz-canvas .react-flow__node {
+  border-radius: 12px;
+}
+
+.lenz-canvas .react-flow__minimap {
+  border: 1px solid rgba(91, 155, 255, 0.25);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.lenz-canvas .react-flow__controls {
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(91, 155, 255, 0.25);
+}
+
+/* ---------- Grupos: solo la barra recibe el mouse; el resto deja pasar clics al lienzo ---------- */
+.lenz-canvas .react-flow__node.lenz-squad {
+  pointer-events: none;
+}
+.lenz-canvas .lenz-squad-head {
+  pointer-events: auto;
+}
+
+/* ---------- Puertos invisibles (sin óvalos en las puntas) ----------
+ * El elemento real es una franja de 2 px pegada al borde: así la línea entra y sale limpia
+ * del marco. Lo visible (y el área para agarrarlo) son pseudo-elementos. */
+.lenz-canvas .react-flow__handle.lenz-port {
+  width: 2px;
+  height: 18px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  transform: translateY(-50%);
+}
+.lenz-canvas .react-flow__handle.lenz-port-out {
+  right: 0;
+  left: auto;
+}
+.lenz-canvas .react-flow__handle.lenz-port-in {
+  left: 0;
+  right: auto;
+}
+.lenz-port::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  background: var(--edge);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.12s,
+    background 0.12s;
+}
+.lenz-port::after {
+  content: "";
+  position: absolute;
+  inset: -6px -12px;
+}
+.lenz-port-out::before {
+  left: -6.5px;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  border-radius: 50%;
+}
+.lenz-port-out:hover::before {
+  opacity: 1;
+  background: var(--color-electric-400);
+}
+.lenz-port-in::before {
+  left: -8px;
+  width: 8px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 3px 0 0 3px;
+}
+.is-connecting .lenz-port-in::before {
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-electric-400) 55%, var(--edge));
+}
+.is-connecting .lenz-port-out::before {
+  opacity: 0;
+}
+
+/* El "+" de salida se esconde mientras se conecta o se arrastra. */
+.is-connecting .lenz-stub,
+.react-flow__node.dragging .lenz-stub {
+  display: none;
+}
+
+/* ---------- Conexiones ---------- */
+.lenz-canvas .react-flow__edge-path.lenz-edge {
+  stroke: var(--edge);
+  stroke-width: 2;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  transition: stroke-width 0.12s;
+}
+.lenz-canvas .react-flow__edge:hover .lenz-edge {
+  stroke-width: 2.75;
+}
+.lenz-canvas .react-flow__edge-path.lenz-edge-selected {
+  stroke: var(--color-electric-400);
+  stroke-width: 2.75;
+  filter: drop-shadow(0 0 6px rgba(91, 155, 255, 0.55));
+}
+.lenz-edge-label {
+  pointer-events: all;
+  cursor: pointer;
+}

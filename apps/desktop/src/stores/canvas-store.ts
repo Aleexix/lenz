@@ -1,41 +1,199 @@
-import { applyNodeChanges, type NodeChange } from "@xyflow/react";
+import {
+  applyEdgeChanges,
+  applyNodeChanges,
+  type EdgeChange,
+  type NodeChange,
+  type Viewport,
+  type XYPosition,
+} from "@xyflow/react";
 import { create } from "zustand";
-import { gridPosition } from "@/canvas/layout";
-import type { LenzNode, TerminalNodeType } from "@/canvas/types";
-import { closeSession, createSession, listSessions, type SessionInfo } from "@/lib/ipc";
+import {
+  gridPosition,
+  NEXT_NODE_GAP,
+  NODE_SIZE,
+  SQUAD_COLORS,
+  SQUAD_MIN_WIDTH,
+  SQUAD_PAD,
+  SQUAD_TOP,
+  snap,
+} from "@/canvas/layout";
+import {
+  type ContentKind,
+  type ContentNode,
+  type FlowEdge,
+  isContent,
+  isSquad,
+  type LenzNode,
+  type SquadNodeType,
+  type TerminalNodeType,
+} from "@/canvas/types";
+import type { SessionInfo } from "@/lib/ipc";
+import { useSessionsStore } from "./sessions-store";
 
-type LoadStatus = "idle" | "loading" | "ready" | "error";
+/** Cómo se engancha un nodo nuevo al resto: después de otro, o en medio de una conexión. */
+export type NodeLink = { from?: string; insertOn?: string };
+
+/** Nodos que se están arrastrando y el grupo sobre el que caerían. */
+type DragPreview = { ids: string[]; target: string | null };
+
+type Toast = { id: number; text: string };
+
+/** Dónde va el nodo que se elija en el menú rápido. */
+export type MenuPlace =
+  /** Centrado en un punto del lienzo (doble clic, dock). */
+  | { kind: "point"; x: number; y: number }
+  /** A la derecha de un nodo, conectado a él (el "+" de su salida). */
+  | { kind: "after"; nodeId: string }
+  /** Donde se soltó una conexión que no llegó a ningún nodo. */
+  | { kind: "drop"; x: number; y: number; from: string }
+  /** En medio de una conexión, partiéndola en dos. */
+  | { kind: "insert"; x: number; y: number; edgeId: string };
+
+type Menu = { clientX: number; clientY: number; place: MenuPlace };
 
 type CanvasState = {
   nodes: LenzNode[];
-  status: LoadStatus;
-  error: string | null;
+  edges: FlowEdge[];
+  /** Nodo abierto en modo foco. */
+  focusId: string | null;
+  dragPreview: DragPreview | null;
+  /** Último viewport, para volver al mismo lugar al cambiar de vista. */
+  viewport: Viewport | null;
+  toast: Toast | null;
+  menu: Menu | null;
+
+  openMenu: (menu: Menu) => void;
+  closeMenu: () => void;
+  /** Crea el nodo elegido en el menú rápido, en su lugar y conectado según `place`. */
+  createAt: (kind: ContentKind, place: MenuPlace) => void;
   onNodesChange: (changes: NodeChange<LenzNode>[]) => void;
-  /** Trae las sesiones vivas del daemon y arma un nodo por cada una. */
-  loadSessions: () => Promise<void>;
-  addTerminal: () => Promise<void>;
-  closeTerminal: (sessionId: string) => Promise<void>;
-  markExited: (sessionId: string, code: number | null) => void;
+  onEdgesChange: (changes: EdgeChange<FlowEdge>[]) => void;
+  connect: (source: string, target: string) => void;
+  /** Crea un nodo. Las terminales abren una sesión en el daemon. */
+  addNode: (kind: ContentKind, position: XYPosition, link?: NodeLink) => Promise<void>;
+  removeNodes: (ids: string[]) => void;
+  patchData: <K extends LenzNode["type"]>(
+    id: string,
+    type: K,
+    patch: Partial<Extract<LenzNode, { type: K }>["data"]>,
+  ) => void;
+  /** Agrupa los nodos seleccionados en un squad nuevo. */
+  groupSelection: () => void;
+  ungroup: (squadId: string) => void;
+  removeFromSquads: (ids: string[]) => void;
+  setDragPreview: (preview: DragPreview | null) => void;
+  /** Suelta los nodos arrastrados: entran al grupo `target` o salen de los que estaban. */
+  commitDrop: (ids: string[], target: string | null) => void;
+  setFocus: (id: string | null) => void;
+  setViewport: (viewport: Viewport) => void;
+  showToast: (text: string) => void;
+  /** Refleja las sesiones del daemon como nodos terminal. */
+  syncSessions: (sessions: SessionInfo[]) => void;
 };
 
-// Tamaño inicial del PTY; la terminal lo ajusta al tamaño real del nodo al montarse.
-const INITIAL_COLS = 100;
-const INITIAL_ROWS = 30;
+const uid = () => crypto.randomUUID().slice(0, 8);
 
-/** Primera celda de la grilla que no ocupa ningún nodo. TODO(fase 2): layout persistido. */
+/** Tamaño real del nodo si ya se midió; si no, el aproximado de su tipo. */
+export function nodeSize(node: LenzNode) {
+  const fallback = isContent(node)
+    ? NODE_SIZE[node.type]
+    : { width: node.width ?? 0, height: node.height ?? 0 };
+  return {
+    width: node.measured?.width ?? node.width ?? fallback.width,
+    height: node.measured?.height ?? node.height ?? fallback.height,
+  };
+}
+
+/** Ajusta el marco de cada grupo a sus nodos (con la vista previa del arrastre, si hay). */
+function fitSquads(nodes: LenzNode[], preview: DragPreview | null): LenzNode[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  let changed = false;
+  const out = nodes.map((node): LenzNode => {
+    if (!isSquad(node)) return node;
+    let ids = node.data.members;
+    if (preview) {
+      ids = ids.filter((id) => !preview.ids.includes(id));
+      if (preview.target === node.id) ids = [...ids, ...preview.ids];
+    }
+    const drop = preview?.target === node.id;
+    const members = ids
+      .map((id) => byId.get(id))
+      .filter((m): m is ContentNode => m !== undefined && isContent(m));
+    const dropChanged = (node.data.drop ?? false) !== drop;
+    // Un grupo vacío conserva su último marco.
+    if (members.length === 0) {
+      if (!dropChanged) return node;
+      changed = true;
+      return { ...node, data: { ...node.data, drop } };
+    }
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
+    for (const m of members) {
+      const { width, height } = nodeSize(m);
+      x0 = Math.min(x0, m.position.x);
+      y0 = Math.min(y0, m.position.y);
+      x1 = Math.max(x1, m.position.x + width);
+      y1 = Math.max(y1, m.position.y + height);
+    }
+    const x = x0 - SQUAD_PAD;
+    const y = y0 - SQUAD_TOP;
+    const width = Math.max(SQUAD_MIN_WIDTH, x1 - x0 + SQUAD_PAD * 2);
+    const height = y1 - y0 + SQUAD_TOP + SQUAD_PAD;
+    if (
+      !dropChanged &&
+      node.position.x === x &&
+      node.position.y === y &&
+      node.width === width &&
+      node.height === height
+    ) {
+      return node;
+    }
+    changed = true;
+    return { ...node, position: { x, y }, width, height, data: { ...node.data, drop } };
+  });
+  return changed ? out : nodes;
+}
+
+/** Quita nodos y todo lo que los referencia (conexiones y pertenencia a grupos). */
+function withoutNodes(nodes: LenzNode[], edges: FlowEdge[], ids: Set<string>) {
+  return {
+    nodes: nodes
+      .filter((n) => !ids.has(n.id))
+      .map((n): LenzNode => {
+        if (!isSquad(n) || !n.data.members.some((id) => ids.has(id))) return n;
+        return { ...n, data: { ...n.data, members: n.data.members.filter((id) => !ids.has(id)) } };
+      }),
+    edges: edges.filter((e) => !ids.has(e.source) && !ids.has(e.target)),
+  };
+}
+
+const flowEdge = (source: string, target: string): FlowEdge => ({
+  id: `e-${uid()}`,
+  source,
+  target,
+  type: "flow",
+});
+
+/** Primera celda de la grilla que no pisa ningún nodo. TODO(fase 2): layout persistido. */
 function freePosition(nodes: LenzNode[]) {
-  const taken = new Set(nodes.map((n) => `${n.position.x},${n.position.y}`));
+  const rects = nodes.filter(isContent).map((n) => ({ ...n.position, ...nodeSize(n) }));
+  const { width, height } = NODE_SIZE.terminal;
   for (let i = 0; ; i++) {
     const p = gridPosition(i);
-    if (!taken.has(`${p.x},${p.y}`)) return p;
+    const hit = rects.some(
+      (r) => p.x < r.x + r.width && p.x + width > r.x && p.y < r.y + r.height && p.y + height > r.y,
+    );
+    if (!hit) return p;
   }
 }
 
-const toNode = (session: SessionInfo, position: { x: number; y: number }): TerminalNodeType => ({
+const terminalNode = (session: SessionInfo, position: XYPosition): TerminalNodeType => ({
   id: session.id,
   type: "terminal",
   position,
-  dragHandle: ".terminal-drag-handle",
+  dragHandle: ".node-drag-handle",
   data: {
     title: session.title,
     sessionId: session.id,
@@ -44,51 +202,309 @@ const toNode = (session: SessionInfo, position: { x: number; y: number }): Termi
   },
 });
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+function nextTaskCode(nodes: LenzNode[]) {
+  let max = 0;
+  for (const n of nodes) {
+    if (n.type !== "task") continue;
+    const num = Number(n.data.code.split("-")[1]);
+    if (num > max) max = num;
+  }
+  return `LNZ-${max + 1}`;
+}
 
-/** Estado del lienzo en la UI: una copia del daemon, nunca la fuente de la verdad. */
+/** Une un nodo nuevo con el resto según `link`. */
+function linkEdges(edges: FlowEdge[], id: string, link: NodeLink | undefined): FlowEdge[] {
+  if (link?.from) return [...edges, flowEdge(link.from, id)];
+  if (link?.insertOn) {
+    const old = edges.find((e) => e.id === link.insertOn);
+    if (!old) return edges;
+    return [...edges.filter((e) => e !== old), flowEdge(old.source, id), flowEdge(id, old.target)];
+  }
+  return edges;
+}
+
+// Terminales que se están cerrando: la sincronización no debe volver a agregarlas.
+const closing = new Set<string>();
+// Dónde poner la próxima terminal que cree el lienzo (la sesión llega por la sincronización).
+let pendingTerminal: { position: XYPosition; link?: NodeLink } | null = null;
+let toastSeq = 0;
+
+/** Estado del lienzo en la UI. Las terminales son una copia del daemon. */
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
-  status: "idle",
-  error: null,
+  edges: [],
+  focusId: null,
+  dragPreview: null,
+  viewport: null,
+  toast: null,
+  menu: null,
 
-  onNodesChange: (changes) => set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) })),
+  openMenu: (menu) => set({ menu }),
+  closeMenu: () => set({ menu: null }),
 
-  loadSessions: async () => {
-    set({ status: "loading", error: null });
-    try {
-      const sessions = await listSessions();
-      set({ nodes: sessions.map((s, i) => toNode(s, gridPosition(i))), status: "ready" });
-    } catch (error) {
-      set({ status: "error", error: message(error) });
+  createAt: (kind, place) => {
+    const { width, height } = NODE_SIZE[kind];
+    set({ menu: null });
+    if (place.kind === "point") {
+      void get().addNode(kind, { x: place.x - width / 2, y: place.y - 20 });
+    } else if (place.kind === "drop") {
+      void get().addNode(kind, { x: place.x, y: place.y - height / 2 }, { from: place.from });
+    } else if (place.kind === "insert") {
+      void get().addNode(
+        kind,
+        { x: place.x - width / 2, y: place.y - height / 2 },
+        { insertOn: place.edgeId },
+      );
+    } else {
+      const from = get().nodes.find((n) => n.id === place.nodeId);
+      if (!from) return;
+      const size = nodeSize(from);
+      void get().addNode(
+        kind,
+        {
+          x: from.position.x + size.width + NEXT_NODE_GAP,
+          y: from.position.y + size.height / 2 - height / 2,
+        },
+        { from: from.id },
+      );
     }
   },
 
-  addTerminal: async () => {
-    try {
-      const session = await createSession(INITIAL_COLS, INITIAL_ROWS);
-      set((s) => ({ nodes: [...s.nodes, toNode(session, freePosition(s.nodes))], error: null }));
-    } catch (error) {
-      set({ error: message(error) });
+  onNodesChange: (changes) => {
+    const s = get();
+    const extra: NodeChange<LenzNode>[] = [];
+    const moving = new Set(changes.filter((c) => c.type === "position").map((c) => c.id));
+    // Al arrastrar un grupo se mueven sus nodos con él.
+    for (const c of changes) {
+      if (c.type !== "position" || !c.position) continue;
+      const squad = s.nodes.find((n) => n.id === c.id);
+      if (!squad || !isSquad(squad)) continue;
+      const dx = c.position.x - squad.position.x;
+      const dy = c.position.y - squad.position.y;
+      if (dx === 0 && dy === 0) continue;
+      for (const id of squad.data.members) {
+        const m = s.nodes.find((n) => n.id === id);
+        if (!m || moving.has(id)) continue;
+        moving.add(id);
+        extra.push({
+          type: "position",
+          id,
+          position: { x: m.position.x + dx, y: m.position.y + dy },
+          dragging: c.dragging,
+        });
+      }
     }
+
+    const removed = new Set(changes.filter((c) => c.type === "remove").map((c) => c.id));
+    const removedTerminals = s.nodes.filter((n) => removed.has(n.id) && n.type === "terminal");
+    let nodes = applyNodeChanges([...changes, ...extra], s.nodes);
+    let edges = s.edges;
+    if (removed.size > 0) ({ nodes, edges } = withoutNodes(nodes, edges, removed));
+    set({ nodes: fitSquads(nodes, s.dragPreview), edges });
+
+    // Borrar una terminal del lienzo termina su proceso, igual que su ✕.
+    for (const n of removedTerminals) {
+      closing.add(n.id);
+      void useSessionsStore
+        .getState()
+        .close(n.id)
+        .finally(() => closing.delete(n.id));
+    }
+    if (removed.has(s.focusId ?? "")) set({ focusId: null });
   },
 
-  closeTerminal: async (sessionId) => {
-    try {
-      await closeSession(sessionId);
-    } catch (error) {
-      // Si el daemon ya no la tiene, igual se quita del lienzo.
-      console.warn("close_session", error);
-    }
-    set({ nodes: get().nodes.filter((n) => n.data.sessionId !== sessionId) });
-  },
+  onEdgesChange: (changes) => set((s) => ({ edges: applyEdgeChanges(changes, s.edges) })),
 
-  markExited: (sessionId, code) =>
+  connect: (source, target) =>
+    set((s) => {
+      if (source === target) return s;
+      if (s.edges.some((e) => e.source === source && e.target === target)) return s;
+      return { edges: [...s.edges, flowEdge(source, target)] };
+    }),
+
+  addNode: async (kind, position, link) => {
+    const pos = { x: snap(position.x), y: snap(position.y) };
+    if (kind === "terminal") {
+      pendingTerminal = { position: pos, link };
+      const session = await useSessionsStore.getState().create();
+      if (!session) {
+        pendingTerminal = null;
+        get().showToast("No se pudo abrir la terminal: lenz-daemon no respondió");
+      }
+      return;
+    }
+    const id = `${kind}-${uid()}`;
+    const node: ContentNode =
+      kind === "task"
+        ? {
+            id,
+            type: "task",
+            position: pos,
+            dragHandle: ".node-drag-handle",
+            data: { code: nextTaskCode(get().nodes), title: "Nueva tarea", items: [] },
+          }
+        : {
+            id,
+            type: "note",
+            position: pos,
+            dragHandle: ".node-drag-handle",
+            data: { text: "" },
+          };
     set((s) => ({
-      nodes: s.nodes.map((n) =>
-        n.data.sessionId === sessionId
-          ? { ...n, data: { ...n.data, exited: true, exitCode: code } }
-          : n,
+      nodes: fitSquads([...s.nodes, node], s.dragPreview),
+      edges: linkEdges(s.edges, id, link),
+    }));
+  },
+
+  removeNodes: (ids) => get().onNodesChange(ids.map((id) => ({ type: "remove", id }))),
+
+  patchData: (id, type, patch) =>
+    set((s) => ({
+      nodes: fitSquads(
+        s.nodes.map((n) =>
+          n.id === id && n.type === type
+            ? ({ ...n, data: { ...n.data, ...patch } } as LenzNode)
+            : n,
+        ),
+        s.dragPreview,
       ),
     })),
+
+  groupSelection: () => {
+    const s = get();
+    const ids = s.nodes.filter((n) => n.selected && isContent(n)).map((n) => n.id);
+    if (ids.length === 0) {
+      s.showToast("Selecciona uno o más nodos para agruparlos (Shift + clic)");
+      return;
+    }
+    const squads = s.nodes.filter(isSquad).length;
+    const squad: SquadNodeType = {
+      id: `squad-${uid()}`,
+      type: "squad",
+      position: { x: 0, y: 0 },
+      width: SQUAD_MIN_WIDTH,
+      height: 200,
+      zIndex: -1,
+      className: "lenz-squad",
+      dragHandle: ".squad-drag-handle",
+      selected: true,
+      data: {
+        title: "Nuevo squad",
+        color: SQUAD_COLORS[squads % SQUAD_COLORS.length] ?? "#5b9bff",
+        members: ids,
+        editTitle: true,
+      },
+    };
+    const picked = new Set(ids);
+    const rest = s.nodes.map((n): LenzNode => {
+      const base = n.selected ? { ...n, selected: false } : n;
+      if (!isSquad(base) || !base.data.members.some((id) => picked.has(id))) return base;
+      return {
+        ...base,
+        data: { ...base.data, members: base.data.members.filter((id) => !picked.has(id)) },
+      };
+    });
+    // Los grupos van primero en la lista: se dibujan debajo de los nodos.
+    set({ nodes: fitSquads([squad, ...rest], s.dragPreview) });
+  },
+
+  ungroup: (squadId) => {
+    const squad = get().nodes.find((n) => n.id === squadId);
+    set((s) => ({ nodes: s.nodes.filter((n) => n.id !== squadId) }));
+    if (squad && isSquad(squad)) get().showToast(`${squad.data.title} desagrupado`);
+  },
+
+  removeFromSquads: (ids) => {
+    const out = new Set(ids);
+    set((s) => ({
+      nodes: fitSquads(
+        s.nodes.map((n): LenzNode => {
+          if (!isSquad(n) || !n.data.members.some((id) => out.has(id))) return n;
+          return {
+            ...n,
+            data: { ...n.data, members: n.data.members.filter((id) => !out.has(id)) },
+          };
+        }),
+        s.dragPreview,
+      ),
+    }));
+    get().showToast("Sacados del grupo");
+  },
+
+  setDragPreview: (preview) =>
+    set((s) => {
+      const same =
+        preview?.target === s.dragPreview?.target &&
+        preview?.ids.join() === s.dragPreview?.ids.join();
+      if (same) return s;
+      return { dragPreview: preview, nodes: fitSquads(s.nodes, preview) };
+    }),
+
+  commitDrop: (ids, target) => {
+    const s = get();
+    const moved = new Set(ids);
+    const before = s.nodes.find(
+      (n): n is SquadNodeType => isSquad(n) && n.data.members.some((id) => moved.has(id)),
+    );
+    const nodes = s.nodes.map((n): LenzNode => {
+      if (!isSquad(n)) return n;
+      const members = n.data.members.filter((id) => !moved.has(id));
+      if (n.id === target) members.push(...ids);
+      return { ...n, data: { ...n.data, members } };
+    });
+    set({ dragPreview: null, nodes: fitSquads(nodes, null) });
+    const into = nodes.find((n) => n.id === target);
+    if (into && isSquad(into) && before?.id !== target) s.showToast(`→ ${into.data.title}`);
+    else if (!target && before) s.showToast(`Fuera de ${before.data.title}`);
+  },
+
+  setFocus: (id) => set({ focusId: id }),
+  setViewport: (viewport) => set({ viewport }),
+  showToast: (text) => set({ toast: { id: ++toastSeq, text } }),
+
+  syncSessions: (sessions) => {
+    const s = get();
+    const alive = new Map(sessions.map((x) => [x.id, x]));
+    const known = new Set(s.nodes.map((n) => n.id));
+    let nodes = s.nodes.map((n): LenzNode => {
+      if (n.type !== "terminal") return n;
+      const info = alive.get(n.id);
+      if (
+        !info ||
+        (info.title === n.data.title &&
+          info.exited === n.data.exited &&
+          info.exitCode === n.data.exitCode)
+      ) {
+        return n;
+      }
+      return {
+        ...n,
+        data: { ...n.data, title: info.title, exited: info.exited, exitCode: info.exitCode },
+      };
+    });
+    if (nodes.every((n, i) => n === s.nodes[i])) nodes = s.nodes;
+    let edges = s.edges;
+    for (const info of sessions) {
+      if (known.has(info.id) || closing.has(info.id)) continue;
+      const placement = pendingTerminal;
+      pendingTerminal = null;
+      nodes = [...nodes, terminalNode(info, placement?.position ?? freePosition(nodes))];
+      edges = linkEdges(edges, info.id, placement?.link);
+    }
+    const gone = new Set(
+      nodes.filter((n) => n.type === "terminal" && !alive.has(n.id)).map((n) => n.id),
+    );
+    if (gone.size > 0) ({ nodes, edges } = withoutNodes(nodes, edges, gone));
+    if (nodes === s.nodes && edges === s.edges) return;
+    set({
+      nodes: fitSquads(nodes, s.dragPreview),
+      edges,
+      focusId: s.focusId && gone.has(s.focusId) ? null : s.focusId,
+    });
+  },
 }));
+
+// Las sesiones del daemon se reflejan en el lienzo apenas cambian.
+useSessionsStore.subscribe((state, prev) => {
+  if (state.sessions !== prev.sessions) useCanvasStore.getState().syncSessions(state.sessions);
+});

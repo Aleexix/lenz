@@ -35,3 +35,81 @@ export function CanvasIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** Flecha hacia la derecha. */
+export function ArrowRightIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+/** Tarea: casilla marcada. */
+export function TaskIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M8.5 12.5l2.5 2.5 4.5-5" />
+    </svg>
+  );
+}
+
+/** Nota: hoja con esquina doblada. */
+export function NoteIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M6 3.5h8.5L19 8v12.5H6z" />
+      <path d="M14 3.5V8.5h5M9 13h6M9 16.5h4" />
+    </svg>
+  );
+}
+
+/** Grupo: marco punteado con dos ventanas. */
+export function GroupIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <rect x="2.5" y="3.5" width="19" height="17" rx="3" strokeDasharray="3 2.5" />
+      <rect x="6" y="9" width="5" height="7" rx="1" />
+      <rect x="13" y="9" width="5" height="7" rx="1" />
+    </svg>
+  );
+}
+
+/** Más. */
+export function PlusIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+/** Cerrar (equis). */
+export function CloseIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
+/** Abrir en grande. */
+export function ExpandIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+    </svg>
+  );
+}
+
+/** Lupa. */
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4 4" />
+    </svg>
+  );
+}

@@ -16,7 +16,8 @@ function vendorWithoutSourcemaps(): Plugin {
       const file = id.split("?")[0].replaceAll("\\", "/");
       if (!file.includes("/src/vendor/") || !file.endsWith(".js")) return null;
       const code = await readFile(file, "utf8");
-      return code.replace(/^\/\/# sourceMappingURL=.*$/m, "");
+      // `g`: algunos archivos (p. ej. AsciiOcean.js) traen la referencia más de una vez.
+      return code.replace(/^\/\/# sourceMappingURL=.*$/gm, "");
     },
   };
 }

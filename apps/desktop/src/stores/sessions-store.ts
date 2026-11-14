@@ -1,0 +1,67 @@
+import { create } from "zustand";
+import { closeSession, createSession, listSessions, type SessionInfo } from "@/lib/ipc";
+
+type LoadStatus = "idle" | "loading" | "ready" | "error";
+
+type SessionsState = {
+  sessions: SessionInfo[];
+  status: LoadStatus;
+  error: string | null;
+  /** Trae las sesiones vivas del daemon. */
+  load: () => Promise<void>;
+  /** Abre una sesión nueva en el daemon y la agrega a la copia local. */
+  create: () => Promise<SessionInfo | null>;
+  /** Termina el proceso de la sesión y la quita. */
+  close: (sessionId: string) => Promise<void>;
+  markExited: (sessionId: string, code: number | null) => void;
+};
+
+// Tamaño inicial del PTY; la terminal lo ajusta al tamaño real de su vista al montarse.
+const INITIAL_COLS = 100;
+const INITIAL_ROWS = 30;
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Sesiones de terminal: una copia del daemon, nunca la fuente de la verdad. */
+export const useSessionsStore = create<SessionsState>((set, get) => ({
+  sessions: [],
+  status: "idle",
+  error: null,
+
+  load: async () => {
+    set({ status: "loading", error: null });
+    try {
+      set({ sessions: await listSessions(), status: "ready" });
+    } catch (error) {
+      set({ status: "error", error: message(error) });
+    }
+  },
+
+  create: async () => {
+    try {
+      const session = await createSession(INITIAL_COLS, INITIAL_ROWS);
+      set((s) => ({ sessions: [...s.sessions, session], error: null }));
+      return session;
+    } catch (error) {
+      set({ error: message(error) });
+      return null;
+    }
+  },
+
+  close: async (sessionId) => {
+    try {
+      await closeSession(sessionId);
+    } catch (error) {
+      // Si el daemon ya no la tiene, igual se quita de la copia local.
+      console.warn("close_session", error);
+    }
+    set({ sessions: get().sessions.filter((s) => s.id !== sessionId) });
+  },
+
+  markExited: (sessionId, code) =>
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === sessionId ? { ...x, exited: true, exitCode: code } : x,
+      ),
+    })),
+}));

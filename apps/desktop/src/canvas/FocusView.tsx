@@ -1,0 +1,141 @@
+import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { CloseIcon } from "@/components/ui/icons";
+import { useCanvasStore } from "@/stores/canvas-store";
+import { useSessionsStore } from "@/stores/sessions-store";
+import { TerminalView } from "@/terminal/TerminalView";
+import { KindBadge } from "./nodes/NodeWindow";
+import { NoteBody } from "./nodes/NoteBody";
+import { TaskBody } from "./nodes/TaskBody";
+import { KIND_LABEL } from "./relations";
+import { type ContentNode, isContent, isSquad, noteTitle } from "./types";
+
+const titleOf = (node: ContentNode) =>
+  node.type === "note" ? noteTitle(node.data) : node.data.title;
+
+/** Estado resumido de un nodo para la lista lateral. */
+function dotOf(node: ContentNode) {
+  if (node.type === "terminal") return node.data.exited ? "bg-ok" : "bg-electric-400";
+  if (node.type === "task") {
+    const { items } = node.data;
+    return items.length > 0 && items.every((i) => i.done) ? "bg-ok" : "bg-ice/35";
+  }
+  return "bg-warn";
+}
+
+/**
+ * Modo foco: un nodo en grande sobre el lienzo, con la lista de sus vecinos (los de su grupo,
+ * o todo el lienzo si no está en ninguno) para saltar entre ellos. Esc para volver.
+ */
+export function FocusView() {
+  const focusId = useCanvasStore((s) => s.focusId);
+  const setFocus = useCanvasStore((s) => s.setFocus);
+  const node = useCanvasStore((s) => s.nodes.find((n) => n.id === s.focusId));
+  const squad = useCanvasStore((s) =>
+    s.nodes.find((n) => isSquad(n) && n.data.members.includes(s.focusId ?? "")),
+  );
+  const list = useCanvasStore(
+    useShallow((s) => {
+      const group = s.nodes.find((n) => isSquad(n) && n.data.members.includes(s.focusId ?? ""));
+      const ids = group && isSquad(group) ? new Set(group.data.members) : null;
+      return s.nodes.filter((n): n is ContentNode => isContent(n) && (!ids || ids.has(n.id)));
+    }),
+  );
+  const markExited = useSessionsStore((s) => s.markExited);
+
+  useEffect(() => {
+    if (!focusId) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Dentro de la terminal, Esc es del programa (vim, el agente…), no del foco.
+      const inTerminal = e.target instanceof HTMLElement && e.target.closest(".xterm") !== null;
+      if (e.key === "Escape" && !inTerminal) setFocus(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusId, setFocus]);
+
+  if (!node || !isContent(node)) return null;
+
+  return (
+    <div
+      className="absolute inset-0 z-30 flex gap-3.5 bg-navy-975/80 p-[22px] backdrop-blur-[6px]"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) setFocus(null);
+      }}
+    >
+      <aside className="flex w-[236px] flex-none flex-col overflow-hidden rounded-xl border border-electric-400/30 bg-navy-950">
+        <header className="flex items-center gap-[9px] border-electric-400/15 border-b px-3.5 py-[13px]">
+          {squad && isSquad(squad) ? (
+            <>
+              <span
+                className="size-3 flex-none rounded"
+                style={{ background: squad.data.color }}
+                aria-hidden
+              />
+              <b className="truncate font-semibold text-[13.5px]">{squad.data.title}</b>
+            </>
+          ) : (
+            <b className="truncate font-semibold text-[13.5px]">Lienzo</b>
+          )}
+        </header>
+        <ul className="m-0 flex flex-1 list-none flex-col gap-0.5 overflow-y-auto p-1.5">
+          {list.map((n) => (
+            <li key={n.id}>
+              <button
+                type="button"
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2 py-[7px] text-left text-[12.5px] ${n.id === node.id ? "border-electric-400/40 bg-navy-800 text-ice" : "border-transparent bg-transparent text-ice/60 hover:bg-navy-900 hover:text-ice"}`}
+                onClick={() => setFocus(n.id)}
+              >
+                <KindBadge kind={n.type} />
+                <span className="min-w-0 flex-1 truncate">{titleOf(n)}</span>
+                <span className={`size-[7px] flex-none rounded-full ${dotOf(n)}`} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <footer className="flex items-center gap-1.5 border-electric-400/15 border-t px-3.5 py-2.5 text-[11.5px] text-ice/35">
+          <kbd className="rounded border border-electric-400/30 bg-navy-950 px-[5px] font-mono text-[10.5px]">
+            Esc
+          </kbd>
+          fuera de la terminal para volver
+        </footer>
+      </aside>
+
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-electric-400 bg-navy-900 shadow-[0_0_0_3px_rgba(91,155,255,0.25)]">
+        <header className="flex min-w-0 items-center gap-2 border-navy-800 border-b px-3 py-2.5 text-[13.5px]">
+          <KindBadge kind={node.type} />
+          <span className="flex-none font-mono text-[10px] text-ice/35 uppercase tracking-[0.08em]">
+            {KIND_LABEL[node.type]}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-semibold">{titleOf(node)}</span>
+          <button
+            type="button"
+            className="flex-none cursor-pointer rounded-[5px] border-0 bg-transparent p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
+            aria-label="Cerrar modo foco"
+            title="Cerrar (Esc)"
+            onClick={() => setFocus(null)}
+          >
+            <CloseIcon className="size-4" />
+          </button>
+        </header>
+        {node.type === "terminal" ? (
+          <div className="min-h-0 flex-1 bg-navy-950 p-3">
+            <TerminalView
+              key={node.id}
+              sessionId={node.data.sessionId}
+              onExit={(code) => markExited(node.data.sessionId, code)}
+            />
+          </div>
+        ) : node.type === "task" ? (
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TaskBody id={node.id} data={node.data} size="big" />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <NoteBody id={node.id} data={node.data} size="big" />
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

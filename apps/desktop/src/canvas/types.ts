@@ -1,4 +1,4 @@
-import type { Node } from "@xyflow/react";
+import type { Edge, Node } from "@xyflow/react";
 
 export type TerminalNodeData = {
   title: string;
@@ -8,7 +8,50 @@ export type TerminalNodeData = {
   exitCode: number | null;
 };
 
-export type TerminalNodeType = Node<TerminalNodeData, "terminal">;
+export type TaskItem = { id: string; text: string; done: boolean };
 
-/** Unión de todos los nodos del lienzo. Agrega aquí: note, diff, ascii, group… */
-export type LenzNode = TerminalNodeType;
+export type TaskNodeData = {
+  /** Código corto visible, p. ej. `LNZ-3`. */
+  code: string;
+  title: string;
+  items: TaskItem[];
+};
+
+export type NoteNodeData = {
+  text: string;
+};
+
+/** Título visible de una nota: su primera línea. */
+export const noteTitle = (data: NoteNodeData): string =>
+  data.text
+    .split("\n")
+    .find((line) => line.trim())
+    ?.trim() ?? "Nota nueva";
+
+export type SquadNodeData = {
+  title: string;
+  color: string;
+  /** Ids de los nodos que agrupa. El marco se ajusta solo a ellos. */
+  members: string[];
+  /** Resalta el grupo mientras se arrastra un nodo encima. */
+  drop?: boolean;
+  /** Pone el cursor en el título al crearlo. */
+  editTitle?: boolean;
+};
+
+export type TerminalNodeType = Node<TerminalNodeData, "terminal">;
+export type TaskNodeType = Node<TaskNodeData, "task">;
+export type NoteNodeType = Node<NoteNodeData, "note">;
+export type SquadNodeType = Node<SquadNodeData, "squad">;
+
+/** Nodos que se conectan entre sí (los grupos solo los envuelven). */
+export type ContentNode = TerminalNodeType | TaskNodeType | NoteNodeType;
+export type ContentKind = ContentNode["type"];
+
+/** Unión de todos los nodos del lienzo. */
+export type LenzNode = ContentNode | SquadNodeType;
+
+export type FlowEdge = Edge<Record<string, never>, "flow">;
+
+export const isContent = (node: LenzNode): node is ContentNode => node.type !== "squad";
+export const isSquad = (node: LenzNode): node is SquadNodeType => node.type === "squad";
