@@ -105,6 +105,19 @@ export function formatTokens(n: number): string {
   return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)} M`;
 }
 
+/** "en 2 h 13 min · 14:30" o, si falta más de un día, "el lun 09:00". */
+export function resetsIn(at: number, now = Date.now()): string {
+  const min = Math.max(0, Math.round((at - now) / 60_000));
+  const clock = new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit" }).format(at);
+  if (min >= 24 * 60) {
+    const day = new Intl.DateTimeFormat("es", { weekday: "short" }).format(at);
+    return `el ${day.replace(".", "")} ${clock}`;
+  }
+  const h = Math.floor(min / 60);
+  const left = h > 0 ? `${h} h ${min % 60} min` : `${min} min`;
+  return `en ${left} · ${clock}`;
+}
+
 /** "hace 3 min", "hace 2 h", "ahora". */
 export function timeAgo(ms: number, now = Date.now()): string {
   const min = Math.floor((now - ms) / 60_000);

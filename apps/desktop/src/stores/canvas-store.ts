@@ -65,6 +65,18 @@ type CanvasState = {
   menu: Menu | null;
   /** Ya se leyó el lienzo guardado: desde aquí cada cambio se guarda en el daemon. */
   restored: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+
+  /**
+   * Guarda el estado actual para poder deshacer lo que viene. Con `key`, varios cambios
+   * seguidos con la misma clave (p. ej. escribir en una nota) cuentan como uno solo.
+   */
+  record: (key?: string) => void;
+  undo: () => void;
+  redo: () => void;
+  /** Olvida el historial (al cargar un lienzo guardado). */
+  clearHistory: () => void;
 
   /** Trae el lienzo guardado en el daemon. Se llama una vez al arrancar. */
   restore: () => Promise<void>;
@@ -75,6 +87,10 @@ type CanvasState = {
   onNodesChange: (changes: NodeChange<LenzNode>[]) => void;
   onEdgesChange: (changes: EdgeChange<FlowEdge>[]) => void;
   connect: (source: string, target: string) => void;
+  /** Crea varias conexiones de una vez (se deshacen juntas). Ignora repetidas y a sí mismo. */
+  connectMany: (pairs: [string, string][]) => void;
+  /** Cambia el texto de una conexión. Vacío = vuelve al nombre de la relación. */
+  renameEdge: (id: string, label: string) => void;
   /** Crea un nodo. Las terminales abren una sesión en el daemon. */
   addNode: (kind: ContentKind, position: XYPosition, link?: NodeLink) => Promise<void>;
   removeNodes: (ids: string[]) => void;
@@ -247,6 +263,46 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   toast: null,
   menu: null,
   restored: false,
+  canUndo: false,
+  canRedo: false,
+
+  record: (key) => {
+    const now = Date.now();
+    if (key && key === lastKey && now - lastAt < COALESCE_MS) {
+      lastAt = now;
+      return;
+    }
+    lastKey = key ?? null;
+    lastAt = now;
+    const { nodes, edges } = get();
+    past.push({ nodes, edges });
+    if (past.length > HISTORY_LIMIT) past.shift();
+    future.length = 0;
+    set({ canUndo: true, canRedo: false });
+  },
+
+  clearHistory: () => {
+    past.length = 0;
+    future.length = 0;
+    lastKey = null;
+    set({ canUndo: false, canRedo: false });
+  },
+
+  undo: () => {
+    const snapshot = past.pop();
+    if (!snapshot) return;
+    const { nodes, edges } = get();
+    future.push({ nodes, edges });
+    applySnapshot(snapshot, "Deshecho");
+  },
+
+  redo: () => {
+    const snapshot = future.pop();
+    if (!snapshot) return;
+    const { nodes, edges } = get();
+    past.push({ nodes, edges });
+    applySnapshot(snapshot, "Rehecho");
+  },
 
   restore: async () => {
     if (!hasBackend() || get().restored) return;
@@ -265,6 +321,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       console.warn("load_canvas", error);
       return;
     }
+    get().clearHistory();
     set({ restored: true });
     // Ajusta las terminales guardadas a las sesiones vivas (si ya llegaron del daemon).
     const sessions = useSessionsStore.getState();
@@ -328,6 +385,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
 
     const removed = new Set(changes.filter((c) => c.type === "remove").map((c) => c.id));
+    if (removed.size > 0) s.record();
     const removedTerminals = s.nodes.filter((n) => removed.has(n.id) && n.type === "terminal");
     let nodes = applyNodeChanges([...changes, ...extra], s.nodes);
     let edges = s.edges;
@@ -345,16 +403,41 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (removed.has(s.focusId ?? "")) set({ focusId: null });
   },
 
-  onEdgesChange: (changes) => set((s) => ({ edges: applyEdgeChanges(changes, s.edges) })),
+  onEdgesChange: (changes) => {
+    if (changes.some((c) => c.type === "remove")) get().record();
+    set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
+  },
 
-  connect: (source, target) =>
-    set((s) => {
-      if (source === target) return s;
-      if (s.edges.some((e) => e.source === source && e.target === target)) return s;
-      return { edges: [...s.edges, flowEdge(source, target)] };
-    }),
+  connect: (source, target) => get().connectMany([[source, target]]),
+
+  renameEdge: (id, label) => {
+    const edge = get().edges.find((e) => e.id === id);
+    const next = label.trim().slice(0, 60);
+    if (!edge || (edge.data?.label ?? "") === next) return;
+    get().record();
+    set((s) => ({
+      edges: s.edges.map((e) => (e.id === id ? { ...e, data: next ? { label: next } : {} } : e)),
+    }));
+  },
+
+  connectMany: (pairs) => {
+    const s = get();
+    const have = new Set(s.edges.map((e) => `${e.source}>${e.target}`));
+    const added: FlowEdge[] = [];
+    for (const [source, target] of pairs) {
+      const key = `${source}>${target}`;
+      if (source === target || have.has(key)) continue;
+      have.add(key);
+      added.push(flowEdge(source, target));
+    }
+    if (added.length === 0) return;
+    s.record();
+    set({ edges: [...s.edges, ...added] });
+    if (added.length > 1) s.showToast(`${added.length} conexiones creadas`);
+  },
 
   addNode: async (kind, position, link) => {
+    get().record();
     const pos = { x: snap(position.x), y: snap(position.y) };
     if (kind === "terminal") {
       pendingTerminal = { position: pos, link };
@@ -389,6 +472,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   seedExample: (center, withTerminal) => {
+    get().record();
     const noteId = `note-${uid()}`;
     const taskId = `task-${uid()}`;
     const left = center.x - (withTerminal ? 760 : 330);
@@ -437,7 +521,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   removeNodes: (ids) => get().onNodesChange(ids.map((id) => ({ type: "remove", id }))),
 
-  patchData: (id, type, patch) =>
+  patchData: (id, type, patch) => {
+    // `editTitle` es solo de la interfaz: no cuenta como un cambio que se pueda deshacer.
+    if (Object.keys(patch).some((k) => k !== "editTitle")) get().record(`patch:${id}`);
     set((s) => ({
       nodes: fitSquads(
         s.nodes.map((n) =>
@@ -447,7 +533,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         ),
         s.dragPreview,
       ),
-    })),
+    }));
+  },
 
   groupSelection: () => {
     const s = get();
@@ -456,6 +543,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       s.showToast("Selecciona uno o más nodos para agruparlos (Shift + clic)");
       return;
     }
+    s.record();
     const squads = s.nodes.filter(isSquad).length;
     const squad: SquadNodeType = {
       id: `squad-${uid()}`,
@@ -488,12 +576,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   ungroup: (squadId) => {
+    get().record();
     const squad = get().nodes.find((n) => n.id === squadId);
     set((s) => ({ nodes: s.nodes.filter((n) => n.id !== squadId) }));
     if (squad && isSquad(squad)) get().showToast(`${squad.data.title} desagrupado`);
   },
 
   removeFromSquads: (ids) => {
+    get().record();
     const out = new Set(ids);
     set((s) => ({
       nodes: fitSquads(
@@ -582,6 +672,41 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
   },
 }));
+
+// ---------- Deshacer / rehacer ----------
+type Snapshot = { nodes: LenzNode[]; edges: FlowEdge[] };
+const HISTORY_LIMIT = 100;
+/** Cambios con la misma clave dentro de este tiempo se deshacen juntos (p. ej. al escribir). */
+const COALESCE_MS = 1200;
+const past: Snapshot[] = [];
+const future: Snapshot[] = [];
+let lastKey: string | null = null;
+let lastAt = 0;
+
+/** Vuelve a un estado guardado. Las terminales se ajustan a las sesiones vivas del daemon. */
+function applySnapshot(snapshot: Snapshot, label: string) {
+  lastKey = null;
+  const store = useCanvasStore.getState();
+  const nodes = snapshot.nodes.map((n): LenzNode => (n.selected ? { ...n, selected: false } : n));
+  useCanvasStore.setState({
+    nodes: fitSquads(nodes, null),
+    edges: snapshot.edges,
+    dragPreview: null,
+    canUndo: past.length > 0,
+    canRedo: future.length > 0,
+  });
+  const sessions = useSessionsStore.getState();
+  // Un proceso que ya terminó no se puede revivir: esa terminal no vuelve.
+  const lost = nodes.some(
+    (n) => n.type === "terminal" && !sessions.sessions.some((x) => x.id === n.id),
+  );
+  if (sessions.status === "ready") store.syncSessions(sessions.sessions);
+  const { focusId } = useCanvasStore.getState();
+  if (focusId && !useCanvasStore.getState().nodes.some((n) => n.id === focusId)) {
+    useCanvasStore.setState({ focusId: null });
+  }
+  store.showToast(lost ? `${label} · la terminal cerrada no se puede recuperar` : label);
+}
 
 // Guardado automático: un momento después del último cambio, el lienzo va al daemon.
 const SAVE_DELAY_MS = 600;

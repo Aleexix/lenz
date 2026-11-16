@@ -5,6 +5,7 @@
 //! - `lenz-daemon --build-id <id>`: lo lanza la app.
 //! - `lenz-daemon --stop`: apaga el daemon que esté corriendo (útil en desarrollo).
 
+mod claude_limits;
 mod emulator;
 mod git;
 mod hooks;
@@ -22,6 +23,11 @@ use tracing_subscriber::EnvFilter;
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Lo ejecuta Claude Code como su línea de estado: sin runtime ni logs, debe ser instantáneo.
+    if args.iter().any(|a| a == "--statusline") {
+        claude_limits::run_statusline();
+        return Ok(());
+    }
     let runtime = tokio::runtime::Runtime::new()?;
 
     if args.iter().any(|a| a == "--stop") {

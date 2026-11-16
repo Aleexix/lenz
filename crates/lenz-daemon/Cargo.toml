@@ -12,7 +12,8 @@ anyhow.workspace = true
 dirs.workspace = true
 portable-pty.workspace = true
 rusqlite.workspace = true
-serde_json.workspace = true
+# `preserve_order`: al editar ~/.claude/settings.json se respeta el orden de sus claves.
+serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true

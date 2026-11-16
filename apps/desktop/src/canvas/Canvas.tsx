@@ -10,8 +10,10 @@ import {
   ReactFlowProvider,
   useReactFlow,
 } from "@xyflow/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { hasBackend } from "@/lib/ipc";
+import { hasMod } from "@/lib/platform";
 import { nodeSize, useCanvasStore } from "@/stores/canvas-store";
 import "./canvas.css";
 import { CanvasDock } from "./CanvasDock";
@@ -19,6 +21,7 @@ import { CanvasEmpty } from "./CanvasEmpty";
 import { CanvasToast } from "./CanvasToast";
 import { CanvasUsage } from "./CanvasUsage";
 import { FocusView } from "./FocusView";
+import { FlowHighlightContext, flowOf, NO_HIGHLIGHT } from "./flow-highlight";
 import { SNAP, SQUAD_PAD, SQUAD_TOP } from "./layout";
 import { edgeTypes, nodeTypes } from "./node-types";
 import { QuickMenu } from "./QuickMenu";
@@ -38,6 +41,8 @@ export function Canvas() {
 type SquadFrame = { id: string; x: number; y: number; width: number; height: number };
 
 const DROP_MARGIN = 30;
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 1.5;
 
 /** ¿El evento viene de un campo de texto o de una terminal? Entonces no es un atajo. */
 const isTyping = (target: EventTarget | null) =>
@@ -61,8 +66,20 @@ function FlowCanvas() {
   const commitDrop = useCanvasStore((s) => s.commitDrop);
   const groupSelection = useCanvasStore((s) => s.groupSelection);
   const setFocus = useCanvasStore((s) => s.setFocus);
+  const record = useCanvasStore((s) => s.record);
+  const undo = useCanvasStore((s) => s.undo);
+  const redo = useCanvasStore((s) => s.redo);
+  // Con un solo nodo seleccionado, se ilumina su flujo y se atenúa el resto.
+  const selected = useCanvasStore(
+    useShallow((s) => s.nodes.filter((n) => n.selected && isContent(n)).map((n) => n.id)),
+  );
+  const highlight = useMemo(
+    () => (selected.length === 1 && selected[0] ? flowOf(selected[0], edges) : NO_HIGHLIGHT),
+    [selected, edges],
+  );
   const seedExample = useCanvasStore((s) => s.seedExample);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, getViewport, setViewport: moveViewport } = useReactFlow();
+  const connectMany = useCanvasStore((s) => s.connectMany);
   const containerRef = useRef<HTMLDivElement>(null);
   const [connecting, setConnecting] = useState(false);
   const frames = useRef<SquadFrame[]>([]);
@@ -83,10 +100,45 @@ function FlowCanvas() {
     [center, createAt],
   );
 
+  // Pellizcar con dos dedos (Ctrl + rueda) encima de una terminal o de un texto también hace
+  // zoom del lienzo. React Flow lo ignora sobre `nowheel`; aquí lo hacemos nosotros.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || !(e.target instanceof Element)) return;
+      if (!e.target.closest(".react-flow__node .nowheel")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = el.getBoundingClientRect();
+      const { x, y, zoom } = getViewport();
+      const factor = 2 ** (-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002) * 10);
+      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+      // El punto bajo los dedos se queda quieto.
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const k = next / zoom;
+      moveViewport({ x: px - (px - x) * k, y: py - (py - y) * k, zoom: next });
+    };
+    el.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => el.removeEventListener("wheel", onWheel, { capture: true });
+  }, [getViewport, moveViewport]);
+
   // Atajos de una tecla (sin modificadores) mientras no se escribe en ningún lado.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      if (isTyping(e.target)) return;
+      // Deshacer / rehacer: Mod+Z, Mod+Shift+Z o Mod+Y. En un campo de texto deshace el texto.
+      if (hasMod(e) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === "z" || key === "y") {
+          e.preventDefault();
+          if (key === "y" || e.shiftKey) redo();
+          else undo();
+        }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
       const kind = SHORTCUT_KIND[key];
       if (kind) {
@@ -99,7 +151,7 @@ function FlowCanvas() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [createInCenter, groupSelection]);
+  }, [createInCenter, groupSelection, undo, redo]);
 
   const onConnectEnd: OnConnectEnd = (event, state) => {
     setConnecting(false);
@@ -116,6 +168,8 @@ function FlowCanvas() {
   };
 
   const onNodeDragStart: OnNodeDrag<LenzNode> = (_e, _node, dragged) => {
+    // Mover nodos se puede deshacer: se guarda cómo estaban antes de arrastrar.
+    record();
     const ids = new Set(dragged.map((n) => n.id));
     const all = useCanvasStore.getState().nodes;
     frames.current = all.filter(isSquad).map((squad) => {
@@ -186,73 +240,89 @@ function FlowCanvas() {
   return (
     <div
       ref={containerRef}
-      className={`lenz-canvas relative h-full ${connecting ? "is-connecting" : ""}`}
+      className={`lenz-canvas relative h-full ${connecting ? "is-connecting" : ""} ${highlight.active ? "is-highlighting" : ""}`}
     >
-      <ReactFlow<LenzNode, (typeof edges)[number]>
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={(c) => connect(c.source, c.target)}
-        onConnectStart={() => setConnecting(true)}
-        onConnectEnd={onConnectEnd}
-        onNodeDragStart={onNodeDragStart}
-        onNodeDrag={onNodeDrag}
-        onNodeDragStop={onNodeDragStop}
-        onNodeDoubleClick={(e, node) => {
-          // Doble clic en la barra de título de un nodo: modo foco.
-          const target = e.target as HTMLElement;
-          if (!isContent(node) || target.closest("button, input, textarea")) return;
-          if (target.closest(".node-drag-handle")) setFocus(node.id);
-        }}
-        onPaneClick={(e) => {
-          if (e.detail !== 2) {
-            closeMenu();
-            return;
-          }
-          // Doble clic en el fondo: menú para crear un nodo ahí.
-          const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-          openMenu({ clientX: e.clientX, clientY: e.clientY, place: { kind: "point", ...p } });
-        }}
-        onMoveEnd={(_e, vp) => setViewport(vp)}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        defaultViewport={viewport ?? undefined}
-        fitView={viewport === null}
-        // Nunca agrandar por encima de 1: las terminales se ven nítidas solo a escala real.
-        fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
-        minZoom={0.2}
-        maxZoom={1.5}
-        snapToGrid
-        snapGrid={[SNAP, SNAP]}
-        zoomOnDoubleClick={false}
-        elevateNodesOnSelect={false}
-        selectionKeyCode="Shift"
-        multiSelectionKeyCode={["Shift", "Meta", "Control"]}
-        deleteKeyCode={["Delete", "Backspace"]}
-        connectionLineType={ConnectionLineType.Bezier}
-        connectionLineStyle={{ stroke: "var(--color-electric-400)", strokeWidth: 2 }}
-        connectionRadius={36}
-        colorMode="dark"
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1}
-          color="rgba(91,155,255,0.2)"
-        />
-        <Controls showInteractive={false} position="bottom-right" />
-        <MiniMap<LenzNode>
-          pannable
-          zoomable
-          position="top-right"
-          nodeColor={(n) => (isSquad(n) ? "transparent" : "#1a2f6e")}
-          nodeStrokeColor={(n) => (isSquad(n) ? n.data.color : "#5b9bff")}
-          maskColor="rgba(5,11,34,0.7)"
-        />
-        <SelectionToolbar />
-      </ReactFlow>
+      <FlowHighlightContext.Provider value={highlight}>
+        <ReactFlow<LenzNode, (typeof edges)[number]>
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={(c) => {
+            // Si el origen (o el destino) es parte de una selección de varios, se conectan todos.
+            const ids = new Set(selected);
+            if (ids.size > 1 && ids.has(c.source) && !ids.has(c.target)) {
+              connectMany([...ids].map((id): [string, string] => [id, c.target]));
+            } else if (ids.size > 1 && ids.has(c.target) && !ids.has(c.source)) {
+              connectMany([...ids].map((id): [string, string] => [c.source, id]));
+            } else {
+              connect(c.source, c.target);
+            }
+          }}
+          onConnectStart={() => setConnecting(true)}
+          onConnectEnd={onConnectEnd}
+          onNodeDragStart={onNodeDragStart}
+          onNodeDrag={onNodeDrag}
+          onNodeDragStop={onNodeDragStop}
+          onNodeDoubleClick={(e, node) => {
+            // Doble clic en la barra de título de un nodo: modo foco.
+            const target = e.target as HTMLElement;
+            if (!isContent(node) || target.closest("button, input, textarea")) return;
+            if (target.closest(".node-drag-handle")) setFocus(node.id);
+          }}
+          onPaneClick={(e) => {
+            if (e.detail !== 2) {
+              closeMenu();
+              return;
+            }
+            // Doble clic en el fondo: menú para crear un nodo ahí.
+            const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+            openMenu({ clientX: e.clientX, clientY: e.clientY, place: { kind: "point", ...p } });
+          }}
+          onMoveEnd={(_e, vp) => setViewport(vp)}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          defaultViewport={viewport ?? undefined}
+          fitView={viewport === null}
+          // Nunca agrandar por encima de 1: las terminales se ven nítidas solo a escala real.
+          fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
+          snapToGrid
+          snapGrid={[SNAP, SNAP]}
+          zoomOnDoubleClick={false}
+          // Panel táctil: dos dedos mueven el lienzo y pellizcar hace zoom (como Figma o n8n).
+          // Con mouse: la rueda mueve y Ctrl + rueda hace zoom.
+          panOnScroll
+          zoomOnPinch
+          elevateNodesOnSelect={false}
+          selectionKeyCode="Shift"
+          multiSelectionKeyCode={["Shift", "Meta", "Control"]}
+          deleteKeyCode={["Delete", "Backspace"]}
+          connectionLineType={ConnectionLineType.Bezier}
+          connectionLineStyle={{ stroke: "var(--color-electric-400)", strokeWidth: 2 }}
+          connectionRadius={36}
+          colorMode="dark"
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={24}
+            size={1}
+            color="rgba(91,155,255,0.2)"
+          />
+          <Controls showInteractive={false} position="bottom-right" />
+          <MiniMap<LenzNode>
+            pannable
+            zoomable
+            position="top-right"
+            nodeColor={(n) => (isSquad(n) ? "transparent" : "#1a2f6e")}
+            nodeStrokeColor={(n) => (isSquad(n) ? n.data.color : "#5b9bff")}
+            maskColor="rgba(5,11,34,0.7)"
+          />
+          <SelectionToolbar />
+        </ReactFlow>
+      </FlowHighlightContext.Provider>
 
       <CanvasUsage />
       <CanvasDock onCreate={createInCenter} onGroup={groupSelection} />

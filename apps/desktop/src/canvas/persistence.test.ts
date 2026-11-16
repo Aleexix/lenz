@@ -32,12 +32,16 @@ describe("persistencia del lienzo", () => {
   it("guarda y vuelve a leer nodos, conexiones y viewport", () => {
     const json = serializeCanvas({
       nodes,
-      edges: [{ id: "e1", source: "note-1", target: "task-1", type: "flow" }],
+      edges: [
+        { id: "e1", source: "note-1", target: "task-1", type: "flow", data: { label: "ver" } },
+      ],
       viewport: { x: 10, y: 20, zoom: 0.8 },
     });
     const back = parseCanvas(json);
     expect(back?.viewport).toEqual({ x: 10, y: 20, zoom: 0.8 });
-    expect(back?.edges).toEqual([{ id: "e1", source: "note-1", target: "task-1", type: "flow" }]);
+    expect(back?.edges).toEqual([
+      { id: "e1", source: "note-1", target: "task-1", type: "flow", data: { label: "ver" } },
+    ]);
     const task = back?.nodes.find((n) => n.id === "task-1");
     expect(task?.type === "task" && task.data).toMatchObject({
       description: "detalle",

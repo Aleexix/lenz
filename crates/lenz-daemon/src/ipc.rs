@@ -311,6 +311,13 @@ fn handle_request(
                 daemon.usage.report(since_ms)
             }))
         }
+        Request::ClaudeLimits => Response::ClaudeLimits(crate::claude_limits::status()),
+        Request::SetClaudeStatusline { enabled } => {
+            match crate::claude_limits::set_enabled(enabled) {
+                Ok(limits) => Response::ClaudeLimits(limits),
+                Err(e) => error(e),
+            }
+        }
         Request::Shutdown => Response::Ok,
     }
 }

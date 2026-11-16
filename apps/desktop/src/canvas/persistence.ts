@@ -33,7 +33,7 @@ type SavedNode =
 type SavedCanvas = {
   version: number;
   nodes: SavedNode[];
-  edges: { id: string; source: string; target: string }[];
+  edges: { id: string; source: string; target: string; label?: string }[];
   viewport: Viewport | null;
 };
 
@@ -62,7 +62,9 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
       if (n.type === "task") return { id: n.id, type: "task", x, y, data: n.data };
       return { id: n.id, type: "note", x, y, data: n.data };
     }),
-    edges: edges.map(({ id, source, target }) => ({ id, source, target })),
+    edges: edges.map(({ id, source, target, data }) =>
+      data?.label ? { id, source, target, label: data.label } : { id, source, target },
+    ),
     viewport,
   };
   return JSON.stringify(saved);
@@ -165,7 +167,8 @@ export function parseCanvas(json: string): CanvasSnapshot | null {
       id: str(e.id, crypto.randomUUID()),
       source: str(e.source),
       target: str(e.target),
-      type: "flow",
+      type: "flow" as const,
+      ...(str(e.label) ? { data: { label: str(e.label) } } : {}),
     }));
 
   const vp = raw.viewport;

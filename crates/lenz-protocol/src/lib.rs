@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -51,6 +51,30 @@ pub struct UsageBucket {
     pub output: u64,
     pub cache_write: u64,
     pub cache_read: u64,
+}
+
+/// Una ventana de límite del plan de Claude (5 horas o semanal).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitWindow {
+    /// Porcentaje usado, de 0 a 100.
+    pub used_percent: f64,
+    /// Cuándo se reinicia, en milisegundos desde 1970 (si Claude Code lo informó).
+    pub resets_at_ms: Option<i64>,
+}
+
+/// Límites del plan de Claude, tal como los informa Claude Code a su línea de estado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeLimits {
+    /// La línea de estado de Lenz está registrada en la configuración de Claude Code.
+    pub connected: bool,
+    /// Hay otra línea de estado configurada: Lenz no la reemplaza.
+    pub conflict: bool,
+    /// Última vez que Claude Code mandó datos, en milisegundos desde 1970.
+    pub updated_ms: Option<i64>,
+    pub five_hour: Option<LimitWindow>,
+    pub seven_day: Option<LimitWindow>,
 }
 
 /// Mensaje app → daemon. `id` se repite en la [`Response`] correspondiente.
@@ -105,6 +129,12 @@ pub enum Request {
     AgentUsage {
         since_ms: i64,
     },
+    /// Límites del plan de Claude ([`Response::ClaudeLimits`]).
+    ClaudeLimits,
+    /// Registra (o quita) la línea de estado de Lenz en la configuración de Claude Code.
+    SetClaudeStatusline {
+        enabled: bool,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
 }
@@ -131,6 +161,7 @@ pub enum Response {
         document: Option<String>,
     },
     AgentUsage(Vec<UsageBucket>),
+    ClaudeLimits(ClaudeLimits),
     Ok,
     Error {
         message: String,

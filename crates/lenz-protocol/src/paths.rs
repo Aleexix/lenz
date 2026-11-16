@@ -29,6 +29,11 @@ pub fn daemon_log() -> PathBuf {
     data_dir().join("daemon.log")
 }
 
+/// Últimos límites del plan de Claude que mandó Claude Code (`lenz-daemon --statusline`).
+pub fn claude_limits() -> PathBuf {
+    data_dir().join("claude-limits.json")
+}
+
 /// Base de datos SQLite del daemon.
 pub fn database() -> PathBuf {
     data_dir().join("lenz.db")

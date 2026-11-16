@@ -67,7 +67,12 @@ export type ContentKind = ContentNode["type"];
 /** Unión de todos los nodos del lienzo. */
 export type LenzNode = ContentNode | SquadNodeType;
 
-export type FlowEdge = Edge<Record<string, never>, "flow">;
+export type FlowEdgeData = {
+  /** Texto propio de la conexión. Sin él se muestra el nombre de la relación según los tipos. */
+  label?: string;
+};
+
+export type FlowEdge = Edge<FlowEdgeData, "flow">;
 
 export const isContent = (node: LenzNode): node is ContentNode => node.type !== "squad";
 export const isSquad = (node: LenzNode): node is SquadNodeType => node.type === "squad";

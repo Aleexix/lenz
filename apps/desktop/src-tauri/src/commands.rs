@@ -1,7 +1,7 @@
 //! Comandos Tauri invocados desde `apps/desktop/src/lib/ipc.ts`.
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
-use lenz_protocol::{Request, Response, SessionId, SessionInfo, UsageBucket};
+use lenz_protocol::{ClaudeLimits, Request, Response, SessionId, SessionInfo, UsageBucket};
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
     State,
@@ -122,6 +122,30 @@ pub async fn agent_usage(
 ) -> CmdResult<Vec<UsageBucket>> {
     match client.request(Request::AgentUsage { since_ms }).await? {
         Response::AgentUsage(buckets) => Ok(buckets),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Límites del plan de Claude (% de 5 horas y semanal) que informó Claude Code.
+#[tauri::command]
+pub async fn claude_limits(client: State<'_, DaemonClient>) -> CmdResult<ClaudeLimits> {
+    match client.request(Request::ClaudeLimits).await? {
+        Response::ClaudeLimits(limits) => Ok(limits),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Registra o quita la línea de estado de Lenz en Claude Code (solo con el clic del usuario).
+#[tauri::command]
+pub async fn set_claude_statusline(
+    client: State<'_, DaemonClient>,
+    enabled: bool,
+) -> CmdResult<ClaudeLimits> {
+    match client
+        .request(Request::SetClaudeStatusline { enabled })
+        .await?
+    {
+        Response::ClaudeLimits(limits) => Ok(limits),
         other => Err(unexpected(other)),
     }
 }

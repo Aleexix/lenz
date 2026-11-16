@@ -50,6 +50,24 @@ export type UsageBucket = {
 /** Uso de tokens de los agentes desde `sinceMs`, leído por el daemon de sus registros locales. */
 export const agentUsage = (sinceMs: number) => invoke<UsageBucket[]>("agent_usage", { sinceMs });
 
+/** Espejo de `lenz_protocol::LimitWindow`. */
+export type LimitWindow = { usedPercent: number; resetsAtMs: number | null };
+
+/** Espejo de `lenz_protocol::ClaudeLimits`: % del plan que informa Claude Code a su línea de estado. */
+export type ClaudeLimits = {
+  connected: boolean;
+  conflict: boolean;
+  updatedMs: number | null;
+  fiveHour: LimitWindow | null;
+  sevenDay: LimitWindow | null;
+};
+
+export const claudeLimits = () => invoke<ClaudeLimits>("claude_limits");
+
+/** Registra o quita la línea de estado de Lenz en `~/.claude/settings.json`. */
+export const setClaudeStatusline = (enabled: boolean) =>
+  invoke<ClaudeLimits>("set_claude_statusline", { enabled });
+
 /** Último lienzo guardado en el daemon (JSON), o `null` si nunca se guardó. */
 export const loadCanvas = () => invoke<string | null>("load_canvas");
 

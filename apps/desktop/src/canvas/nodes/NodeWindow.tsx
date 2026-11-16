@@ -1,7 +1,8 @@
 import { Handle, Position } from "@xyflow/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { CloseIcon, ExpandIcon, NoteIcon, TaskIcon, TerminalIcon } from "@/components/ui/icons";
 import { useCanvasStore } from "@/stores/canvas-store";
+import { FlowHighlightContext } from "../flow-highlight";
 import { KIND_LABEL } from "../relations";
 import type { ContentKind } from "../types";
 
@@ -64,10 +65,12 @@ export function NodeWindow({
 }: NodeWindowProps) {
   const setFocus = useCanvasStore((s) => s.setFocus);
   const hasOutgoing = useCanvasStore((s) => s.edges.some((e) => e.source === id));
+  const highlight = useContext(FlowHighlightContext);
+  const dimmed = highlight.active && !highlight.nodes.has(id);
 
   return (
     <div
-      className={`lenz-node relative flex flex-col rounded-xl border bg-navy-900 text-[12.5px] shadow-[0_12px_30px_rgba(0,0,0,0.38)] transition-[border-color,box-shadow] ${
+      className={`lenz-node relative flex flex-col rounded-xl border bg-navy-900 text-[12.5px] shadow-[0_12px_30px_rgba(0,0,0,0.38)] transition-[border-color,box-shadow,opacity,filter] duration-200 motion-reduce:transition-none ${dimmed ? "opacity-30 saturate-50" : ""} ${
         selected
           ? "border-electric-400 shadow-[0_0_0_3px_rgba(91,155,255,0.25),0_12px_30px_rgba(0,0,0,0.38)]"
           : complete

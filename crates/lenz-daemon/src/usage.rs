@@ -287,7 +287,7 @@ fn now_ms() -> i64 {
 }
 
 /// `2026-11-14T15:02:53.066Z` → milisegundos desde 1970 (UTC, que es lo que escriben los agentes).
-fn parse_rfc3339_ms(s: &str) -> Option<i64> {
+pub(crate) fn parse_rfc3339_ms(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' {
         return None;

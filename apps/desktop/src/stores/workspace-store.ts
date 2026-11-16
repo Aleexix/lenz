@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type WorkspaceView = "terminal" | "canvas";
+export type WorkspaceView = "terminal" | "canvas" | "settings";
 
 type WorkspaceState = {
   /** Vista elegida en la barra lateral. */
