@@ -1,7 +1,7 @@
 //! Comandos Tauri invocados desde `apps/desktop/src/lib/ipc.ts`.
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
-use lenz_protocol::{Request, Response, SessionId, SessionInfo};
+use lenz_protocol::{Request, Response, SessionId, SessionInfo, UsageBucket};
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
     State,
@@ -110,6 +110,18 @@ pub async fn save_canvas(client: State<'_, DaemonClient>, document: String) -> C
     let request = Request::SaveCanvas { document };
     match client.request(request).await? {
         Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Uso de tokens de los agentes desde `since_ms` (de sus registros locales, vía daemon).
+#[tauri::command]
+pub async fn agent_usage(
+    client: State<'_, DaemonClient>,
+    since_ms: i64,
+) -> CmdResult<Vec<UsageBucket>> {
+    match client.request(Request::AgentUsage { since_ms }).await? {
+        Response::AgentUsage(buckets) => Ok(buckets),
         other => Err(unexpected(other)),
     }
 }

@@ -25,6 +25,7 @@ use tokio::{
 use crate::{
     session::{CreateSpec, Session, SessionManager, SessionOutput},
     storage::Storage,
+    usage::UsageReader,
 };
 
 /// Sin clientes ni sesiones durante este tiempo, el daemon se apaga solo.
@@ -36,6 +37,7 @@ pub struct Daemon {
     pub sessions: SessionManager,
     /// `None` si no se pudo abrir la base de datos: las terminales siguen funcionando.
     storage: Option<Storage>,
+    usage: UsageReader,
     build_id: String,
     clients: AtomicUsize,
     idle_since: Mutex<Instant>,
@@ -51,6 +53,7 @@ impl Daemon {
         Arc::new(Self {
             sessions: SessionManager::default(),
             storage,
+            usage: UsageReader::default(),
             build_id,
             clients: AtomicUsize::new(0),
             idle_since: Mutex::new(Instant::now()),
@@ -301,6 +304,12 @@ fn handle_request(
                 Ok(()) => Response::Ok,
                 Err(e) => error(e),
             }
+        }
+        // Lee archivos del disco: se corre fuera del hilo de tokio para no frenar a nadie.
+        Request::AgentUsage { since_ms } => {
+            Response::AgentUsage(tokio::task::block_in_place(|| {
+                daemon.usage.report(since_ms)
+            }))
         }
         Request::Shutdown => Response::Ok,
     }

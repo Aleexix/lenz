@@ -34,6 +34,7 @@ pub fn run() {
             commands::close_session,
             commands::load_canvas,
             commands::save_canvas,
+            commands::agent_usage,
             paste::save_pasted_image,
         ])
         .run(tauri::generate_context!())

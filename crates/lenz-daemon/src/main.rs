@@ -12,6 +12,7 @@ mod ipc;
 mod pty;
 mod session;
 mod storage;
+mod usage;
 
 use std::{fs::OpenOptions, sync::Mutex};
 

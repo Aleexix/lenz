@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -34,6 +34,23 @@ pub struct SessionInfo {
     pub rows: u16,
     pub exited: bool,
     pub exit_code: Option<i32>,
+}
+
+/// Tokens usados por un agente en una hora, con un modelo. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageBucket {
+    /// Agente de CLI, p. ej. `claude`.
+    pub provider: String,
+    pub model: String,
+    /// Inicio de la hora (UTC), en milisegundos desde 1970.
+    pub hour_ms: i64,
+    /// Último uso dentro de esa hora, en milisegundos desde 1970.
+    pub last_ms: i64,
+    pub input: u64,
+    pub output: u64,
+    pub cache_write: u64,
+    pub cache_read: u64,
 }
 
 /// Mensaje app → daemon. `id` se repite en la [`Response`] correspondiente.
@@ -84,6 +101,10 @@ pub enum Request {
     SaveCanvas {
         document: String,
     },
+    /// Uso de tokens de los agentes desde `since_ms`, leído de sus registros locales.
+    AgentUsage {
+        since_ms: i64,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
 }
@@ -109,6 +130,7 @@ pub enum Response {
     Canvas {
         document: Option<String>,
     },
+    AgentUsage(Vec<UsageBucket>),
     Ok,
     Error {
         message: String,

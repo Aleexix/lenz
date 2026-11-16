@@ -17,6 +17,7 @@ import "./canvas.css";
 import { CanvasDock } from "./CanvasDock";
 import { CanvasEmpty } from "./CanvasEmpty";
 import { CanvasToast } from "./CanvasToast";
+import { CanvasUsage } from "./CanvasUsage";
 import { FocusView } from "./FocusView";
 import { SNAP, SQUAD_PAD, SQUAD_TOP } from "./layout";
 import { edgeTypes, nodeTypes } from "./node-types";
@@ -253,6 +254,7 @@ function FlowCanvas() {
         <SelectionToolbar />
       </ReactFlow>
 
+      <CanvasUsage />
       <CanvasDock onCreate={createInCenter} onGroup={groupSelection} />
       {nodes.length === 0 && (
         <CanvasEmpty

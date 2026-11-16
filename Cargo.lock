@@ -1744,6 +1744,7 @@ dependencies = [
  "lenz-protocol",
  "portable-pty",
  "rusqlite",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",

@@ -34,6 +34,22 @@ export const closeSession = (sessionId: string) => invoke<void>("close_session",
 export const writeInput = (sessionId: string, data: string) =>
   invoke<void>("write_input", { sessionId, data });
 
+/** Espejo de `lenz_protocol::UsageBucket`: tokens de un agente en una hora, con un modelo. */
+export type UsageBucket = {
+  provider: string;
+  model: string;
+  /** Inicio de la hora (UTC), en ms desde 1970. */
+  hourMs: number;
+  lastMs: number;
+  input: number;
+  output: number;
+  cacheWrite: number;
+  cacheRead: number;
+};
+
+/** Uso de tokens de los agentes desde `sinceMs`, leído por el daemon de sus registros locales. */
+export const agentUsage = (sinceMs: number) => invoke<UsageBucket[]>("agent_usage", { sinceMs });
+
 /** Último lienzo guardado en el daemon (JSON), o `null` si nunca se guardó. */
 export const loadCanvas = () => invoke<string | null>("load_canvas");
 
