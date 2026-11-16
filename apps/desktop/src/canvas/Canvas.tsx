@@ -11,12 +11,11 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EmptyState } from "@/app/EmptyState";
-import { Button } from "@/components/ui/Button";
 import { hasBackend } from "@/lib/ipc";
 import { nodeSize, useCanvasStore } from "@/stores/canvas-store";
 import "./canvas.css";
 import { CanvasDock } from "./CanvasDock";
+import { CanvasEmpty } from "./CanvasEmpty";
 import { CanvasToast } from "./CanvasToast";
 import { FocusView } from "./FocusView";
 import { SNAP, SQUAD_PAD, SQUAD_TOP } from "./layout";
@@ -61,6 +60,7 @@ function FlowCanvas() {
   const commitDrop = useCanvasStore((s) => s.commitDrop);
   const groupSelection = useCanvasStore((s) => s.groupSelection);
   const setFocus = useCanvasStore((s) => s.setFocus);
+  const seedExample = useCanvasStore((s) => s.seedExample);
   const { screenToFlowPosition } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const [connecting, setConnecting] = useState(false);
@@ -255,22 +255,10 @@ function FlowCanvas() {
 
       <CanvasDock onCreate={createInCenter} onGroup={groupSelection} />
       {nodes.length === 0 && (
-        <EmptyState title="El lienzo está vacío">
-          <div className="flex flex-wrap justify-center gap-2">
-            {hasBackend() && (
-              <Button onClick={() => createInCenter("terminal")}>Nueva terminal</Button>
-            )}
-            <Button variant="ghost" onClick={() => createInCenter("task")}>
-              Nueva tarea
-            </Button>
-            <Button variant="ghost" onClick={() => createInCenter("note")}>
-              Nueva nota
-            </Button>
-          </div>
-          <p className="m-0 font-mono text-[11px] text-ice/35">
-            o doble clic en cualquier parte del lienzo
-          </p>
-        </EmptyState>
+        <CanvasEmpty
+          onCreate={createInCenter}
+          onExample={() => seedExample(center(), hasBackend())}
+        />
       )}
       <QuickMenu />
       <FocusView />

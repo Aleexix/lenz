@@ -72,6 +72,8 @@ type CanvasState = {
   /** Crea un nodo. Las terminales abren una sesión en el daemon. */
   addNode: (kind: ContentKind, position: XYPosition, link?: NodeLink) => Promise<void>;
   removeNodes: (ids: string[]) => void;
+  /** Arma un flujo de ejemplo (nota → tarea → terminal) alrededor de `center`. */
+  seedExample: (center: XYPosition, withTerminal: boolean) => void;
   patchData: <K extends LenzNode["type"]>(
     id: string,
     type: K,
@@ -354,6 +356,50 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       nodes: fitSquads([...s.nodes, node], s.dragPreview),
       edges: linkEdges(s.edges, id, link),
     }));
+  },
+
+  seedExample: (center, withTerminal) => {
+    const noteId = `note-${uid()}`;
+    const taskId = `task-${uid()}`;
+    const left = center.x - (withTerminal ? 760 : 330);
+    const note: ContentNode = {
+      id: noteId,
+      type: "note",
+      position: { x: snap(left), y: snap(center.y - 80) },
+      dragHandle: ".node-drag-handle",
+      data: {
+        text: "Reglas del proyecto\n\nEscribe aquí el contexto que deben conocer tus agentes: convenciones, comandos, decisiones.",
+      },
+    };
+    const task: ContentNode = {
+      id: taskId,
+      type: "task",
+      position: { x: snap(left + NODE_SIZE.note.width + NEXT_NODE_GAP), y: snap(center.y - 100) },
+      dragHandle: ".node-drag-handle",
+      data: {
+        code: nextTaskCode(get().nodes),
+        title: "Primera tarea",
+        items: [
+          { id: uid(), text: "Conecta la nota con la tarea", done: true },
+          { id: uid(), text: "Asigna la tarea a una terminal", done: false },
+          { id: uid(), text: "Agrupa todo en un squad (Shift + arrastrar, luego G)", done: false },
+        ],
+      },
+    };
+    set((s) => ({
+      nodes: fitSquads([...s.nodes, note, task], s.dragPreview),
+      edges: [...s.edges, flowEdge(noteId, taskId)],
+    }));
+    if (withTerminal) {
+      void get().addNode(
+        "terminal",
+        {
+          x: task.position.x + NODE_SIZE.task.width + NEXT_NODE_GAP,
+          y: center.y - NODE_SIZE.terminal.height / 2,
+        },
+        { from: taskId },
+      );
+    }
   },
 
   removeNodes: (ids) => get().onNodesChange(ids.map((id) => ({ type: "remove", id }))),
