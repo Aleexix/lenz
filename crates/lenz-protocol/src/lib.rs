@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -77,6 +77,13 @@ pub enum Request {
     CloseSession {
         session: SessionId,
     },
+    /// Devuelve el último lienzo guardado ([`Response::Canvas`]).
+    LoadCanvas,
+    /// Guarda el lienzo completo (nodos, conexiones, grupos, viewport).
+    /// `document` es JSON opaco para el daemon: el esquema lo define la UI.
+    SaveCanvas {
+        document: String,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
 }
@@ -98,6 +105,10 @@ pub enum Response {
     },
     Session(SessionInfo),
     Sessions(Vec<SessionInfo>),
+    /// `None` si todavía no se ha guardado ningún lienzo.
+    Canvas {
+        document: Option<String>,
+    },
     Ok,
     Error {
         message: String,

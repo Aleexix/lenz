@@ -17,9 +17,11 @@ import {
   SQUAD_TOP,
   snap,
 } from "@/canvas/layout";
+import { parseCanvas, serializeCanvas } from "@/canvas/persistence";
 import {
   type ContentKind,
   type ContentNode,
+  emptyTask,
   type FlowEdge,
   isContent,
   isSquad,
@@ -27,7 +29,7 @@ import {
   type SquadNodeType,
   type TerminalNodeType,
 } from "@/canvas/types";
-import type { SessionInfo } from "@/lib/ipc";
+import { hasBackend, loadCanvas, type SessionInfo, saveCanvas } from "@/lib/ipc";
 import { useSessionsStore } from "./sessions-store";
 
 /** Cómo se engancha un nodo nuevo al resto: después de otro, o en medio de una conexión. */
@@ -61,7 +63,11 @@ type CanvasState = {
   viewport: Viewport | null;
   toast: Toast | null;
   menu: Menu | null;
+  /** Ya se leyó el lienzo guardado: desde aquí cada cambio se guarda en el daemon. */
+  restored: boolean;
 
+  /** Trae el lienzo guardado en el daemon. Se llama una vez al arrancar. */
+  restore: () => Promise<void>;
   openMenu: (menu: Menu) => void;
   closeMenu: () => void;
   /** Crea el nodo elegido en el menú rápido, en su lugar y conectado según `place`. */
@@ -240,6 +246,30 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   viewport: null,
   toast: null,
   menu: null,
+  restored: false,
+
+  restore: async () => {
+    if (!hasBackend() || get().restored) return;
+    try {
+      const json = await loadCanvas();
+      const saved = json ? parseCanvas(json) : null;
+      if (saved) {
+        set((s) => ({
+          nodes: fitSquads(saved.nodes, null),
+          edges: saved.edges,
+          viewport: saved.viewport ?? s.viewport,
+        }));
+      }
+    } catch (error) {
+      // Sin lienzo guardado no se guarda nada: así no se pisa uno bueno con uno vacío.
+      console.warn("load_canvas", error);
+      return;
+    }
+    set({ restored: true });
+    // Ajusta las terminales guardadas a las sesiones vivas (si ya llegaron del daemon).
+    const sessions = useSessionsStore.getState();
+    if (sessions.status === "ready") get().syncSessions(sessions.sessions);
+  },
 
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
@@ -343,7 +373,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
             type: "task",
             position: pos,
             dragHandle: ".node-drag-handle",
-            data: { code: nextTaskCode(get().nodes), title: "Nueva tarea", items: [] },
+            data: emptyTask(nextTaskCode(get().nodes)),
           }
         : {
             id,
@@ -377,8 +407,11 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       position: { x: snap(left + NODE_SIZE.note.width + NEXT_NODE_GAP), y: snap(center.y - 100) },
       dragHandle: ".node-drag-handle",
       data: {
-        code: nextTaskCode(get().nodes),
+        ...emptyTask(nextTaskCode(get().nodes)),
         title: "Primera tarea",
+        description: "Una tarea de ejemplo: cambia el título, agrega un detalle y marca sus pasos.",
+        priority: "high",
+        tags: ["ejemplo"],
         items: [
           { id: uid(), text: "Conecta la nota con la tarea", done: true },
           { id: uid(), text: "Asigna la tarea a una terminal", done: false },
@@ -549,6 +582,24 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
   },
 }));
+
+// Guardado automático: un momento después del último cambio, el lienzo va al daemon.
+const SAVE_DELAY_MS = 600;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+useCanvasStore.subscribe((state, prev) => {
+  if (!state.restored) return;
+  const changed =
+    state.nodes !== prev.nodes || state.edges !== prev.edges || state.viewport !== prev.viewport;
+  if (!changed) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const { nodes, edges, viewport } = useCanvasStore.getState();
+    saveCanvas(serializeCanvas({ nodes, edges, viewport })).catch((error: unknown) =>
+      console.warn("save_canvas", error),
+    );
+  }, SAVE_DELAY_MS);
+});
 
 // Las sesiones del daemon se reflejan en el lienzo apenas cambian.
 useSessionsStore.subscribe((state, prev) => {

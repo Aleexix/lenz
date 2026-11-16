@@ -11,10 +11,11 @@ lenz-protocol.workspace = true
 anyhow.workspace = true
 dirs.workspace = true
 portable-pty.workspace = true
+rusqlite.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
-# Se agregan al implementar cada módulo (ver ARQUITECTURA.md §3.1): alacritty_terminal, rusqlite
+# Se agregan al implementar cada módulo (ver ARQUITECTURA.md §3.1): alacritty_terminal
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "io-util"] }

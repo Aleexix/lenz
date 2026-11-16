@@ -10,12 +10,28 @@ export type TerminalNodeData = {
 
 export type TaskItem = { id: string; text: string; done: boolean };
 
+export type TaskPriority = "high" | "medium" | "low";
+
 export type TaskNodeData = {
   /** Código corto visible, p. ej. `LNZ-3`. */
   code: string;
   title: string;
+  /** Detalle de lo que se va a hacer. */
+  description: string;
+  priority: TaskPriority;
+  tags: string[];
   items: TaskItem[];
 };
+
+/** Datos de una tarea nueva (o los que faltan en una guardada con una versión anterior). */
+export const emptyTask = (code: string): TaskNodeData => ({
+  code,
+  title: "Nueva tarea",
+  description: "",
+  priority: "medium",
+  tags: [],
+  items: [],
+});
 
 export type NoteNodeData = {
   text: string;

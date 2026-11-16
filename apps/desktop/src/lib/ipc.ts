@@ -34,6 +34,19 @@ export const closeSession = (sessionId: string) => invoke<void>("close_session",
 export const writeInput = (sessionId: string, data: string) =>
   invoke<void>("write_input", { sessionId, data });
 
+/** Último lienzo guardado en el daemon (JSON), o `null` si nunca se guardó. */
+export const loadCanvas = () => invoke<string | null>("load_canvas");
+
+/** Guarda el lienzo completo en el daemon (SQLite). */
+export const saveCanvas = (document: string) => invoke<void>("save_canvas", { document });
+
+/**
+ * Guarda una imagen pegada en un archivo temporal y devuelve su ruta absoluta
+ * (los agentes de CLI aceptan rutas de imágenes). Va en binario, no en JSON.
+ */
+export const savePastedImage = (bytes: Uint8Array, extension: string) =>
+  invoke<string>("save_pasted_image", bytes, { headers: { "x-image-ext": extension } });
+
 export const resizeSession = (sessionId: string, cols: number, rows: number) =>
   invoke<void>("resize_session", { sessionId, cols, rows });
 

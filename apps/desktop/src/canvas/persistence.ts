@@ -1,0 +1,180 @@
+import type { Viewport } from "@xyflow/react";
+import {
+  emptyTask,
+  type FlowEdge,
+  isSquad,
+  type LenzNode,
+  type NoteNodeData,
+  type SquadNodeData,
+  type TaskNodeData,
+} from "./types";
+
+/**
+ * Formato del lienzo guardado en el daemon (`Request::SaveCanvas`). El daemon lo guarda tal
+ * cual; si cambias el formato, sube `VERSION` y haz que `parseCanvas` siga leyendo los viejos.
+ * Ver docs/adr/0002-lienzo-en-sqlite.md.
+ */
+const VERSION = 1;
+
+type SavedNode =
+  | { id: string; type: "terminal"; x: number; y: number }
+  | { id: string; type: "task"; x: number; y: number; data: TaskNodeData }
+  | { id: string; type: "note"; x: number; y: number; data: NoteNodeData }
+  | {
+      id: string;
+      type: "squad";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      data: Pick<SquadNodeData, "title" | "color" | "members">;
+    };
+
+type SavedCanvas = {
+  version: number;
+  nodes: SavedNode[];
+  edges: { id: string; source: string; target: string }[];
+  viewport: Viewport | null;
+};
+
+export type CanvasSnapshot = { nodes: LenzNode[]; edges: FlowEdge[]; viewport: Viewport | null };
+
+/** Lo que vale la pena guardar: sin selección, arrastre ni estados de la interfaz. */
+export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): string {
+  const saved: SavedCanvas = {
+    version: VERSION,
+    nodes: nodes.map((n): SavedNode => {
+      const { x, y } = n.position;
+      if (isSquad(n)) {
+        const { title, color, members } = n.data;
+        return {
+          id: n.id,
+          type: "squad",
+          x,
+          y,
+          width: n.width ?? 0,
+          height: n.height ?? 0,
+          data: { title, color, members },
+        };
+      }
+      // Las terminales guardan solo dónde están: lo demás lo da la sesión viva del daemon.
+      if (n.type === "terminal") return { id: n.id, type: "terminal", x, y };
+      if (n.type === "task") return { id: n.id, type: "task", x, y, data: n.data };
+      return { id: n.id, type: "note", x, y, data: n.data };
+    }),
+    edges: edges.map(({ id, source, target }) => ({ id, source, target })),
+    viewport,
+  };
+  return JSON.stringify(saved);
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+function taskData(raw: unknown): TaskNodeData {
+  const d = isRecord(raw) ? raw : {};
+  const base = emptyTask(str(d.code, "LNZ-?"));
+  const priority = d.priority === "high" || d.priority === "low" ? d.priority : "medium";
+  return {
+    ...base,
+    title: str(d.title, base.title),
+    description: str(d.description),
+    priority,
+    tags: Array.isArray(d.tags) ? d.tags.filter((t): t is string => typeof t === "string") : [],
+    items: Array.isArray(d.items)
+      ? d.items.filter(isRecord).map((i) => ({
+          id: str(i.id, crypto.randomUUID()),
+          text: str(i.text),
+          done: i.done === true,
+        }))
+      : [],
+  };
+}
+
+/**
+ * Lee un lienzo guardado. Tolera documentos de versiones anteriores o incompletos:
+ * lo que no se entiende se descarta y los campos que faltan toman su valor por defecto.
+ */
+export function parseCanvas(json: string): CanvasSnapshot | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || !Array.isArray(raw.nodes)) return null;
+
+  const nodes: LenzNode[] = [];
+  for (const n of raw.nodes) {
+    if (!isRecord(n) || typeof n.id !== "string") continue;
+    const position = { x: num(n.x), y: num(n.y) };
+    const d = isRecord(n.data) ? n.data : {};
+    if (n.type === "terminal") {
+      // Datos provisionales: la sincronización con el daemon pone los reales (o quita el nodo).
+      nodes.push({
+        id: n.id,
+        type: "terminal",
+        position,
+        dragHandle: ".node-drag-handle",
+        data: { title: "Terminal", sessionId: n.id, exited: false, exitCode: null },
+      });
+    } else if (n.type === "task") {
+      nodes.push({
+        id: n.id,
+        type: "task",
+        position,
+        dragHandle: ".node-drag-handle",
+        data: taskData(n.data),
+      });
+    } else if (n.type === "note") {
+      nodes.push({
+        id: n.id,
+        type: "note",
+        position,
+        dragHandle: ".node-drag-handle",
+        data: { text: str(d.text) },
+      });
+    } else if (n.type === "squad") {
+      nodes.push({
+        id: n.id,
+        type: "squad",
+        position,
+        width: num(n.width) || undefined,
+        height: num(n.height) || undefined,
+        zIndex: -1,
+        className: "lenz-squad",
+        dragHandle: ".squad-drag-handle",
+        data: {
+          title: str(d.title, "Squad"),
+          color: str(d.color, "#5b9bff"),
+          members: Array.isArray(d.members)
+            ? d.members.filter((m): m is string => typeof m === "string")
+            : [],
+        },
+      });
+    }
+  }
+
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges: FlowEdge[] = (Array.isArray(raw.edges) ? raw.edges : [])
+    .filter(isRecord)
+    .filter((e) => ids.has(str(e.source)) && ids.has(str(e.target)))
+    .map((e) => ({
+      id: str(e.id, crypto.randomUUID()),
+      source: str(e.source),
+      target: str(e.target),
+      type: "flow",
+    }));
+
+  const vp = raw.viewport;
+  const viewport =
+    isRecord(vp) && typeof vp.zoom === "number" && vp.zoom > 0
+      ? { x: num(vp.x), y: num(vp.y), zoom: vp.zoom }
+      : null;
+
+  // Los grupos van primero: se dibujan debajo del resto.
+  nodes.sort((a, b) => Number(isSquad(b)) - Number(isSquad(a)));
+  return { nodes, edges, viewport };
+}

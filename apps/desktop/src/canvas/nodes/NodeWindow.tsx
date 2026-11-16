@@ -38,6 +38,8 @@ type NodeWindowProps = {
   height?: number;
   /** Chip de estado a la derecha del título. */
   status?: ReactNode;
+  /** Terminado: el borde se pone verde. */
+  complete?: boolean;
   onClose?: () => void;
   closeLabel?: string;
   children: ReactNode;
@@ -55,6 +57,7 @@ export function NodeWindow({
   width,
   height,
   status,
+  complete = false,
   onClose,
   closeLabel = "Eliminar",
   children,
@@ -67,7 +70,9 @@ export function NodeWindow({
       className={`lenz-node relative flex flex-col rounded-xl border bg-navy-900 text-[12.5px] shadow-[0_12px_30px_rgba(0,0,0,0.38)] transition-[border-color,box-shadow] ${
         selected
           ? "border-electric-400 shadow-[0_0_0_3px_rgba(91,155,255,0.25),0_12px_30px_rgba(0,0,0,0.38)]"
-          : "border-navy-800 hover:border-electric-400/40"
+          : complete
+            ? "border-ok/55 hover:border-ok"
+            : "border-navy-800 hover:border-electric-400/40"
       }`}
       style={{ width, height }}
     >

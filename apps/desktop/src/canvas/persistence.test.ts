@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { parseCanvas, serializeCanvas } from "./persistence";
+import { emptyTask, type LenzNode } from "./types";
+
+const nodes: LenzNode[] = [
+  {
+    id: "squad-1",
+    type: "squad",
+    position: { x: -40, y: -60 },
+    width: 400,
+    height: 300,
+    selected: true,
+    data: { title: "Squad", color: "#4fd1a1", members: ["task-1"], drop: true },
+  },
+  {
+    id: "task-1",
+    type: "task",
+    position: { x: 0, y: 0 },
+    selected: true,
+    data: { ...emptyTask("LNZ-1"), description: "detalle", priority: "high", tags: ["ui"] },
+  },
+  { id: "note-1", type: "note", position: { x: 400, y: 0 }, data: { text: "hola" } },
+  {
+    id: "sess-1",
+    type: "terminal",
+    position: { x: 800, y: 0 },
+    data: { title: "pwsh", sessionId: "sess-1", exited: true, exitCode: 0 },
+  },
+];
+
+describe("persistencia del lienzo", () => {
+  it("guarda y vuelve a leer nodos, conexiones y viewport", () => {
+    const json = serializeCanvas({
+      nodes,
+      edges: [{ id: "e1", source: "note-1", target: "task-1", type: "flow" }],
+      viewport: { x: 10, y: 20, zoom: 0.8 },
+    });
+    const back = parseCanvas(json);
+    expect(back?.viewport).toEqual({ x: 10, y: 20, zoom: 0.8 });
+    expect(back?.edges).toEqual([{ id: "e1", source: "note-1", target: "task-1", type: "flow" }]);
+    const task = back?.nodes.find((n) => n.id === "task-1");
+    expect(task?.type === "task" && task.data).toMatchObject({
+      description: "detalle",
+      priority: "high",
+      tags: ["ui"],
+    });
+    // Sin estados de la interfaz.
+    expect(back?.nodes.every((n) => !n.selected)).toBe(true);
+    const squad = back?.nodes[0];
+    expect(squad?.type === "squad" && squad.data.drop).toBeFalsy();
+    // La terminal guarda solo su posición.
+    expect(back?.nodes.find((n) => n.id === "sess-1")?.position).toEqual({ x: 800, y: 0 });
+  });
+
+  it("lee documentos viejos: completa lo que falta y descarta lo inválido", () => {
+    const old = JSON.stringify({
+      version: 1,
+      nodes: [
+        { id: "t", type: "task", x: 0, y: 0, data: { code: "LNZ-2", title: "vieja", items: [] } },
+        { id: "x", type: "desconocido", x: 0, y: 0 },
+        { type: "note" },
+      ],
+      edges: [{ id: "e", source: "t", target: "no-existe" }],
+    });
+    const back = parseCanvas(old);
+    expect(back?.nodes).toHaveLength(1);
+    const task = back?.nodes[0];
+    expect(task?.type === "task" && task.data).toMatchObject({
+      title: "vieja",
+      description: "",
+      priority: "medium",
+      tags: [],
+    });
+    expect(back?.edges).toEqual([]);
+    expect(back?.viewport).toBeNull();
+  });
+
+  it("devuelve null si el JSON no sirve", () => {
+    expect(parseCanvas("no es json")).toBeNull();
+    expect(parseCanvas("[]")).toBeNull();
+  });
+});

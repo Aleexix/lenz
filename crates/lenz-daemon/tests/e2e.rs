@@ -123,7 +123,7 @@ async fn sessions_survive_client_disconnect() {
     let hello = client
         .call(
             Request::Hello {
-                protocol_version: 1,
+                protocol_version: lenz_protocol::PROTOCOL_VERSION,
             },
             &mut events,
         )
@@ -190,7 +190,31 @@ async fn sessions_survive_client_disconnect() {
         "el snapshot no conservó la salida: {replay:?}"
     );
 
+    // El lienzo se guarda en SQLite y vuelve igual.
     let mut events = Vec::new();
+    assert_eq!(
+        client.call(Request::LoadCanvas, &mut events).await,
+        Response::Canvas { document: None }
+    );
+    let document = r#"{"version":1,"nodes":[]}"#.to_string();
+    assert_eq!(
+        client
+            .call(
+                Request::SaveCanvas {
+                    document: document.clone()
+                },
+                &mut events
+            )
+            .await,
+        Response::Ok
+    );
+    assert_eq!(
+        client.call(Request::LoadCanvas, &mut events).await,
+        Response::Canvas {
+            document: Some(document)
+        }
+    );
+
     assert_eq!(
         client
             .call(Request::CloseSession { session: id }, &mut events)

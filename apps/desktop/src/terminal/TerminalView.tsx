@@ -8,16 +8,23 @@ import { terminalTheme } from "./theme";
 type TerminalViewProps = {
   sessionId: string;
   onExit?: (code: number | null) => void;
+  /**
+   * Recibe la terminal ya montada para extenderla (portapapeles, actividad…).
+   * Puede devolver una función de limpieza, que corre antes de destruirla.
+   */
+  onReady?: (term: Terminal) => (() => void) | undefined;
 };
 
 /**
  * Terminal xterm.js conectada a una sesión del daemon.
  * TODO(fase 2): pool de renderers WebGL y vista previa en `<pre>` (ARQUITECTURA.md §7.2).
  */
-export function TerminalView({ sessionId, onExit }: TerminalViewProps) {
+export function TerminalView({ sessionId, onExit, onReady }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -71,9 +78,11 @@ export function TerminalView({ sessionId, onExit }: TerminalViewProps) {
     const resizeSub = term.onResize(report);
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(container);
+    const cleanupExtras = onReadyRef.current?.(term);
 
     return () => {
       disposed = true;
+      cleanupExtras?.();
       observer.disconnect();
       dataSub.dispose();
       resizeSub.dispose();

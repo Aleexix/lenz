@@ -29,6 +29,11 @@ pub fn daemon_log() -> PathBuf {
     data_dir().join("daemon.log")
 }
 
+/// Base de datos SQLite del daemon.
+pub fn database() -> PathBuf {
+    data_dir().join("lenz.db")
+}
+
 /// Dirección del daemon: named pipe en Windows, socket Unix en macOS.
 pub fn endpoint() -> String {
     if let Ok(endpoint) = std::env::var(ENDPOINT_ENV) {

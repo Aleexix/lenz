@@ -96,6 +96,24 @@ pub async fn close_session(client: State<'_, DaemonClient>, session_id: String) 
     client.request(request).await.map(|_| ())
 }
 
+/// Último lienzo guardado en el daemon (JSON), o `None` si no hay.
+#[tauri::command]
+pub async fn load_canvas(client: State<'_, DaemonClient>) -> CmdResult<Option<String>> {
+    match client.request(Request::LoadCanvas).await? {
+        Response::Canvas { document } => Ok(document),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn save_canvas(client: State<'_, DaemonClient>, document: String) -> CmdResult<()> {
+    let request = Request::SaveCanvas { document };
+    match client.request(request).await? {
+        Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
 fn unexpected(response: Response) -> String {
     format!("respuesta inesperada del daemon: {response:?}")
 }

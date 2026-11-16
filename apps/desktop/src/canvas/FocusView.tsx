@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import type { Terminal } from "@xterm/xterm";
+import { useCallback, useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { CloseIcon } from "@/components/ui/icons";
 import { useCanvasStore } from "@/stores/canvas-store";
@@ -8,6 +9,7 @@ import { KindBadge } from "./nodes/NodeWindow";
 import { NoteBody } from "./nodes/NoteBody";
 import { TaskBody } from "./nodes/TaskBody";
 import { KIND_LABEL } from "./relations";
+import { attachTerminalExtras } from "./terminal-extras";
 import { type ContentNode, isContent, isSquad, noteTitle } from "./types";
 
 const titleOf = (node: ContentNode) =>
@@ -42,6 +44,11 @@ export function FocusView() {
     }),
   );
   const markExited = useSessionsStore((s) => s.markExited);
+  const showToast = useCanvasStore((s) => s.showToast);
+  const onTerminalReady = useCallback(
+    (term: Terminal) => attachTerminalExtras(term, { notify: showToast }),
+    [showToast],
+  );
 
   useEffect(() => {
     if (!focusId) return;
@@ -119,11 +126,12 @@ export function FocusView() {
           </button>
         </header>
         {node.type === "terminal" ? (
-          <div className="min-h-0 flex-1 bg-navy-950 p-3">
+          <div className="lenz-term min-h-0 flex-1 bg-navy-950 p-3">
             <TerminalView
               key={node.id}
               sessionId={node.data.sessionId}
               onExit={(code) => markExited(node.data.sessionId, code)}
+              onReady={onTerminalReady}
             />
           </div>
         ) : node.type === "task" ? (

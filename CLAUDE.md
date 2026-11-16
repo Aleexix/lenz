@@ -128,6 +128,6 @@ Requisitos locales: Rust estable, Node 22+, pnpm (vía `corepack enable`). En Wi
 ## Pendientes conocidos
 
 - Fase 1 reproduce el **scrollback crudo** (últimos 2 MB) al reconectar; el emulador (`emulator.rs`) dará la pantalla exacta en la fase 2.
-- El layout del lienzo todavía no se guarda: al reabrir, las terminales se acomodan en grilla.
+- El lienzo se guarda entero como un documento JSON en SQLite (`docs/adr/0002-lienzo-en-sqlite.md`); el formato lo define `apps/desktop/src/canvas/persistence.ts`. Cuando haga falta consultar nodos desde el daemon, se pasa a tablas por nodo.
 - `tauri-specta` aún no está integrado; por ahora `src/lib/ipc.ts` usa `invoke` tipado a mano.
 - shadcn/ui, Motion, cmdk y Sonner se agregan cuando se use la primera pieza de cada uno.

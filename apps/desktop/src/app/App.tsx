@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { HomeScreen } from "@/home/HomeScreen";
 import { getAppVersion, hasBackend, onDaemonDisconnected } from "@/lib/ipc";
+import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { TitleBar } from "./TitleBar";
 import { Workspace } from "./Workspace";
@@ -21,6 +22,7 @@ export function App() {
       .catch(() => setVersion(null));
     // Conecta con el daemon; si se cae, se avisa abajo y se puede reconectar.
     void loadSessions();
+    void useCanvasStore.getState().restore();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));
     return () => {

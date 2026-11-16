@@ -22,7 +22,10 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::session::{CreateSpec, Session, SessionManager, SessionOutput};
+use crate::{
+    session::{CreateSpec, Session, SessionManager, SessionOutput},
+    storage::Storage,
+};
 
 /// Sin clientes ni sesiones durante este tiempo, el daemon se apaga solo.
 const IDLE_SHUTDOWN: Duration = Duration::from_secs(10 * 60);
@@ -31,6 +34,8 @@ const MAX_BATCH: usize = 256 * 1024;
 
 pub struct Daemon {
     pub sessions: SessionManager,
+    /// `None` si no se pudo abrir la base de datos: las terminales siguen funcionando.
+    storage: Option<Storage>,
     build_id: String,
     clients: AtomicUsize,
     idle_since: Mutex<Instant>,
@@ -39,8 +44,13 @@ pub struct Daemon {
 
 impl Daemon {
     pub fn new(build_id: String) -> Arc<Self> {
+        let db = lenz_protocol::paths::database();
+        let storage = Storage::open(&db)
+            .inspect_err(|e| tracing::error!(error = %format!("{e:#}"), "sin base de datos"))
+            .ok();
         Arc::new(Self {
             sessions: SessionManager::default(),
+            storage,
             build_id,
             clients: AtomicUsize::new(0),
             idle_since: Mutex::new(Instant::now()),
@@ -282,8 +292,25 @@ fn handle_request(
                 not_found(&session)
             }
         }
+        Request::LoadCanvas => match storage(daemon).and_then(Storage::load_canvas) {
+            Ok(document) => Response::Canvas { document },
+            Err(e) => error(e),
+        },
+        Request::SaveCanvas { document } => {
+            match storage(daemon).and_then(|s| s.save_canvas(&document)) {
+                Ok(()) => Response::Ok,
+                Err(e) => error(e),
+            }
+        }
         Request::Shutdown => Response::Ok,
     }
+}
+
+fn storage(daemon: &Daemon) -> anyhow::Result<&Storage> {
+    daemon
+        .storage
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("la base de datos del daemon no está disponible"))
 }
 
 fn with_session(
