@@ -1,5 +1,11 @@
-import { useState } from "react";
+import { useEffect } from "react";
+import { useT } from "@/i18n/i18n";
+import { hasBackend } from "@/lib/ipc";
 import { isMac } from "@/lib/platform";
+import { useCommandsStore } from "@/stores/commands-store";
+import { useSettingsStore } from "@/stores/settings-store";
+import { availableShells, detectShells, platformShells, type ShellId } from "@/terminal/shells";
+import { type CursorStyle, TERMINAL_LIMITS } from "../persistence";
 import {
   SectionHeader,
   Segmented,
@@ -9,101 +15,122 @@ import {
   Toggle,
 } from "../SettingsControls";
 
-const SHELLS = isMac
-  ? [
-      { value: "zsh", label: "zsh" },
-      { value: "bash", label: "bash" },
-    ]
-  : [
-      { value: "powershell", label: "PowerShell" },
-      { value: "cmd", label: "Símbolo del sistema" },
-      { value: "gitbash", label: "Git Bash" },
-    ];
-
-const CURSORS = [
-  { value: "block", label: "Bloque" },
-  { value: "bar", label: "Barra" },
-  { value: "underline", label: "Subrayado" },
-] as const;
-
-type CursorStyle = (typeof CURSORS)[number]["value"];
-
-/** Terminal: shell, fuente, cursor e historial de las terminales nuevas. */
+/** Terminal: shell, fuente, cursor, historial y copiar al seleccionar. */
 export function TerminalSection() {
-  const [shell, setShell] = useState(SHELLS[0]?.value ?? "");
-  const [fontSize, setFontSize] = useState(13);
-  const [cursor, setCursor] = useState<CursorStyle>("bar");
-  const [scrollback, setScrollback] = useState(5000);
-  const [copyOnSelect, setCopyOnSelect] = useState(false);
+  const t = useT();
+  const s = t.settings.terminal;
+  const settings = useSettingsStore((x) => x.settings);
+  const update = useSettingsStore((x) => x.update);
+  const paths = useCommandsStore((x) => x.paths);
+
+  useEffect(() => {
+    void detectShells();
+  }, []);
+
+  // Sin la app de escritorio no se puede saber qué hay instalado: se muestran todas.
+  const installed = hasBackend() ? availableShells(paths) : platformShells();
+  const ids: ShellId[] = installed.includes(settings.shell)
+    ? installed
+    : [...installed, settings.shell];
+  const shells = ids.map((value) => ({
+    value,
+    label: s.shells[value],
+    hint:
+      value === "system"
+        ? isMac
+          ? s.systemHintMac
+          : s.systemHintWin
+        : installed.includes(value)
+          ? undefined
+          : s.notInstalled,
+  }));
+  const cursors = (["block", "bar", "underline"] as const).map((value) => ({
+    value,
+    label: s.cursors[value],
+  }));
 
   return (
     <section>
-      <SectionHeader
-        title="Terminal"
-        description="Aplica a las terminales nuevas. Las abiertas siguen vivas en el daemon."
-      />
+      <SectionHeader title={t.settings.sections.terminal} description={s.description} />
 
-      <div
-        aria-hidden="true"
-        className="mb-1 rounded-[10px] border border-electric-400/20 bg-navy-975 px-4 py-3.5 font-mono leading-[1.55]"
-        style={{ fontSize }}
-      >
-        <div>
-          <span className="text-ok">~/lenz</span> <span className="text-electric-400">main</span> $
-          claude
-        </div>
-        <div className="text-ice/60">Leyendo el repo… 128 archivos</div>
-        <div>
-          <span className="text-warn">?</span> ¿Aplico los cambios en{" "}
-          <span className="text-electric-400">src/canvas</span>?{" "}
-          <span className="inline-block h-[1.1em] w-[0.6em] bg-ice align-text-bottom" />
-        </div>
-      </div>
+      <TerminalPreview fontSize={settings.terminalFontSize} cursor={settings.cursorStyle} />
 
-      <SettingRow
-        label="Shell por defecto"
-        description={
-          isMac ? "La shell de las terminales nuevas." : "En macOS la opción por defecto es zsh."
-        }
-        htmlFor="settings-shell"
-      >
-        <SelectField id="settings-shell" options={SHELLS} value={shell} onChange={setShell} />
+      <SettingRow label={s.shell} description={s.shellHint} htmlFor="settings-shell">
+        <SelectField
+          id="settings-shell"
+          options={shells}
+          value={settings.shell}
+          onChange={(value) => update({ shell: value as ShellId })}
+          className="w-[230px]"
+        />
       </SettingRow>
-      <SettingRow
-        label="Tamaño de fuente"
-        description="Geist Mono. La vista previa de arriba cambia al instante."
-      >
+      <SettingRow label={s.fontSize} description={s.fontSizeHint}>
         <Stepper
-          label="Tamaño de fuente"
-          value={fontSize}
-          min={10}
-          max={20}
+          label={s.fontSize}
+          value={settings.terminalFontSize}
+          min={TERMINAL_LIMITS.fontSize.min}
+          max={TERMINAL_LIMITS.fontSize.max}
           format={(v) => `${v}px`}
-          onChange={setFontSize}
+          onChange={(terminalFontSize) => update({ terminalFontSize })}
         />
       </SettingRow>
-      <SettingRow label="Cursor">
-        <Segmented label="Cursor" options={CURSORS} value={cursor} onChange={setCursor} />
+      <SettingRow label={s.cursor}>
+        <Segmented
+          label={s.cursor}
+          options={cursors}
+          value={settings.cursorStyle}
+          onChange={(cursorStyle) => update({ cursorStyle })}
+        />
       </SettingRow>
-      <SettingRow
-        label="Líneas de historial"
-        description="Cuánto puedes subir dentro de cada terminal."
-      >
+      <SettingRow label={s.scrollback} description={s.scrollbackHint}>
         <Stepper
-          label="Líneas de historial"
-          value={scrollback}
-          min={1000}
-          max={20000}
-          step={1000}
-          onChange={setScrollback}
+          label={s.scrollback}
+          value={settings.scrollback}
+          min={TERMINAL_LIMITS.scrollback.min}
+          max={TERMINAL_LIMITS.scrollback.max}
+          step={TERMINAL_LIMITS.scrollback.step}
+          format={(v) => v.toLocaleString(t.locale)}
+          onChange={(scrollback) => update({ scrollback })}
         />
       </SettingRow>
-      <SettingRow
-        label="Copiar al seleccionar"
-        description="Lo seleccionado pasa al portapapeles sin copiar a mano."
-      >
-        <Toggle checked={copyOnSelect} onChange={setCopyOnSelect} label="Copiar al seleccionar" />
+      <SettingRow label={s.copyOnSelect} description={s.copyOnSelectHint}>
+        <Toggle
+          checked={settings.copyOnSelect}
+          onChange={(copyOnSelect) => update({ copyOnSelect })}
+          label={s.copyOnSelect}
+        />
       </SettingRow>
     </section>
+  );
+}
+
+const CURSOR_CLASS: Record<CursorStyle, string> = {
+  block: "h-[1.15em] w-[0.6em] align-text-bottom",
+  bar: "h-[1.15em] w-[2px] align-text-bottom",
+  underline: "h-[2px] w-[0.6em] align-baseline",
+};
+
+/** Muestra de cómo se ve una terminal con la fuente y el cursor elegidos. */
+function TerminalPreview({ fontSize, cursor }: { fontSize: number; cursor: CursorStyle }) {
+  const s = useT().settings.terminal;
+  return (
+    <div
+      aria-hidden="true"
+      className="lenz-term mb-1 rounded-[10px] border border-electric-400/20 bg-navy-950 px-4 py-3.5 font-mono leading-[1.55]"
+      style={{ fontSize }}
+    >
+      <div>
+        <span className="text-ok">~/lenz</span> <span className="text-electric-400">main</span> $
+        claude
+      </div>
+      <div className="text-ice/60">{s.previewReading}</div>
+      <div>
+        <span className="text-warn">?</span> {s.previewAsk}{" "}
+        <span className="text-electric-400">src/canvas</span>?{" "}
+        <span
+          className={`inline-block bg-electric-400 motion-safe:animate-pulse ${CURSOR_CLASS[cursor]}`}
+        />
+      </div>
+    </div>
   );
 }

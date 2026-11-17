@@ -1,60 +1,60 @@
-import { useState } from "react";
+import { ensureNotifyPermission, playChime } from "@/agents/alerts";
+import { LANGUAGES, useT } from "@/i18n/i18n";
+import type { Language } from "@/settings/persistence";
+import { useSettingsStore } from "@/stores/settings-store";
 import { SectionHeader, Segmented, SelectField, SettingRow, Toggle } from "../SettingsControls";
-
-const LANGUAGES = [
-  { value: "es", label: "Español" },
-  { value: "en", label: "English" },
-] as const;
-
-const START_VIEWS = [
-  { value: "terminal", label: "Terminal" },
-  { value: "canvas", label: "Lienzo" },
-  { value: "last", label: "La última" },
-] as const;
-
-type StartView = (typeof START_VIEWS)[number]["value"];
 
 /** General: idioma, vista al entrar y avisos. */
 export function GeneralSection() {
-  const [language, setLanguage] = useState("es");
-  const [startView, setStartView] = useState<StartView>("terminal");
-  const [notify, setNotify] = useState(true);
-  const [sound, setSound] = useState(false);
+  const t = useT();
+  const g = t.settings.general;
+  const settings = useSettingsStore((s) => s.settings);
+  const update = useSettingsStore((s) => s.update);
+
+  const startViews = (["terminal", "canvas", "last"] as const).map((value) => ({
+    value,
+    label: g.startViews[value],
+  }));
 
   return (
     <section>
-      <SectionHeader title="General" description="Cómo arranca Lenz y cómo te avisa." />
-      <SettingRow label="Idioma" description="Textos de la interfaz." htmlFor="settings-language">
+      <SectionHeader title={t.settings.sections.general} description={g.description} />
+      <SettingRow label={g.language} description={g.languageHint} htmlFor="settings-language">
         <SelectField
           id="settings-language"
           options={LANGUAGES}
-          value={language}
-          onChange={setLanguage}
+          value={settings.language}
+          onChange={(value) => update({ language: value as Language })}
         />
       </SettingRow>
-      <SettingRow label="Vista al entrar" description="La primera vista del espacio de trabajo.">
+      <SettingRow label={g.startView} description={g.startViewHint}>
         <Segmented
-          label="Vista al entrar"
-          options={START_VIEWS}
-          value={startView}
-          onChange={setStartView}
+          label={g.startView}
+          options={startViews}
+          value={settings.startView}
+          onChange={(startView) => update({ startView })}
         />
       </SettingRow>
-      <SettingRow
-        label="Avisar cuando un agente pide atención"
-        description="Notificación del sistema si la ventana no está al frente."
-      >
+      <SettingRow label={g.notify} description={g.notifyHint}>
         <Toggle
-          checked={notify}
-          onChange={setNotify}
-          label="Avisar cuando un agente pide atención"
+          checked={settings.notify}
+          onChange={(notify) => {
+            update({ notify });
+            if (notify) void ensureNotifyPermission();
+          }}
+          label={g.notify}
         />
       </SettingRow>
-      <SettingRow
-        label="Sonido al terminar una tarea"
-        description="Un tono corto cuando un agente queda listo."
-      >
-        <Toggle checked={sound} onChange={setSound} label="Sonido al terminar una tarea" />
+      <SettingRow label={g.sound} description={g.soundHint}>
+        <Toggle
+          checked={settings.sound}
+          onChange={(sound) => {
+            update({ sound });
+            // Al encenderlo suena una vez, para saber cómo es.
+            if (sound) playChime();
+          }}
+          label={g.sound}
+        />
       </SettingRow>
     </section>
   );

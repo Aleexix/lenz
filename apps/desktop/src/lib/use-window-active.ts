@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-const isActive = () => document.visibilityState === "visible" && document.hasFocus();
+/** `true` si la ventana está visible y con foco. */
+export const isWindowActive = () => document.visibilityState === "visible" && document.hasFocus();
 
 /**
  * `true` mientras la ventana está visible y con foco. Sirve para pausar trabajo
@@ -9,10 +10,10 @@ const isActive = () => document.visibilityState === "visible" && document.hasFoc
  * no basta con confiar en el navegador.
  */
 export function useWindowActive(): boolean {
-  const [active, setActive] = useState(isActive);
+  const [active, setActive] = useState(isWindowActive);
 
   useEffect(() => {
-    const update = () => setActive(isActive());
+    const update = () => setActive(isWindowActive());
     window.addEventListener("focus", update);
     window.addEventListener("blur", update);
     document.addEventListener("visibilitychange", update);

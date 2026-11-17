@@ -1,116 +1,194 @@
-import { useState } from "react";
-import { PlusIcon } from "@/components/ui/icons";
+import { type ChangeEvent, useRef, useState } from "react";
+import { CloseIcon, PlusIcon } from "@/components/ui/icons";
+import { useT } from "@/i18n/i18n";
+import { useSettingsStore } from "@/stores/settings-store";
 import {
   ACCENTS,
-  type AccentId,
-  THEMES,
-  type ThemeId,
+  accentColors,
+  allThemes,
+  MAX_CUSTOM_THEMES,
+  type Palette,
+  type PaletteMode,
+  paletteFor,
+  parseTheme,
+  type ThemeDef,
   type ThemeMode,
+  themeModes,
 } from "../appearance-options";
+import { findTheme, resolveAppearance } from "../apply-appearance";
 import { SectionHeader, SettingRow } from "../SettingsControls";
 
-const MODES: { value: ThemeMode; label: string }[] = [
-  { value: "dark", label: "Oscuro" },
-  { value: "light", label: "Claro" },
-  { value: "system", label: "Según el sistema" },
-];
+const MODES: ThemeMode[] = ["dark", "light", "system"];
 
 const cardClass = (on: boolean) =>
-  `flex cursor-pointer flex-col gap-2 rounded-xl border bg-transparent p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "border-electric-400 text-white shadow-[0_0_0_3px_rgba(91,155,255,0.18)]" : "border-electric-400/20 text-ice/80 hover:border-electric-400/50"}`;
+  `flex w-full cursor-pointer flex-col gap-2 rounded-xl border bg-transparent p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "border-electric-400 text-ice shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_18%,transparent)]" : "border-electric-400/20 text-ice/80 hover:border-electric-400/50"}`;
 
-/** Apariencia: temas, modo claro u oscuro y color de acento. */
+type ImportStatus = { ok: boolean; text: string } | null;
+
+/** Apariencia: temas, modo claro u oscuro y color de acento. Se aplica al instante. */
 export function AppearanceSection() {
-  const [themeId, setThemeId] = useState<ThemeId>("lenz");
-  const [mode, setMode] = useState<ThemeMode>("dark");
-  const [accentId, setAccentId] = useState<AccentId>("electric");
-  const accent = ACCENTS.find((a) => a.id === accentId)?.color ?? ACCENTS[0].color;
+  const t = useT();
+  const text = t.settings.appearance;
+  const settings = useSettingsStore((s) => s.settings);
+  const update = useSettingsStore((s) => s.update);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<ImportStatus>(null);
 
-  const pickTheme = (id: ThemeId) => {
-    const theme = THEMES.find((t) => t.id === id);
-    if (!theme) return;
-    setThemeId(id);
-    setAccentId(theme.accent);
-    setMode(theme.mode);
+  const themes = allThemes(settings.customThemes);
+  const current = findTheme(settings);
+  const appearance = resolveAppearance(settings);
+  const modes = themeModes(current);
+
+  const pickTheme = (theme: ThemeDef) => {
+    const only = themeModes(theme);
+    update({
+      theme: theme.id,
+      accent: theme.accent,
+      // Un tema de un solo modo se ve en ese modo.
+      ...(only.length === 1 && only[0] ? { mode: only[0] } : {}),
+    });
+  };
+
+  const removeTheme = (theme: ThemeDef) => {
+    const customThemes = settings.customThemes.filter((x) => x.id !== theme.id);
+    update(theme.id === settings.theme ? { customThemes, theme: "lenz" } : { customThemes });
+    setStatus(null);
+  };
+
+  const importTheme = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // Permite volver a elegir el mismo archivo.
+    if (!file) return;
+    if (settings.customThemes.length >= MAX_CUSTOM_THEMES) {
+      setStatus({ ok: false, text: text.importFull(MAX_CUSTOM_THEMES) });
+      return;
+    }
+    let theme: ThemeDef | null = null;
+    try {
+      theme = parseTheme(JSON.parse(await file.text()), `custom-${Date.now().toString(36)}`);
+    } catch {
+      theme = null;
+    }
+    if (!theme) {
+      setStatus({ ok: false, text: text.importInvalid });
+      return;
+    }
+    const { customThemes } = useSettingsStore.getState().settings;
+    update({ customThemes: [...customThemes, theme] });
+    pickTheme(theme);
+    setStatus({ ok: true, text: text.imported(theme.name) });
   };
 
   return (
     <section>
-      <SectionHeader
-        title="Apariencia"
-        description="Temas, modo claro u oscuro y color de acento."
-      />
+      <SectionHeader title={t.settings.sections.appearance} description={text.description} />
 
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
-        <div className="font-medium text-sm">Temas</div>
-        <div className="text-[12.5px] text-ice/60">Cada tema trae su paleta y su acento.</div>
+        <div className="font-medium text-sm">{text.themes}</div>
+        <div className="text-[12.5px] text-ice/60">{text.themesHint}</div>
       </div>
       <fieldset
-        aria-label="Temas"
-        className="m-0 min-w-0 border-0 p-0 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3 border-electric-400/10 border-b pb-[18px]"
+        aria-label={text.themes}
+        className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3 border-0 p-0"
       >
-        {THEMES.map((t) => {
-          const on = t.id === themeId;
-          const themeAccent = ACCENTS.find((a) => a.id === t.accent)?.color;
+        {themes.map((theme) => {
+          const on = theme.id === current.id;
           return (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => pickTheme(t.id)}
-              className={cardClass(on)}
-            >
-              <ThemePreview colors={t.colors} accent={themeAccent ?? accent} />
-              <span className="flex items-center justify-between gap-2 px-1 pb-0.5">
-                <span className="text-[13px]">{t.name}</span>
-                <span className="font-mono text-[10.5px] text-ice/55">
-                  {t.mode === "dark" ? "oscuro" : "claro"}
+            <div key={theme.id} className="group relative">
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => pickTheme(theme)}
+                className={cardClass(on)}
+              >
+                <ThemePreview
+                  colors={paletteFor(theme, appearance.mode)}
+                  accent={accentColors(theme.accent, appearance.mode).strong}
+                />
+                <span className="flex items-center justify-between gap-2 px-1 pb-0.5">
+                  <span className="min-w-0 truncate text-[13px]">{theme.name}</span>
+                  <span className="flex-none font-mono text-[10.5px] text-ice/55">
+                    {themeModes(theme)
+                      .map((m) => text.modeShort[m])
+                      .join(" · ")}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+              {theme.custom && (
+                <button
+                  type="button"
+                  aria-label={text.removeTheme(theme.name)}
+                  title={text.removeTheme(theme.name)}
+                  onClick={() => removeTheme(theme)}
+                  className="absolute top-3.5 right-3.5 grid size-6 place-items-center rounded-md border border-electric-400/30 bg-navy-900/90 text-ice/70 opacity-0 transition-opacity hover:text-ice focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-electric-400 group-hover:opacity-100"
+                >
+                  <CloseIcon className="size-3.5" />
+                </button>
+              )}
+            </div>
           );
         })}
         <button
           type="button"
+          onClick={() => fileRef.current?.click()}
           className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-electric-400/30 border-dashed bg-transparent text-[13px] text-electric-400 transition-colors hover:border-electric-400/60 focus-visible:outline-2 focus-visible:outline-electric-400"
         >
           <PlusIcon className="size-5" />
-          Importar tema
+          {text.importTheme}
           <span className="font-mono text-[10.5px] text-ice/55">.json</span>
         </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => void importTheme(e)}
+        />
       </fieldset>
+      <p
+        role="status"
+        className={`m-0 min-h-[18px] border-electric-400/10 border-b pt-2 pb-[18px] text-[12.5px] ${status?.ok === false ? "text-err" : "text-ice/60"}`}
+      >
+        {status?.text}
+      </p>
 
-      <div className="mt-[18px] mb-2.5 font-medium text-sm">Modo</div>
+      <div className="mt-[18px] mb-2.5 flex items-baseline justify-between gap-3">
+        <div className="font-medium text-sm">{text.mode}</div>
+        {modes.length === 1 && modes[0] && (
+          <div className="text-[12.5px] text-ice/60">{text.onlyMode(text.modeShort[modes[0]])}</div>
+        )}
+      </div>
       <fieldset
-        aria-label="Modo"
-        className="m-0 min-w-0 border-0 p-0 grid grid-cols-3 gap-3 border-electric-400/10 border-b pb-[18px]"
+        aria-label={text.mode}
+        className="m-0 grid min-w-0 grid-cols-3 gap-3 border-0 border-electric-400/10 border-b p-0 pb-[18px]"
       >
         {MODES.map((m) => (
           <button
-            key={m.value}
+            key={m}
             type="button"
-            aria-pressed={m.value === mode}
-            onClick={() => setMode(m.value)}
-            className={cardClass(m.value === mode)}
+            aria-pressed={m === settings.mode}
+            onClick={() => update({ mode: m })}
+            className={cardClass(m === settings.mode)}
           >
-            <ModePreview mode={m.value} accent={accent} />
-            <span className="px-1 pb-0.5 text-[13px]">{m.label}</span>
+            <ModePreview mode={m} theme={current} accent={settings.accent} />
+            <span className="px-1 pb-0.5 text-[13px]">{text.modes[m]}</span>
           </button>
         ))}
       </fieldset>
 
-      <SettingRow label="Color de acento" description="Botones, selección e interruptores.">
-        <fieldset aria-label="Color de acento" className="m-0 min-w-0 border-0 p-0 flex gap-2.5">
-          {ACCENTS.map((a) => (
+      <SettingRow label={text.accent} description={text.accentHint}>
+        <fieldset aria-label={text.accent} className="m-0 flex min-w-0 gap-2.5 border-0 p-0">
+          {ACCENTS.map((x) => (
             <button
-              key={a.id}
+              key={x.id}
               type="button"
-              aria-pressed={a.id === accentId}
-              aria-label={a.label}
-              title={a.label}
-              onClick={() => setAccentId(a.id)}
-              className={`size-[30px] cursor-pointer rounded-full border-2 bg-transparent p-[3px] focus-visible:outline-2 focus-visible:outline-electric-400 ${a.id === accentId ? "border-ice" : "border-transparent hover:border-ice/35"}`}
+              aria-pressed={x.id === settings.accent}
+              aria-label={text.accents[x.id]}
+              title={text.accents[x.id]}
+              onClick={() => update({ accent: x.id })}
+              className={`size-[30px] cursor-pointer rounded-full border-2 bg-transparent p-[3px] focus-visible:outline-2 focus-visible:outline-electric-400 ${x.id === settings.accent ? "border-ice" : "border-transparent hover:border-ice/35"}`}
             >
-              <span className="block size-full rounded-full" style={{ background: a.color }} />
+              <span className="block size-full rounded-full" style={{ background: x.color }} />
             </button>
           ))}
         </fieldset>
@@ -118,8 +196,6 @@ export function AppearanceSection() {
     </section>
   );
 }
-
-type Palette = { bg: string; rail: string; surface: string; text: string };
 
 /** Miniatura de la app pintada con la paleta de un tema. */
 function ThemePreview({ colors, accent }: { colors: Palette; accent: string }) {
@@ -149,29 +225,32 @@ function ThemePreview({ colors, accent }: { colors: Palette; accent: string }) {
   );
 }
 
-const DARK: Palette = { bg: "#070e2b", rail: "#050b22", surface: "#0d1a45", text: "#eef3fd" };
-const LIGHT: Palette = { bg: "#eef3fd", rail: "#dde6f8", surface: "#ffffff", text: "#070e2b" };
+type ModePreviewProps = { mode: ThemeMode; theme: ThemeDef; accent: string };
 
-/** Miniatura de un modo: oscuro, claro o mitad y mitad. */
-function ModePreview({ mode, accent }: { mode: ThemeMode; accent: string }) {
+/** Miniatura de un modo con la paleta del tema elegido: oscuro, claro o mitad y mitad. */
+function ModePreview({ mode, theme, accent }: ModePreviewProps) {
   if (mode !== "system") {
-    return <ThemePreview colors={mode === "dark" ? DARK : LIGHT} accent={accent} />;
+    return (
+      <ThemePreview colors={paletteFor(theme, mode)} accent={accentColors(accent, mode).strong} />
+    );
   }
   return (
     <span
       aria-hidden="true"
       className="flex h-24 overflow-hidden rounded-lg border border-electric-400/20"
     >
-      {[DARK, LIGHT].map((p) => (
-        <span
-          key={p.bg}
-          className="flex flex-1 flex-col gap-1.5 p-2.5"
-          style={{ background: p.bg }}
-        >
-          <span className="h-1.5 w-[70%] rounded-[3px]" style={{ background: p.text }} />
-          <span className="mt-auto h-3.5 w-3/5 rounded" style={{ background: accent }} />
-        </span>
-      ))}
+      {(["dark", "light"] as PaletteMode[]).map((m) => {
+        const p = paletteFor(theme, m);
+        return (
+          <span key={m} className="flex flex-1 flex-col gap-1.5 p-2.5" style={{ background: p.bg }}>
+            <span className="h-1.5 w-[70%] rounded-[3px]" style={{ background: p.text }} />
+            <span
+              className="mt-auto h-3.5 w-3/5 rounded"
+              style={{ background: accentColors(accent, m).strong }}
+            />
+          </span>
+        );
+      })}
     </span>
   );
 }

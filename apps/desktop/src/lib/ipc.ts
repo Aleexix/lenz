@@ -24,10 +24,48 @@ export const hasBackend = (): boolean => isTauri();
 
 export const getAppVersion = () => invoke<string>("app_version");
 
+export type AppInfo = {
+  version: string;
+  os: string;
+  arch: string;
+  /** `true` en `pnpm dev`. */
+  dev: boolean;
+  protocolVersion: number;
+};
+
+export const getAppInfo = () => invoke<AppInfo>("app_info");
+
+export type DaemonInfo = { version: string; protocolVersion: number; buildId: string };
+
+/** Versión del daemon que está corriendo. */
+export const getDaemonInfo = () => invoke<DaemonInfo>("daemon_info");
+
+/** Abre la carpeta de datos de Lenz (base de datos y `daemon.log`). */
+export const openDataFolder = () => invoke<void>("open_data_folder");
+
 export const listSessions = () => invoke<SessionInfo[]>("list_sessions");
 
-export const createSession = (cols: number, rows: number) =>
-  invoke<SessionInfo>("create_session", { cols, rows });
+/** Cómo lanzar una sesión; vacío = la shell por defecto en la carpeta del usuario. */
+export type LaunchSpec = {
+  command?: string[];
+  env?: [string, string][];
+  cwd?: string | null;
+  title?: string;
+};
+
+export const createSession = (cols: number, rows: number, launch: LaunchSpec = {}) =>
+  invoke<SessionInfo>("create_session", {
+    cols,
+    rows,
+    command: launch.command ?? null,
+    env: launch.env ?? null,
+    cwd: launch.cwd ?? null,
+    title: launch.title ?? null,
+  });
+
+/** Ruta de cada comando en el PATH del daemon, o `null` si no está. */
+export const findCommands = (names: string[]) =>
+  invoke<(string | null)[]>("find_commands", { names });
 
 export const closeSession = (sessionId: string) => invoke<void>("close_session", { sessionId });
 
@@ -73,6 +111,12 @@ export const loadCanvas = () => invoke<string | null>("load_canvas");
 
 /** Guarda el lienzo completo en el daemon (SQLite). */
 export const saveCanvas = (document: string) => invoke<void>("save_canvas", { document });
+
+/** Ajustes guardados en el daemon (JSON), o `null` si nunca se guardaron. */
+export const loadSettings = () => invoke<string | null>("load_settings");
+
+/** Guarda los ajustes de la app en el daemon (SQLite). */
+export const saveSettings = (document: string) => invoke<void>("save_settings", { document });
 
 /**
  * Guarda una imagen pegada en un archivo temporal y devuelve su ruta absoluta

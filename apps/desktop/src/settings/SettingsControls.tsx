@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/i18n";
 
 /** Clases de los campos de texto y listas de Ajustes. */
 export const fieldClass =
@@ -43,18 +44,24 @@ export function SettingRow({ label, description, htmlFor, children }: SettingRow
   );
 }
 
-type ToggleProps = { checked: boolean; onChange: (checked: boolean) => void; label: string };
+type ToggleProps = {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  disabled?: boolean;
+};
 
 /** Interruptor de encendido/apagado. */
-export function Toggle({ checked, onChange, label }: ToggleProps) {
+export function Toggle({ checked, onChange, label, disabled = false }: ToggleProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`flex h-6 w-[42px] flex-none items-center rounded-full border p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 ${checked ? "border-electric-400 bg-electric-600" : "border-electric-400/25 bg-navy-800"}`}
+      className={`flex h-6 w-[42px] flex-none items-center rounded-full border p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 disabled:opacity-40 ${checked ? "border-electric-400 bg-electric-600" : "border-electric-400/25 bg-navy-800"}`}
     >
       <span
         className={`block size-[18px] rounded-full transition-transform motion-reduce:transition-none ${checked ? "translate-x-[18px] bg-white" : "bg-ice/75"}`}
@@ -90,7 +97,7 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`rounded-md px-3 py-1.5 text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-navy-800 text-white" : "text-ice/70 hover:text-ice"}`}
+            className={`rounded-md px-3 py-1.5 text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-navy-800 text-ice" : "text-ice/70 hover:text-ice"}`}
           >
             {o.label}
           </button>
@@ -116,11 +123,12 @@ const stepButton =
 
 /** Número con botones de menos y más. */
 export function Stepper({ value, min, max, step = 1, format, onChange, label }: StepperProps) {
+  const t = useT();
   return (
     <div className="flex items-center gap-1">
       <button
         type="button"
-        aria-label={`${label}: menos`}
+        aria-label={t.settings.less(label)}
         className={stepButton}
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, value - step))}
@@ -132,7 +140,7 @@ export function Stepper({ value, min, max, step = 1, format, onChange, label }: 
       </span>
       <button
         type="button"
-        aria-label={`${label}: más`}
+        aria-label={t.settings.more(label)}
         className={stepButton}
         disabled={value >= max}
         onClick={() => onChange(Math.min(max, value + step))}
@@ -143,15 +151,40 @@ export function Stepper({ value, min, max, step = 1, format, onChange, label }: 
   );
 }
 
+export type SelectOption = {
+  value: string;
+  label: string;
+  /** Texto corto a la derecha, p. ej. el código del idioma. */
+  hint?: string;
+};
+
 type SelectFieldProps = {
   id: string;
-  options: readonly { value: string; label: string }[];
+  options: readonly SelectOption[];
   value: string;
   onChange: (value: string) => void;
   className?: string;
 };
 
-/** Lista desplegable nativa con el estilo de Lenz. */
+const Chevron = ({ open }: { open: boolean }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    className={`size-3.5 flex-none text-electric-400 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
+/**
+ * Lista desplegable con el estilo de Lenz (la nativa del sistema no se puede pintar).
+ * Teclado: flechas para moverse, Enter o Espacio para elegir, Esc para cerrar.
+ */
 export function SelectField({
   id,
   options,
@@ -159,32 +192,146 @@ export function SelectField({
   onChange,
   className = "w-[200px]",
 }: SelectFieldProps) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const selected = options[selectedIndex];
+  const listId = `${id}-list`;
+  const optionId = (i: number) => `${id}-option-${i}`;
+
+  // Al abrir, el foco pasa a la lista para usar las flechas. Un clic fuera la cierra.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.focus();
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  const show = () => {
+    setActive(selectedIndex);
+    setOpen(true);
+  };
+
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  const choose = (i: number) => {
+    const option = options[i];
+    if (option && option.value !== value) onChange(option.value);
+    close();
+  };
+
+  const onButtonKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      show();
+    }
+  };
+
+  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const last = options.length - 1;
+    const moves: Record<string, number> = {
+      ArrowDown: Math.min(last, active + 1),
+      ArrowUp: Math.max(0, active - 1),
+      Home: 0,
+      End: last,
+    };
+    const next = moves[e.key];
+    if (next !== undefined) {
+      e.preventDefault();
+      setActive(next);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      choose(active);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  };
+
   return (
-    <div className={`relative ${className}`}>
-      <select
+    <div ref={rootRef} className={`relative ${className}`}>
+      <button
+        ref={buttonRef}
         id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${fieldClass} w-full cursor-pointer appearance-none pr-8`}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => (open ? close() : show())}
+        onKeyDown={onButtonKey}
+        className={`${fieldClass} flex w-full cursor-pointer items-center gap-2 text-left transition-colors ${open ? "border-electric-400/70 bg-navy-900" : ""}`}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-navy-900">
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-electric-400"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M6 9l6 6 6-6" />
-      </svg>
+        <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
+        {selected?.hint && (
+          <span className="font-mono text-[10.5px] text-ice/45">{selected.hint}</span>
+        )}
+        <Chevron open={open} />
+      </button>
+
+      {open && (
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          tabIndex={-1}
+          aria-labelledby={id}
+          aria-activedescendant={optionId(active)}
+          onKeyDown={onListKey}
+          className="absolute top-[calc(100%+6px)] right-0 left-0 z-30 flex max-h-64 min-w-full flex-col gap-0.5 overflow-y-auto rounded-xl border border-electric-400/30 bg-navy-900 p-1 shadow-[0_18px_44px_rgba(0,0,0,0.5)] outline-none transition-[opacity,translate] duration-150 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+        >
+          {options.map((o, i) => {
+            const isSelected = o.value === value;
+            return (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: el teclado lo maneja la lista con aria-activedescendant
+              <div
+                key={o.value}
+                id={optionId(i)}
+                role="option"
+                tabIndex={-1}
+                aria-selected={isSelected}
+                onPointerEnter={() => setActive(i)}
+                onClick={() => choose(i)}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${i === active ? "bg-electric-400/12 text-ice" : "text-ice/75"}`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className={`size-3.5 flex-none text-electric-400 ${isSelected ? "" : "invisible"}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+                <span className={`min-w-0 flex-1 truncate ${isSelected ? "font-medium" : ""}`}>
+                  {o.label}
+                </span>
+                {o.hint && (
+                  <span className="rounded border border-electric-400/25 px-1.5 py-px font-mono text-[10px] text-ice/55">
+                    {o.hint}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

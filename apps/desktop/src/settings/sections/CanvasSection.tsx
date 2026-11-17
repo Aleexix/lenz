@@ -1,58 +1,57 @@
-import { useState } from "react";
+import { useT } from "@/i18n/i18n";
+import { useSettingsStore } from "@/stores/settings-store";
+import { LIVE_ZOOMS, TERMINAL_LIMITS } from "../persistence";
 import { SectionHeader, SelectField, SettingRow, Stepper, Toggle } from "../SettingsControls";
 
-const ZOOMS = [
-  { value: "50", label: "50 %" },
-  { value: "60", label: "60 %" },
-  { value: "75", label: "75 %" },
-] as const;
-
-/** Lienzo: rendimiento y ayudas visuales. */
+/** Lienzo: rendimiento (terminales en vivo) y ayudas visuales. Se aplica al instante. */
 export function CanvasSection() {
-  const [liveTerminals, setLiveTerminals] = useState(8);
-  const [minZoom, setMinZoom] = useState("60");
-  const [snap, setSnap] = useState(true);
-  const [minimap, setMinimap] = useState(false);
-  const [usage, setUsage] = useState(true);
+  const t = useT();
+  const c = t.settings.canvas;
+  const settings = useSettingsStore((s) => s.settings);
+  const update = useSettingsStore((s) => s.update);
+  const zooms = LIVE_ZOOMS.map((z) => ({ value: String(z), label: `${z} %` }));
 
   return (
     <section>
-      <SectionHeader
-        title="Lienzo"
-        description="Rendimiento y ayudas visuales del lienzo infinito."
-      />
-      <SettingRow
-        label="Terminales en vivo a la vez"
-        description="Las demás se ven como vista previa liviana hasta que te acercas."
-      >
+      <SectionHeader title={t.settings.sections.canvas} description={c.description} />
+      <SettingRow label={c.liveTerminals} description={c.liveTerminalsHint}>
         <Stepper
-          label="Terminales en vivo"
-          value={liveTerminals}
-          min={2}
-          max={16}
-          onChange={setLiveTerminals}
+          label={c.liveTerminals}
+          value={settings.liveTerminals}
+          min={TERMINAL_LIMITS.liveTerminals.min}
+          max={TERMINAL_LIMITS.liveTerminals.max}
+          onChange={(liveTerminals) => update({ liveTerminals })}
         />
       </SettingRow>
-      <SettingRow label="Zoom mínimo para terminal en vivo" htmlFor="settings-min-zoom">
+      <SettingRow label={c.minZoom} description={c.minZoomHint} htmlFor="settings-min-zoom">
         <SelectField
           id="settings-min-zoom"
-          options={ZOOMS}
-          value={minZoom}
-          onChange={setMinZoom}
+          options={zooms}
+          value={String(settings.liveMinZoom)}
+          onChange={(value) => update({ liveMinZoom: Number(value) })}
           className="w-[120px]"
         />
       </SettingRow>
-      <SettingRow label="Ajustar a la cuadrícula" description="Los nodos se alinean al moverlos.">
-        <Toggle checked={snap} onChange={setSnap} label="Ajustar a la cuadrícula" />
+      <SettingRow label={c.snap} description={c.snapHint}>
+        <Toggle
+          checked={settings.canvasSnap}
+          onChange={(canvasSnap) => update({ canvasSnap })}
+          label={c.snap}
+        />
       </SettingRow>
-      <SettingRow label="Minimapa">
-        <Toggle checked={minimap} onChange={setMinimap} label="Minimapa" />
+      <SettingRow label={c.minimap} description={c.minimapHint}>
+        <Toggle
+          checked={settings.minimap}
+          onChange={(minimap) => update({ minimap })}
+          label={c.minimap}
+        />
       </SettingRow>
-      <SettingRow
-        label="Mostrar uso de agentes"
-        description="Tokens y límites del plan en la esquina del lienzo."
-      >
-        <Toggle checked={usage} onChange={setUsage} label="Mostrar uso de agentes" />
+      <SettingRow label={c.usage} description={c.usageHint}>
+        <Toggle
+          checked={settings.showUsage}
+          onChange={(showUsage) => update({ showUsage })}
+          label={c.usage}
+        />
       </SettingRow>
     </section>
   );

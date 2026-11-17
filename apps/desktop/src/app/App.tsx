@@ -1,14 +1,23 @@
 import { useEffect, useState } from "react";
+import { watchSessionExits } from "@/agents/alerts";
 import { Button } from "@/components/ui/Button";
 import { HomeScreen } from "@/home/HomeScreen";
+import { useT } from "@/i18n/i18n";
 import { getAppVersion, hasBackend, onDaemonDisconnected } from "@/lib/ipc";
+import { syncAppearance } from "@/settings/apply-appearance";
+import { resolveStartView } from "@/settings/persistence";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
+import { useSettingsStore } from "@/stores/settings-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import { detectShells } from "@/terminal/shells";
 import { TitleBar } from "./TitleBar";
 import { Workspace } from "./Workspace";
 
 /** Arranca en la pantalla de inicio; la flecha lleva a la pantalla de trabajo. */
 export function App() {
+  const t = useT();
+  const language = useSettingsStore((s) => s.settings.language);
   const backend = hasBackend();
   const [version, setVersion] = useState<string | null>(null);
   const [disconnected, setDisconnected] = useState(false);
@@ -23,12 +32,38 @@ export function App() {
     // Conecta con el daemon; si se cae, se avisa abajo y se puede reconectar.
     void loadSessions();
     void useCanvasStore.getState().restore();
+    void useSettingsStore.getState().restore();
+    // Qué shells hay instaladas, para lanzar la elegida en Ajustes > Terminal.
+    void detectShells();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));
+    const stopExitAlerts = watchSessionExits();
     return () => {
       void unlisten.then((fn) => fn());
+      stopExitAlerts();
     };
   }, [backend, loadSessions]);
+
+  // Tema, modo y acento: se aplican al instante sobre toda la app.
+  useEffect(
+    () =>
+      syncAppearance(
+        (apply) => useSettingsStore.subscribe(apply),
+        () => useSettingsStore.getState().settings,
+      ),
+    [],
+  );
+
+  // El idioma de la página sigue al de la app (lectores de pantalla, corrector).
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  // Se entra en la vista elegida en Ajustes > General.
+  const enter = () => {
+    useWorkspaceStore.getState().setView(resolveStartView(useSettingsStore.getState().settings));
+    setEntered(true);
+  };
 
   const reconnect = () => {
     setDisconnected(false);
@@ -39,17 +74,13 @@ export function App() {
     <div className="relative h-full">
       {/* El inicio ocupa toda la ventana; la barra de título flota encima, transparente. */}
       <main className="relative h-full">
-        {entered ? (
-          <Workspace />
-        ) : (
-          <HomeScreen version={version} onEnter={() => setEntered(true)} />
-        )}
+        {entered ? <Workspace /> : <HomeScreen version={version} onEnter={enter} />}
 
         {disconnected && (
           <div className="absolute inset-x-0 top-11 z-40 flex items-center justify-center gap-3 bg-navy-800/90 px-4 py-2 font-mono text-xs">
-            <span>Se perdió la conexión con lenz-daemon.</span>
+            <span>{t.app.daemonLost}</span>
             <Button variant="ghost" onClick={reconnect}>
-              Reconectar
+              {t.app.reconnect}
             </Button>
           </div>
         )}
