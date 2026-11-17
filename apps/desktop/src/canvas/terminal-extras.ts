@@ -1,12 +1,19 @@
+import { FitAddon } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
+import { t } from "@/i18n/i18n";
 import { savePastedImage } from "@/lib/ipc";
 import { isMac } from "@/lib/platform";
+import { resolveAppearance, xtermTheme } from "@/settings/apply-appearance";
+import type { AppSettings } from "@/settings/persistence";
+import { useSettingsStore } from "@/stores/settings-store";
 
 type ExtrasOptions = {
   /** Se llama con cada uso: teclas, mouse, entrada o salida de la terminal. */
   onActivity?: () => void;
   /** Aviso corto para el usuario (copiado, error al pegar…). */
   notify: (text: string) => void;
+  /** El programa pidió atención: campana (BEL) o notificación por OSC 9 / OSC 777. */
+  onAttention?: () => void;
 };
 
 const IMAGE_EXT: Record<string, string> = {
@@ -26,7 +33,10 @@ const quotePath = (path: string) => (/\s/.test(path) ? `"${path}"` : path);
  * - Pegar una imagen: se guarda en un archivo temporal y se pega su ruta (los agentes la adjuntan).
  * Devuelve la función que lo desmonta.
  */
-export function attachTerminalExtras(term: Terminal, { onActivity, notify }: ExtrasOptions) {
+export function attachTerminalExtras(
+  term: Terminal,
+  { onActivity, notify, onAttention }: ExtrasOptions,
+) {
   const copySelection = () => {
     const text = term.getSelection();
     if (!text) return;
@@ -34,9 +44,9 @@ export function attachTerminalExtras(term: Terminal, { onActivity, notify }: Ext
       .writeText(text)
       .then(() => {
         term.clearSelection();
-        notify("Copiado");
+        notify(t().canvas.terminal.copied);
       })
-      .catch(() => notify("No se pudo copiar al portapapeles"));
+      .catch(() => notify(t().canvas.terminal.copyFailed));
   };
 
   term.attachCustomKeyEventHandler((e) => {
@@ -63,16 +73,16 @@ export function attachTerminalExtras(term: Terminal, { onActivity, notify }: Ext
     if (!item || !file) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    notify("Pegando imagen…");
+    notify(t().canvas.terminal.pastingImage);
     file
       .arrayBuffer()
       .then((buffer) => savePastedImage(new Uint8Array(buffer), IMAGE_EXT[item.type] ?? "png"))
       .then((path) => {
         term.paste(`${quotePath(path)} `);
         term.focus();
-        notify("Imagen pegada");
+        notify(t().canvas.terminal.imagePasted);
       })
-      .catch(() => notify("No se pudo pegar la imagen (necesita la app de escritorio)"));
+      .catch(() => notify(t().canvas.terminal.pasteFailed));
   };
   const touch = () => onActivity?.();
 
@@ -82,12 +92,60 @@ export function attachTerminalExtras(term: Terminal, { onActivity, notify }: Ext
   const input = term.onData(touch);
   const output = term.onWriteParsed(touch);
 
+  // Ajustes de Apariencia y de Terminal: se aplican en vivo a las terminales abiertas.
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  const applySettings = (settings: AppSettings, prev?: AppSettings) => {
+    if (!prev || settings.theme !== prev.theme || settings.accent !== prev.accent) {
+      term.options.theme = xtermTheme(resolveAppearance(settings));
+    }
+    term.options.cursorStyle = settings.cursorStyle;
+    term.options.scrollback = settings.scrollback;
+    if (term.options.fontSize !== settings.terminalFontSize) {
+      term.options.fontSize = settings.terminalFontSize;
+      // Otra fuente = otras columnas y filas: se reajusta y xterm avisa al daemon.
+      try {
+        fit.fit();
+      } catch {
+        // Terminal sin tamaño todavía (oculta): se ajusta sola al aparecer.
+      }
+    }
+  };
+  applySettings(useSettingsStore.getState().settings);
+  const stopSettings = useSettingsStore.subscribe((s, prev) => {
+    if (s.settings !== prev.settings) applySettings(s.settings, prev.settings);
+  });
+
+  // Copiar al seleccionar (Ajustes > Terminal).
+  const selection = term.onSelectionChange(() => {
+    if (!useSettingsStore.getState().settings.copyOnSelect) return;
+    const text = term.getSelection();
+    if (text) void navigator.clipboard.writeText(text).catch(() => {});
+  });
+
+  const attention = () => onAttention?.();
+  const bell = term.onBell(attention);
+  // OSC 9 es notificación (iTerm2), salvo `9;4;…`, que es la barra de progreso (ConEmu).
+  const osc9 = term.parser.registerOscHandler(9, (data) => {
+    if (!data.startsWith("4;")) attention();
+    return true;
+  });
+  const osc777 = term.parser.registerOscHandler(777, (data) => {
+    if (data.startsWith("notify;")) attention();
+    return true;
+  });
+
   return () => {
     element?.removeEventListener("paste", onPaste, true);
     element?.removeEventListener("pointerdown", touch);
     element?.removeEventListener("wheel", touch);
     input.dispose();
     output.dispose();
+    stopSettings();
+    selection.dispose();
+    bell.dispose();
+    osc9.dispose();
+    osc777.dispose();
   };
 }
 

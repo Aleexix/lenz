@@ -1,5 +1,14 @@
 import { create } from "zustand";
-import { closeSession, createSession, listSessions, type SessionInfo } from "@/lib/ipc";
+import {
+  closeSession,
+  createSession,
+  type LaunchSpec,
+  listSessions,
+  type SessionInfo,
+} from "@/lib/ipc";
+import { shellLaunch } from "@/terminal/shells";
+import { useCommandsStore } from "./commands-store";
+import { useSettingsStore } from "./settings-store";
 
 type LoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -9,8 +18,8 @@ type SessionsState = {
   error: string | null;
   /** Trae las sesiones vivas del daemon. */
   load: () => Promise<void>;
-  /** Abre una sesión nueva en el daemon y la agrega a la copia local. */
-  create: () => Promise<SessionInfo | null>;
+  /** Abre una sesión nueva en el daemon (la shell, o el agente de `launch`) y la agrega a la copia local. */
+  create: (launch?: LaunchSpec) => Promise<SessionInfo | null>;
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
   markExited: (sessionId: string, code: number | null) => void;
@@ -37,9 +46,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     }
   },
 
-  create: async () => {
+  create: async (launch) => {
     try {
-      const session = await createSession(INITIAL_COLS, INITIAL_ROWS);
+      // Sin agente, la shell elegida en Ajustes > Terminal (si está instalada).
+      const spec =
+        launch ??
+        shellLaunch(
+          useSettingsStore.getState().settings.shell,
+          useCommandsStore.getState().paths,
+        ) ??
+        undefined;
+      const session = await createSession(INITIAL_COLS, INITIAL_ROWS, spec);
       set((s) => ({ sessions: [...s.sessions, session], error: null }));
       return session;
     } catch (error) {

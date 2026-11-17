@@ -1,5 +1,7 @@
 import type { NodeProps } from "@xyflow/react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { alertTaskDone } from "@/agents/alerts";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { TASK_NODE_WIDTH } from "../layout";
 import type { TaskNodeType } from "../types";
@@ -20,6 +22,7 @@ const SPARKS = Array.from({ length: 14 }, (_, i) => {
 });
 
 export function TaskNode({ id, data, selected }: NodeProps<TaskNodeType>) {
+  const t = useT();
   const removeNodes = useCanvasStore((s) => s.removeNodes);
   const done = data.items.filter((i) => i.done).length;
   const complete = data.items.length > 0 && done === data.items.length;
@@ -31,6 +34,7 @@ export function TaskNode({ id, data, selected }: NodeProps<TaskNodeType>) {
     const before = wasComplete.current;
     wasComplete.current = complete;
     if (!complete || before) return;
+    alertTaskDone();
     setCelebrate(true);
     const timer = setTimeout(() => setCelebrate(false), CELEBRATE_MS);
     return () => clearTimeout(timer);
@@ -46,11 +50,11 @@ export function TaskNode({ id, data, selected }: NodeProps<TaskNodeType>) {
       complete={complete}
       status={
         <StatusChip tone={complete ? "done" : "idle"}>
-          {complete ? "hecha ✓" : "pendiente"}
+          {complete ? t.canvas.task.done : t.canvas.task.pending}
         </StatusChip>
       }
       onClose={() => removeNodes([id])}
-      closeLabel="Eliminar tarea"
+      closeLabel={t.canvas.task.delete}
     >
       <TaskBody id={id} data={data} />
       {celebrate && (
@@ -64,7 +68,7 @@ export function TaskNode({ id, data, selected }: NodeProps<TaskNodeType>) {
               }
             />
           ))}
-          <span className="lenz-celebrate-badge">¡Tarea hecha!</span>
+          <span className="lenz-celebrate-badge">{t.canvas.task.celebrate}</span>
         </div>
       )}
     </NodeWindow>

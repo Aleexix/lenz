@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { GroupIcon, RedoIcon, UndoIcon } from "@/components/ui/icons";
-import { modLabel } from "@/lib/platform";
+import { useT } from "@/i18n/i18n";
+import { KIND_ACTION } from "@/lib/shortcuts";
+import { useShortcutLabels } from "@/lib/use-shortcuts";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { KIND_ICON } from "./nodes/NodeWindow";
-import { KIND_LABEL } from "./relations";
 import type { ContentKind } from "./types";
 
 type CanvasDockProps = {
@@ -11,27 +12,25 @@ type CanvasDockProps = {
   onGroup: () => void;
 };
 
-const ITEMS: { kind: ContentKind; key: string }[] = [
-  { kind: "terminal", key: "T" },
-  { kind: "task", key: "A" },
-  { kind: "note", key: "N" },
-];
+const ITEMS: ContentKind[] = ["terminal", "task", "note"];
 
 /** Barra flotante para crear nodos y agrupar la selección. */
 export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
+  const t = useT();
   const canUndo = useCanvasStore((s) => s.canUndo);
   const canRedo = useCanvasStore((s) => s.canRedo);
   const undo = useCanvasStore((s) => s.undo);
   const redo = useCanvasStore((s) => s.redo);
+  const label = useShortcutLabels();
   return (
     <div className="absolute bottom-4 left-1/2 z-[6] flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
-      {ITEMS.map(({ kind, key }) => {
+      {ITEMS.map((kind) => {
         const Icon = KIND_ICON[kind];
         return (
           <DockButton
             key={kind}
-            label={`Nueva ${KIND_LABEL[kind].toLowerCase()}`}
-            shortcut={key}
+            label={t.canvas.newKind[kind]}
+            shortcut={label(KIND_ACTION[kind])}
             onClick={() => onCreate(kind)}
           >
             <Icon className="size-[18px]" />
@@ -39,14 +38,14 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
         );
       })}
       <span className="mx-[3px] my-1 w-px bg-electric-400/20" />
-      <DockButton label="Agrupar selección" shortcut="G" onClick={onGroup}>
+      <DockButton label={t.canvas.dock.group} shortcut={label("group")} onClick={onGroup}>
         <GroupIcon className="size-[18px]" />
       </DockButton>
       <span className="mx-[3px] my-1 w-px bg-electric-400/20" />
-      <DockButton label={`Deshacer (${modLabel("Z")})`} onClick={undo} disabled={!canUndo}>
+      <DockButton label={t.canvas.dock.undo(label("undo"))} onClick={undo} disabled={!canUndo}>
         <UndoIcon className="size-[18px]" />
       </DockButton>
-      <DockButton label={`Rehacer (${modLabel("Shift Z")})`} onClick={redo} disabled={!canRedo}>
+      <DockButton label={t.canvas.dock.redo(label("redo"))} onClick={redo} disabled={!canRedo}>
         <RedoIcon className="size-[18px]" />
       </DockButton>
     </div>

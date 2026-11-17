@@ -1,7 +1,7 @@
 /* Lienzo: ajustes sobre los estilos de React Flow que no se expresan bien con utilidades. */
 
 .lenz-canvas {
-  --edge: rgba(238, 243, 253, 0.4);
+  --edge: color-mix(in srgb, var(--color-ice) 40%, transparent);
   background: var(--color-navy-950);
 }
 
@@ -10,9 +10,9 @@
   --xy-controls-button-background-color: var(--color-navy-900);
   --xy-controls-button-background-color-hover: var(--color-navy-800);
   --xy-controls-button-color: var(--color-ice);
-  --xy-controls-button-border-color: rgba(91, 155, 255, 0.25);
-  --xy-minimap-background-color: rgba(5, 11, 34, 0.92);
-  --xy-selection-background-color: rgba(91, 155, 255, 0.1);
+  --xy-controls-button-border-color: color-mix(in srgb, var(--color-electric-400) 25%, transparent);
+  --xy-minimap-background-color: color-mix(in srgb, var(--color-navy-975) 92%, transparent);
+  --xy-selection-background-color: color-mix(in srgb, var(--color-electric-400) 10%, transparent);
   --xy-selection-border: 1px solid var(--color-electric-400);
   --xy-node-boxshadow-selected: none;
 }
@@ -23,7 +23,7 @@
 }
 
 .lenz-canvas .react-flow__minimap {
-  border: 1px solid rgba(91, 155, 255, 0.25);
+  border: 1px solid color-mix(in srgb, var(--color-electric-400) 25%, transparent);
   border-radius: 9px;
   overflow: hidden;
 }
@@ -31,7 +31,7 @@
 .lenz-canvas .react-flow__controls {
   border-radius: 9px;
   overflow: hidden;
-  border: 1px solid rgba(91, 155, 255, 0.25);
+  border: 1px solid color-mix(in srgb, var(--color-electric-400) 25%, transparent);
 }
 
 /* ---------- Grupos: solo la barra recibe el mouse; el resto deja pasar clics al lienzo ---------- */
@@ -130,7 +130,7 @@
 .lenz-canvas .react-flow__edge-path.lenz-edge-selected {
   stroke: var(--color-electric-400);
   stroke-width: 2.75;
-  filter: drop-shadow(0 0 6px rgba(91, 155, 255, 0.55));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-electric-400) 55%, transparent));
 }
 .lenz-edge-label {
   pointer-events: all;
@@ -169,6 +169,17 @@
   }
 }
 
+/* ---------- Zona de terminal: siempre con la paleta oscura del tema, también en modo claro ---------- */
+.lenz-term {
+  --color-navy-975: var(--term-rail, #050b22);
+  --color-navy-950: var(--term-bg, #070e2b);
+  --color-navy-900: var(--term-surface, #0d1a45);
+  --color-navy-800: var(--term-raised, #1a2f6e);
+  --color-ice: var(--term-text, #eef3fd);
+  --color-electric-400: var(--term-accent, #5b9bff);
+  color: var(--color-ice);
+}
+
 /* ---------- Scroll de las terminales: fino, redondeado y del color de la marca ---------- */
 .lenz-term .xterm-viewport::-webkit-scrollbar {
   width: 10px;
@@ -180,11 +191,11 @@
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
-  background-color: rgba(91, 155, 255, 0.22);
+  background-color: color-mix(in srgb, var(--color-electric-400) 22%, transparent);
   transition: background-color 0.15s;
 }
 .lenz-term .xterm-viewport::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(91, 155, 255, 0.5);
+  background-color: color-mix(in srgb, var(--color-electric-400) 50%, transparent);
 }
 .lenz-term .xterm-viewport::-webkit-scrollbar-thumb:active {
   background-color: var(--color-electric-400);
@@ -194,7 +205,7 @@
 }
 /* Mientras no se pasa el mouse, la barra casi desaparece. */
 .lenz-term:not(:hover) .xterm-viewport::-webkit-scrollbar-thumb {
-  background-color: rgba(91, 155, 255, 0.1);
+  background-color: color-mix(in srgb, var(--color-electric-400) 10%, transparent);
 }
 
 /* ---------- Tarea completada: anillo verde, chispas y un aviso ---------- */
@@ -287,13 +298,13 @@
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
-  background-color: rgba(91, 155, 255, 0.22);
+  background-color: color-mix(in srgb, var(--color-electric-400) 22%, transparent);
 }
 .lenz-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(91, 155, 255, 0.5);
+  background-color: color-mix(in srgb, var(--color-electric-400) 50%, transparent);
 }
 .lenz-scroll:not(:hover)::-webkit-scrollbar-thumb {
-  background-color: rgba(91, 155, 255, 0.1);
+  background-color: color-mix(in srgb, var(--color-electric-400) 10%, transparent);
 }
 
 /* ---------- Flujo del nodo seleccionado: sus conexiones se iluminan, el resto se atenúa ---------- */
@@ -327,7 +338,7 @@
   z-index: 20;
 }
 .lenz-canvas.is-connecting .react-flow__handle.lenz-port-in:hover {
-  background: rgba(91, 155, 255, 0.07);
+  background: color-mix(in srgb, var(--color-electric-400) 7%, transparent);
   box-shadow: inset 0 0 0 2px var(--color-electric-400);
 }
 .lenz-canvas.is-connecting .react-flow__handle.lenz-port-in::after {

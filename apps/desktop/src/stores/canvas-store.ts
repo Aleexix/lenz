@@ -29,7 +29,8 @@ import {
   type SquadNodeType,
   type TerminalNodeType,
 } from "@/canvas/types";
-import { hasBackend, loadCanvas, type SessionInfo, saveCanvas } from "@/lib/ipc";
+import { t } from "@/i18n/i18n";
+import { hasBackend, type LaunchSpec, loadCanvas, type SessionInfo, saveCanvas } from "@/lib/ipc";
 import { useSessionsStore } from "./sessions-store";
 
 /** Cómo se engancha un nodo nuevo al resto: después de otro, o en medio de una conexión. */
@@ -83,7 +84,7 @@ type CanvasState = {
   openMenu: (menu: Menu) => void;
   closeMenu: () => void;
   /** Crea el nodo elegido en el menú rápido, en su lugar y conectado según `place`. */
-  createAt: (kind: ContentKind, place: MenuPlace) => void;
+  createAt: (kind: ContentKind, place: MenuPlace, launch?: LaunchSpec) => void;
   onNodesChange: (changes: NodeChange<LenzNode>[]) => void;
   onEdgesChange: (changes: EdgeChange<FlowEdge>[]) => void;
   connect: (source: string, target: string) => void;
@@ -91,8 +92,13 @@ type CanvasState = {
   connectMany: (pairs: [string, string][]) => void;
   /** Cambia el texto de una conexión. Vacío = vuelve al nombre de la relación. */
   renameEdge: (id: string, label: string) => void;
-  /** Crea un nodo. Las terminales abren una sesión en el daemon. */
-  addNode: (kind: ContentKind, position: XYPosition, link?: NodeLink) => Promise<void>;
+  /** Crea un nodo. Las terminales abren una sesión en el daemon (con `launch`, un agente). */
+  addNode: (
+    kind: ContentKind,
+    position: XYPosition,
+    link?: NodeLink,
+    launch?: LaunchSpec,
+  ) => Promise<void>;
   removeNodes: (ids: string[]) => void;
   /** Arma un flujo de ejemplo (nota → tarea → terminal) alrededor de `center`. */
   seedExample: (center: XYPosition, withTerminal: boolean) => void;
@@ -293,7 +299,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (!snapshot) return;
     const { nodes, edges } = get();
     future.push({ nodes, edges });
-    applySnapshot(snapshot, "Deshecho");
+    applySnapshot(snapshot, t().canvas.toasts.undone);
   },
 
   redo: () => {
@@ -301,7 +307,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (!snapshot) return;
     const { nodes, edges } = get();
     past.push({ nodes, edges });
-    applySnapshot(snapshot, "Rehecho");
+    applySnapshot(snapshot, t().canvas.toasts.redone);
   },
 
   restore: async () => {
@@ -331,18 +337,24 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
 
-  createAt: (kind, place) => {
+  createAt: (kind, place, launch) => {
     const { width, height } = NODE_SIZE[kind];
     set({ menu: null });
     if (place.kind === "point") {
-      void get().addNode(kind, { x: place.x - width / 2, y: place.y - 20 });
+      void get().addNode(kind, { x: place.x - width / 2, y: place.y - 20 }, undefined, launch);
     } else if (place.kind === "drop") {
-      void get().addNode(kind, { x: place.x, y: place.y - height / 2 }, { from: place.from });
+      void get().addNode(
+        kind,
+        { x: place.x, y: place.y - height / 2 },
+        { from: place.from },
+        launch,
+      );
     } else if (place.kind === "insert") {
       void get().addNode(
         kind,
         { x: place.x - width / 2, y: place.y - height / 2 },
         { insertOn: place.edgeId },
+        launch,
       );
     } else {
       const from = get().nodes.find((n) => n.id === place.nodeId);
@@ -355,6 +367,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           y: from.position.y + size.height / 2 - height / 2,
         },
         { from: from.id },
+        launch,
       );
     }
   },
@@ -433,18 +446,18 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (added.length === 0) return;
     s.record();
     set({ edges: [...s.edges, ...added] });
-    if (added.length > 1) s.showToast(`${added.length} conexiones creadas`);
+    if (added.length > 1) s.showToast(t().canvas.toasts.connectionsCreated(added.length));
   },
 
-  addNode: async (kind, position, link) => {
+  addNode: async (kind, position, link, launch) => {
     get().record();
     const pos = { x: snap(position.x), y: snap(position.y) };
     if (kind === "terminal") {
       pendingTerminal = { position: pos, link };
-      const session = await useSessionsStore.getState().create();
+      const session = await useSessionsStore.getState().create(launch);
       if (!session) {
         pendingTerminal = null;
-        get().showToast("No se pudo abrir la terminal: lenz-daemon no respondió");
+        get().showToast(t().canvas.terminal.openFailed);
       }
       return;
     }
@@ -482,7 +495,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       position: { x: snap(left), y: snap(center.y - 80) },
       dragHandle: ".node-drag-handle",
       data: {
-        text: "Reglas del proyecto\n\nEscribe aquí el contexto que deben conocer tus agentes: convenciones, comandos, decisiones.",
+        text: t().canvas.example.noteText,
       },
     };
     const task: ContentNode = {
@@ -492,14 +505,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       dragHandle: ".node-drag-handle",
       data: {
         ...emptyTask(nextTaskCode(get().nodes)),
-        title: "Primera tarea",
-        description: "Una tarea de ejemplo: cambia el título, agrega un detalle y marca sus pasos.",
+        title: t().canvas.example.taskTitle,
+        description: t().canvas.example.taskDescription,
         priority: "high",
         tags: ["ejemplo"],
         items: [
-          { id: uid(), text: "Conecta la nota con la tarea", done: true },
-          { id: uid(), text: "Asigna la tarea a una terminal", done: false },
-          { id: uid(), text: "Agrupa todo en un squad (Shift + arrastrar, luego G)", done: false },
+          { id: uid(), text: t().canvas.example.steps[0] ?? "", done: true },
+          { id: uid(), text: t().canvas.example.steps[1] ?? "", done: false },
+          { id: uid(), text: t().canvas.example.steps[2] ?? "", done: false },
         ],
       },
     };
@@ -540,7 +553,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const s = get();
     const ids = s.nodes.filter((n) => n.selected && isContent(n)).map((n) => n.id);
     if (ids.length === 0) {
-      s.showToast("Selecciona uno o más nodos para agruparlos (Shift + clic)");
+      s.showToast(t().canvas.toasts.pickToGroup);
       return;
     }
     s.record();
@@ -556,7 +569,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       dragHandle: ".squad-drag-handle",
       selected: true,
       data: {
-        title: "Nuevo squad",
+        title: t().canvas.squad.defaultTitle,
         color: SQUAD_COLORS[squads % SQUAD_COLORS.length] ?? "#5b9bff",
         members: ids,
         editTitle: true,
@@ -597,7 +610,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         s.dragPreview,
       ),
     }));
-    get().showToast("Sacados del grupo");
+    get().showToast(t().canvas.toasts.ungrouped);
   },
 
   setDragPreview: (preview) =>
@@ -624,7 +637,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set({ dragPreview: null, nodes: fitSquads(nodes, null) });
     const into = nodes.find((n) => n.id === target);
     if (into && isSquad(into) && before?.id !== target) s.showToast(`→ ${into.data.title}`);
-    else if (!target && before) s.showToast(`Fuera de ${before.data.title}`);
+    else if (!target && before) s.showToast(t().canvas.toasts.outOf(before.data.title));
   },
 
   setFocus: (id) => set({ focusId: id }),
@@ -705,7 +718,7 @@ function applySnapshot(snapshot: Snapshot, label: string) {
   if (focusId && !useCanvasStore.getState().nodes.some((n) => n.id === focusId)) {
     useCanvasStore.setState({ focusId: null });
   }
-  store.showToast(lost ? `${label} · la terminal cerrada no se puede recuperar` : label);
+  store.showToast(lost ? t().canvas.toasts.terminalLost(label) : label);
 }
 
 // Guardado automático: un momento después del último cambio, el lienzo va al daemon.

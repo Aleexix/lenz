@@ -1,11 +1,15 @@
 import type { Terminal } from "@xterm/xterm";
-import type { NodeProps } from "@xyflow/react";
+import { type NodeProps, useStore } from "@xyflow/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { alertAttention } from "@/agents/alerts";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
+import { useSettingsStore } from "@/stores/settings-store";
 import { TerminalView } from "@/terminal/TerminalView";
 import { TERMINAL_NODE_HEIGHT, TERMINAL_NODE_WIDTH } from "../layout";
 import { attachTerminalExtras, screenText } from "../terminal-extras";
+import { inPool, usePoolStore } from "../terminal-pool";
 import type { TerminalNodeType } from "../types";
 import { NodeWindow, StatusChip } from "./NodeWindow";
 
@@ -17,6 +21,7 @@ const IDLE_CHECK_MS = 10 * 1000;
 const snapshots = new Map<string, string>();
 
 export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>) {
+  const t = useT();
   const closeSession = useSessionsStore((s) => s.close);
   const markExited = useSessionsStore((s) => s.markExited);
   const showToast = useCanvasStore((s) => s.showToast);
@@ -24,37 +29,58 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
   const focused = useCanvasStore((s) => s.focusId === id);
   const [asleep, setAsleep] = useState(false);
   const lastUse = useRef(Date.now());
+  const liveLimit = useSettingsStore((s) => s.settings.liveTerminals);
+  const minZoom = useSettingsStore((s) => s.settings.liveMinZoom) / 100;
+  const touch = usePoolStore((s) => s.touch);
+  const release = usePoolStore((s) => s.release);
+  // Fuera del pool: hay otras `liveLimit` terminales usadas más recientemente.
+  const pooled = usePoolStore((s) => inPool(s.order, id, liveLimit));
+  // Con el lienzo muy alejado, el texto no se lee: basta con la vista previa.
+  const zoomedOut = useStore((s) => s.transform[2] < minZoom);
+  const live = !asleep && !focused && pooled && !zoomedOut;
+
+  // Entra al pool al aparecer y al despertar; sale al dormirse o desmontarse.
+  useEffect(() => {
+    if (asleep) return;
+    touch(id);
+    return () => release(id);
+  }, [asleep, id, touch, release]);
 
   // Dormida = sin xterm ni conexión con el daemon: no gasta memoria, GPU ni CPU.
   // El proceso sigue corriendo en el daemon; al despertar se recupera su pantalla.
   useEffect(() => {
-    if (asleep || focused) return;
+    if (!live) return;
     lastUse.current = Date.now();
     const timer = setInterval(() => {
       if (Date.now() - lastUse.current >= IDLE_MS) setAsleep(true);
     }, IDLE_CHECK_MS);
     return () => clearInterval(timer);
-  }, [asleep, focused]);
+  }, [live]);
 
   const onReady = useCallback(
     (term: Terminal) => {
       const detach = attachTerminalExtras(term, {
         onActivity: () => {
-          lastUse.current = Date.now();
+          const now = Date.now();
+          // Usarla la mantiene en el pool (sin avisar al store en cada tecla).
+          if (now - lastUse.current > 2000) usePoolStore.getState().touch(id);
+          lastUse.current = now;
         },
         notify: showToast,
+        onAttention: () => alertAttention(data.sessionId),
       });
       return () => {
         snapshots.set(data.sessionId, screenText(term));
         detach();
       };
     },
-    [data.sessionId, showToast],
+    [id, data.sessionId, showToast],
   );
 
   const wake = () => {
     lastUse.current = Date.now();
     setAsleep(false);
+    touch(id);
   };
 
   return (
@@ -66,28 +92,29 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
       width={TERMINAL_NODE_WIDTH}
       height={TERMINAL_NODE_HEIGHT}
       status={
-        asleep ? (
-          <StatusChip tone="idle">en reposo</StatusChip>
+        asleep || !pooled ? (
+          <StatusChip tone="idle">{t.canvas.terminal.idle}</StatusChip>
         ) : data.exited ? (
           <StatusChip tone="done">
-            terminó{data.exitCode === null ? "" : ` · ${data.exitCode}`}
+            {t.canvas.terminal.exited}
+            {data.exitCode === null ? "" : ` · ${data.exitCode}`}
           </StatusChip>
         ) : null
       }
       onClose={() => void closeSession(data.sessionId)}
-      closeLabel="Cerrar terminal (termina el proceso)"
+      closeLabel={t.canvas.terminal.close}
     >
       {/* nodrag/nowheel/nopan: la terminal recibe mouse y scroll sin mover el lienzo. */}
       <div className="lenz-term nodrag nowheel nopan relative min-h-0 flex-1 overflow-hidden rounded-b-xl bg-navy-950 p-2">
         {focused ? (
           <div className="grid h-full place-items-center font-mono text-ice/35 text-xs">
-            Abierta en modo foco
+            {t.canvas.terminal.focused}
           </div>
-        ) : asleep ? (
+        ) : asleep || !pooled ? (
           <button
             type="button"
             className="group absolute inset-0 border-0 bg-transparent p-0 text-left"
-            title="Clic para reanudar"
+            title={t.canvas.terminal.resumeTitle}
             onClick={wake}
           >
             <pre
@@ -98,13 +125,23 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
             </pre>
             <span className="absolute inset-0 grid place-items-center bg-navy-950/45">
               <span className="flex flex-col items-center gap-2 rounded-xl border border-electric-400/30 bg-navy-900/90 px-4 py-3 text-center shadow-[0_12px_30px_rgba(0,0,0,0.45)] transition-colors group-hover:border-electric-400">
-                <span className="font-semibold text-[13px] text-ice">En reposo</span>
+                <span className="font-semibold text-[13px] text-ice">
+                  {t.canvas.terminal.asleep}
+                </span>
                 <span className="font-mono text-[11px] text-ice/50">
-                  sigue corriendo · clic para reanudar
+                  {t.canvas.terminal.stillRunning}
                 </span>
               </span>
             </span>
           </button>
+        ) : zoomedOut ? (
+          // Vista previa liviana: la última pantalla, nítida, hasta que se acerque el lienzo.
+          <pre
+            aria-hidden
+            className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-ice/70 leading-[1.2]"
+          >
+            {snapshots.get(data.sessionId) ?? ""}
+          </pre>
         ) : (
           <TerminalView
             sessionId={data.sessionId}

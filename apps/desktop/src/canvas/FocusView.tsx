@@ -1,14 +1,14 @@
-import type { Terminal } from "@xterm/xterm";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { alertAttention } from "@/agents/alerts";
 import { CloseIcon } from "@/components/ui/icons";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { TerminalView } from "@/terminal/TerminalView";
 import { KindBadge } from "./nodes/NodeWindow";
 import { NoteBody } from "./nodes/NoteBody";
 import { TaskBody } from "./nodes/TaskBody";
-import { KIND_LABEL } from "./relations";
 import { attachTerminalExtras } from "./terminal-extras";
 import { type ContentNode, isContent, isSquad, noteTitle } from "./types";
 
@@ -30,6 +30,7 @@ function dotOf(node: ContentNode) {
  * o todo el lienzo si no está en ninguno) para saltar entre ellos. Esc para volver.
  */
 export function FocusView() {
+  const t = useT();
   const focusId = useCanvasStore((s) => s.focusId);
   const setFocus = useCanvasStore((s) => s.setFocus);
   const node = useCanvasStore((s) => s.nodes.find((n) => n.id === s.focusId));
@@ -45,10 +46,6 @@ export function FocusView() {
   );
   const markExited = useSessionsStore((s) => s.markExited);
   const showToast = useCanvasStore((s) => s.showToast);
-  const onTerminalReady = useCallback(
-    (term: Terminal) => attachTerminalExtras(term, { notify: showToast }),
-    [showToast],
-  );
 
   useEffect(() => {
     if (!focusId) return;
@@ -104,7 +101,7 @@ export function FocusView() {
           <kbd className="rounded border border-electric-400/30 bg-navy-950 px-[5px] font-mono text-[10.5px]">
             Esc
           </kbd>
-          fuera de la terminal para volver
+          {t.canvas.focus.escHint}
         </footer>
       </aside>
 
@@ -112,14 +109,14 @@ export function FocusView() {
         <header className="flex min-w-0 items-center gap-2 border-navy-800 border-b px-3 py-2.5 text-[13.5px]">
           <KindBadge kind={node.type} />
           <span className="flex-none font-mono text-[10px] text-ice/35 uppercase tracking-[0.08em]">
-            {KIND_LABEL[node.type]}
+            {t.canvas.kinds[node.type]}
           </span>
           <span className="min-w-0 flex-1 truncate font-semibold">{titleOf(node)}</span>
           <button
             type="button"
             className="flex-none cursor-pointer rounded-[5px] border-0 bg-transparent p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
-            aria-label="Cerrar modo foco"
-            title="Cerrar (Esc)"
+            aria-label={t.canvas.focus.close}
+            title={t.canvas.focus.closeTitle}
             onClick={() => setFocus(null)}
           >
             <CloseIcon className="size-4" />
@@ -131,7 +128,12 @@ export function FocusView() {
               key={node.id}
               sessionId={node.data.sessionId}
               onExit={(code) => markExited(node.data.sessionId, code)}
-              onReady={onTerminalReady}
+              onReady={(term) =>
+                attachTerminalExtras(term, {
+                  notify: showToast,
+                  onAttention: () => alertAttention(node.data.sessionId),
+                })
+              }
             />
           </div>
         ) : node.type === "task" ? (

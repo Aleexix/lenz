@@ -14,7 +14,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { hasBackend } from "@/lib/ipc";
 import { hasMod } from "@/lib/platform";
+import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
+import { isShortcut } from "@/lib/use-shortcuts";
+import { resolveAppearance } from "@/settings/apply-appearance";
 import { nodeSize, useCanvasStore } from "@/stores/canvas-store";
+import { useSettingsStore } from "@/stores/settings-store";
 import "./canvas.css";
 import { CanvasDock } from "./CanvasDock";
 import { CanvasEmpty } from "./CanvasEmpty";
@@ -49,9 +53,18 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.closest("input, textarea, select, .xterm") !== null);
 
-const SHORTCUT_KIND: Record<string, ContentKind> = { t: "terminal", a: "task", n: "note" };
+const SHORTCUT_KINDS: [ShortcutAction, ContentKind][] = [
+  ["newTerminal", "terminal"],
+  ["newTask", "task"],
+  ["newNote", "note"],
+];
 
 function FlowCanvas() {
+  const snapEnabled = useSettingsStore((s) => s.settings.canvasSnap);
+  const minimap = useSettingsStore((s) => s.settings.minimap);
+  const showUsage = useSettingsStore((s) => s.settings.showUsage);
+  // React Flow pinta controles y selección según el modo; sigue al de Apariencia.
+  const colorMode = useSettingsStore((s) => resolveAppearance(s.settings).mode);
   const nodes = useCanvasStore((s) => s.nodes);
   const edges = useCanvasStore((s) => s.edges);
   const viewport = useCanvasStore((s) => s.viewport);
@@ -128,25 +141,21 @@ function FlowCanvas() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
-      // Deshacer / rehacer: Mod+Z, Mod+Shift+Z o Mod+Y. En un campo de texto deshace el texto.
-      if (hasMod(e) && !e.altKey) {
-        const key = e.key.toLowerCase();
-        if (key === "z" || key === "y") {
-          e.preventDefault();
-          if (key === "y" || e.shiftKey) redo();
-          else undo();
-        }
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const key = e.key.toLowerCase();
-      const kind = SHORTCUT_KIND[key];
+      // Las combinaciones se eligen en Ajustes > Atajos. En un campo de texto, Mod+Z deshace el texto.
+      const kind = SHORTCUT_KINDS.find(([action]) => isShortcut(e, action))?.[1];
       if (kind) {
         e.preventDefault();
         createInCenter(kind);
-      } else if (key === "g") {
+      } else if (isShortcut(e, "group")) {
         e.preventDefault();
         groupSelection();
+      } else if (isShortcut(e, "undo")) {
+        e.preventDefault();
+        undo();
+      } else if (isShortcut(e, "redo") || (hasMod(e) && !e.shiftKey && eventKey(e) === "y")) {
+        // Mod+Y rehace también, como en Windows.
+        e.preventDefault();
+        redo();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -288,7 +297,7 @@ function FlowCanvas() {
           fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
           minZoom={MIN_ZOOM}
           maxZoom={MAX_ZOOM}
-          snapToGrid
+          snapToGrid={snapEnabled}
           snapGrid={[SNAP, SNAP]}
           zoomOnDoubleClick={false}
           // Panel táctil: dos dedos mueven el lienzo y pellizcar hace zoom (como Figma o n8n).
@@ -302,29 +311,31 @@ function FlowCanvas() {
           connectionLineType={ConnectionLineType.Bezier}
           connectionLineStyle={{ stroke: "var(--color-electric-400)", strokeWidth: 2 }}
           connectionRadius={36}
-          colorMode="dark"
+          colorMode={colorMode}
           proOptions={{ hideAttribution: true }}
         >
           <Background
             variant={BackgroundVariant.Dots}
             gap={24}
             size={1}
-            color="rgba(91,155,255,0.2)"
+            color="color-mix(in srgb, var(--color-electric-400) 20%, transparent)"
           />
           <Controls showInteractive={false} position="bottom-right" />
-          <MiniMap<LenzNode>
-            pannable
-            zoomable
-            position="top-right"
-            nodeColor={(n) => (isSquad(n) ? "transparent" : "#1a2f6e")}
-            nodeStrokeColor={(n) => (isSquad(n) ? n.data.color : "#5b9bff")}
-            maskColor="rgba(5,11,34,0.7)"
-          />
+          {minimap && (
+            <MiniMap<LenzNode>
+              pannable
+              zoomable
+              position="top-right"
+              nodeColor={(n) => (isSquad(n) ? "transparent" : "var(--color-navy-800)")}
+              nodeStrokeColor={(n) => (isSquad(n) ? n.data.color : "var(--color-electric-400)")}
+              maskColor="color-mix(in srgb, var(--color-navy-975) 70%, transparent)"
+            />
+          )}
           <SelectionToolbar />
         </ReactFlow>
       </FlowHighlightContext.Provider>
 
-      <CanvasUsage />
+      {showUsage && <CanvasUsage />}
       <CanvasDock onCreate={createInCenter} onGroup={groupSelection} />
       {nodes.length === 0 && (
         <CanvasEmpty
