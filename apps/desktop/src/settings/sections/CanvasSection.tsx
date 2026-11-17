@@ -1,19 +1,153 @@
+import { type ChangeEvent, useRef, useState } from "react";
+import {
+  BACKGROUND_ACCEPT,
+  BACKGROUND_LIMITS,
+  type BackgroundProblem,
+  MIN_SHARP_WIDTH,
+} from "@/canvas/background-image";
+import { CanvasBackdrop } from "@/canvas/CanvasBackdrop";
 import { useT } from "@/i18n/i18n";
+import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { LIVE_ZOOMS, TERMINAL_LIMITS } from "../persistence";
 import { SectionHeader, SelectField, SettingRow, Stepper, Toggle } from "../SettingsControls";
 
-/** Lienzo: rendimiento (terminales en vivo) y ayudas visuales. Se aplica al instante. */
+const buttonClass =
+  "cursor-pointer rounded-lg border border-electric-400/30 bg-navy-900 px-3 py-1.5 text-[13px] text-ice transition-colors hover:border-electric-400/60 disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-electric-400";
+
+/** Lienzo: fondo, rendimiento (terminales en vivo) y ayudas visuales. Se aplica al instante. */
 export function CanvasSection() {
   const t = useT();
   const c = t.settings.canvas;
   const settings = useSettingsStore((s) => s.settings);
   const update = useSettingsStore((s) => s.update);
   const zooms = LIVE_ZOOMS.map((z) => ({ value: String(z), label: `${z} %` }));
+  const background = useCanvasBackgroundStore();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<BackgroundProblem | "save" | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const pickImage = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // Permite volver a elegir el mismo archivo.
+    if (!file) return;
+    setBusy(true);
+    setProblem(await background.set(file));
+    setBusy(false);
+  };
 
   return (
     <section>
       <SectionHeader title={t.settings.sections.canvas} description={c.description} />
+
+      <div className="border-electric-400/10 border-b pt-1 pb-4">
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="font-medium text-sm">{c.background}</div>
+          <div className="text-[12.5px] text-ice/60">{c.backgroundHint}</div>
+        </div>
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="relative aspect-video w-[240px] flex-none overflow-hidden rounded-lg border border-electric-400/20 bg-navy-950">
+            {background.url ? (
+              <CanvasBackdrop
+                url={background.url}
+                dim={settings.canvasDim}
+                blur={settings.canvasBlur}
+                compact
+              />
+            ) : (
+              <div
+                className="grid h-full place-items-center text-[12.5px] text-ice/50"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(color-mix(in srgb, var(--color-electric-400) 35%, transparent) 1px, transparent 1px)",
+                  backgroundSize: "10px 10px",
+                }}
+              >
+                {c.noImage}
+              </div>
+            )}
+          </div>
+          <div className="flex min-w-[220px] flex-1 flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={busy}
+                onClick={() => fileRef.current?.click()}
+              >
+                {background.url ? c.changeImage : c.pickImage}
+              </button>
+              {background.url && (
+                <button
+                  type="button"
+                  className={buttonClass}
+                  disabled={busy}
+                  onClick={() => {
+                    setProblem(null);
+                    void background.clear();
+                  }}
+                >
+                  {c.removeImage}
+                </button>
+              )}
+            </div>
+            <p className="m-0 text-[12.5px] text-ice/60">{c.recommended}</p>
+            {background.size && (
+              <p className="m-0 text-[12.5px] text-ice/60">
+                {c.imageSize(background.size.width, background.size.height)}
+                {background.size.width < MIN_SHARP_WIDTH && (
+                  <span className="text-warn"> · {c.lowRes}</span>
+                )}
+              </p>
+            )}
+            {problem && (
+              <p role="alert" className="m-0 text-[12.5px] text-err">
+                {c.imageErrors[problem]}
+              </p>
+            )}
+          </div>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={BACKGROUND_ACCEPT}
+          className="hidden"
+          onChange={pickImage}
+        />
+      </div>
+      {background.url && (
+        <>
+          <SettingRow label={c.dim} description={c.dimHint}>
+            <Stepper
+              label={c.dim}
+              value={settings.canvasDim}
+              min={BACKGROUND_LIMITS.dim.min}
+              max={BACKGROUND_LIMITS.dim.max}
+              step={BACKGROUND_LIMITS.dim.step}
+              format={(v) => `${v} %`}
+              onChange={(canvasDim) => update({ canvasDim })}
+            />
+          </SettingRow>
+          <SettingRow label={c.blur} description={c.blurHint}>
+            <Stepper
+              label={c.blur}
+              value={settings.canvasBlur}
+              min={BACKGROUND_LIMITS.blur.min}
+              max={BACKGROUND_LIMITS.blur.max}
+              step={BACKGROUND_LIMITS.blur.step}
+              format={(v) => `${v} px`}
+              onChange={(canvasBlur) => update({ canvasBlur })}
+            />
+          </SettingRow>
+          <SettingRow label={c.dots} description={c.dotsHint}>
+            <Toggle
+              checked={settings.canvasDots}
+              onChange={(canvasDots) => update({ canvasDots })}
+              label={c.dots}
+            />
+          </SettingRow>
+        </>
+      )}
       <SettingRow label={c.liveTerminals} description={c.liveTerminalsHint}>
         <Stepper
           label={c.liveTerminals}

@@ -6,6 +6,7 @@ import { useT } from "@/i18n/i18n";
 import { getAppVersion, hasBackend, onDaemonDisconnected } from "@/lib/ipc";
 import { syncAppearance } from "@/settings/apply-appearance";
 import { resolveStartView } from "@/settings/persistence";
+import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -33,6 +34,7 @@ export function App() {
     void loadSessions();
     void useCanvasStore.getState().restore();
     void useSettingsStore.getState().restore();
+    void useCanvasBackgroundStore.getState().restore();
     // Qué shells hay instaladas, para lanzar la elegida en Ajustes > Terminal.
     void detectShells();
 

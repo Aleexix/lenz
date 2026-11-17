@@ -5,8 +5,9 @@
   background: var(--color-navy-950);
 }
 
+/* Transparente: debajo va el fondo elegido en Ajustes > Lienzo (o el color del lienzo). */
 .lenz-canvas .react-flow {
-  --xy-background-color: var(--color-navy-950);
+  --xy-background-color: transparent;
   --xy-controls-button-background-color: var(--color-navy-900);
   --xy-controls-button-background-color-hover: var(--color-navy-800);
   --xy-controls-button-color: var(--color-ice);

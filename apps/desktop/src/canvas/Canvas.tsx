@@ -17,9 +17,11 @@ import { hasMod } from "@/lib/platform";
 import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut } from "@/lib/use-shortcuts";
 import { resolveAppearance } from "@/settings/apply-appearance";
+import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import { nodeSize, useCanvasStore } from "@/stores/canvas-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import "./canvas.css";
+import { CanvasBackdrop } from "./CanvasBackdrop";
 import { CanvasDock } from "./CanvasDock";
 import { CanvasEmpty } from "./CanvasEmpty";
 import { CanvasToast } from "./CanvasToast";
@@ -63,6 +65,11 @@ function FlowCanvas() {
   const snapEnabled = useSettingsStore((s) => s.settings.canvasSnap);
   const minimap = useSettingsStore((s) => s.settings.minimap);
   const showUsage = useSettingsStore((s) => s.settings.showUsage);
+  const backgroundUrl = useCanvasBackgroundStore((s) => s.url);
+  const backgroundDim = useSettingsStore((s) => s.settings.canvasDim);
+  const backgroundBlur = useSettingsStore((s) => s.settings.canvasBlur);
+  const dotsOnTop = useSettingsStore((s) => s.settings.canvasDots);
+  const showDots = backgroundUrl === null || dotsOnTop;
   // React Flow pinta controles y selección según el modo; sigue al de Apariencia.
   const colorMode = useSettingsStore((s) => resolveAppearance(s.settings).mode);
   const nodes = useCanvasStore((s) => s.nodes);
@@ -251,6 +258,9 @@ function FlowCanvas() {
       ref={containerRef}
       className={`lenz-canvas relative h-full ${connecting ? "is-connecting" : ""} ${highlight.active ? "is-highlighting" : ""}`}
     >
+      {backgroundUrl && (
+        <CanvasBackdrop url={backgroundUrl} dim={backgroundDim} blur={backgroundBlur} />
+      )}
       <FlowHighlightContext.Provider value={highlight}>
         <ReactFlow<LenzNode, (typeof edges)[number]>
           nodes={nodes}
@@ -314,12 +324,14 @@ function FlowCanvas() {
           colorMode={colorMode}
           proOptions={{ hideAttribution: true }}
         >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={24}
-            size={1}
-            color="color-mix(in srgb, var(--color-electric-400) 20%, transparent)"
-          />
+          {showDots && (
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={24}
+              size={1}
+              color="color-mix(in srgb, var(--color-electric-400) 20%, transparent)"
+            />
+          )}
           <Controls showInteractive={false} position="bottom-right" />
           {minimap && (
             <MiniMap<LenzNode>

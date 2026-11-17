@@ -4,6 +4,7 @@
  */
 
 import { type AgentProfile, BUILTIN_PROFILES, MAX_PROFILES, parseProfile } from "@/agents/profiles";
+import { BACKGROUND_LIMITS } from "@/canvas/background-image";
 import { parseShortcuts, type ShortcutMap } from "@/lib/shortcuts";
 import { SHELL_IDS, type ShellId } from "@/terminal/shells";
 import {
@@ -59,6 +60,12 @@ export type AppSettings = {
   minimap: boolean;
   /** Uso de tokens y límites del plan en la esquina del lienzo. */
   showUsage: boolean;
+  /** Cuánto se oscurece la imagen de fondo del lienzo, en %. (La imagen la guarda el daemon.) */
+  canvasDim: number;
+  /** Desenfoque del fondo, en px. */
+  canvasBlur: number;
+  /** Grilla de puntos encima de la imagen de fondo. */
+  canvasDots: boolean;
   /** Atajos cambiados por el usuario; los que no están usan su combinación de siempre. */
   shortcuts: ShortcutMap;
 };
@@ -97,12 +104,25 @@ export const DEFAULT_SETTINGS: AppSettings = {
   canvasSnap: true,
   minimap: true,
   showUsage: true,
+  canvasDim: 30,
+  canvasBlur: 0,
+  canvasDots: false,
   shortcuts: {},
 };
 
 const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === "number" && Number.isFinite(value)
     ? Math.min(max, Math.max(min, Math.round(value)))
+    : fallback;
+
+/** Un número dentro de `min..max`, redondeado al `step` más cercano. */
+const clampStep = (
+  value: unknown,
+  { min, max, step }: { min: number; max: number; step: number },
+  fallback: number,
+) =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.round(value / step) * step))
     : fallback;
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -175,6 +195,9 @@ export function parseSettings(document: string): AppSettings {
     canvasSnap: bool(data.canvasSnap, d.canvasSnap),
     minimap: bool(data.minimap, d.minimap),
     showUsage: bool(data.showUsage, d.showUsage),
+    canvasDim: clampStep(data.canvasDim, BACKGROUND_LIMITS.dim, d.canvasDim),
+    canvasBlur: clampStep(data.canvasBlur, BACKGROUND_LIMITS.blur, d.canvasBlur),
+    canvasDots: bool(data.canvasDots, d.canvasDots),
     shortcuts: parseShortcuts(data.shortcuts),
   };
 }

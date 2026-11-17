@@ -34,6 +34,11 @@ pub fn claude_limits() -> PathBuf {
     data_dir().join("claude-limits.json")
 }
 
+/// Imagen de fondo del lienzo (el formato se reconoce por su contenido).
+pub fn canvas_background() -> PathBuf {
+    data_dir().join("canvas-background.img")
+}
+
 /// Base de datos SQLite del daemon.
 pub fn database() -> PathBuf {
     data_dir().join("lenz.db")

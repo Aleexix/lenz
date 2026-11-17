@@ -191,6 +191,38 @@ pub async fn save_canvas(client: State<'_, DaemonClient>, document: String) -> C
     }
 }
 
+/// Imagen de fondo del lienzo en binario (vacía si no hay ninguna).
+#[tauri::command]
+pub async fn load_canvas_background(
+    client: State<'_, DaemonClient>,
+) -> CmdResult<tauri::ipc::Response> {
+    match client.request(Request::LoadCanvasBackground).await? {
+        Response::CanvasBackground { bytes } => {
+            Ok(tauri::ipc::Response::new(bytes.unwrap_or_default()))
+        }
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Guarda la imagen de fondo del lienzo (cuerpo binario del `invoke`); vacía, la quita.
+#[tauri::command]
+pub async fn save_canvas_background(
+    client: State<'_, DaemonClient>,
+    request: tauri::ipc::Request<'_>,
+) -> CmdResult<()> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("se esperaba la imagen en binario".into());
+    };
+    let bytes = (!bytes.is_empty()).then(|| bytes.clone());
+    match client
+        .request(Request::SaveCanvasBackground { bytes })
+        .await?
+    {
+        Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
 /// Ajustes guardados en el daemon (JSON), o `None` si no hay.
 /// Busca cada comando en el PATH del daemon; `None` si no está.
 #[tauri::command]

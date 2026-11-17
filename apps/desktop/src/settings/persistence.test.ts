@@ -58,6 +58,9 @@ describe("ajustes", () => {
       canvasSnap: false,
       minimap: false,
       showUsage: false,
+      canvasDim: 30,
+      canvasBlur: 4,
+      canvasDots: true,
       shortcuts: { group: { mod: true, shift: false, alt: false, key: "g" } },
     };
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
@@ -78,6 +81,12 @@ describe("ajustes", () => {
     expect(s.terminalFontSize).toBe(20);
     expect(s.scrollback).toBe(1000);
     expect(s.shell).toBe("system");
+  });
+
+  it("ajusta atenuar y desenfocar el fondo a sus límites", () => {
+    const s = parseSettings('{"canvasDim":95,"canvasBlur":5}');
+    expect(s.canvasDim).toBe(80);
+    expect(s.canvasBlur).toBe(6);
   });
 
   it("lee documentos viejos que solo tenían el idioma", () => {

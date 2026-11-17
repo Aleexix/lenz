@@ -5,6 +5,7 @@
 //! - `lenz-daemon --build-id <id>`: lo lanza la app.
 //! - `lenz-daemon --stop`: apaga el daemon que esté corriendo (útil en desarrollo).
 
+mod canvas_background;
 mod claude_limits;
 mod emulator;
 mod git;

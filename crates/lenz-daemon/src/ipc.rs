@@ -309,6 +309,22 @@ fn handle_request(
                 Err(e) => error(e),
             }
         }
+        Request::LoadCanvasBackground => {
+            let path = lenz_protocol::paths::canvas_background();
+            match tokio::task::block_in_place(|| crate::canvas_background::load(&path)) {
+                Ok(bytes) => Response::CanvasBackground { bytes },
+                Err(e) => error(e),
+            }
+        }
+        Request::SaveCanvasBackground { bytes } => {
+            let path = lenz_protocol::paths::canvas_background();
+            match tokio::task::block_in_place(|| {
+                crate::canvas_background::save(&path, bytes.as_deref())
+            }) {
+                Ok(()) => Response::Ok,
+                Err(e) => error(e),
+            }
+        }
         Request::FindCommands { names } => Response::Commands {
             paths: names
                 .iter()

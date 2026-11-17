@@ -217,6 +217,44 @@ async fn sessions_survive_client_disconnect() {
         }
     );
 
+    // La imagen de fondo del lienzo se guarda, vuelve igual y se puede quitar.
+    assert_eq!(
+        client
+            .call(Request::LoadCanvasBackground, &mut events)
+            .await,
+        Response::CanvasBackground { bytes: None }
+    );
+    let image = b"\x89PNG\r\n\x1a\nlenz".to_vec();
+    assert_eq!(
+        client
+            .call(
+                Request::SaveCanvasBackground {
+                    bytes: Some(image.clone())
+                },
+                &mut events
+            )
+            .await,
+        Response::Ok
+    );
+    assert_eq!(
+        client
+            .call(Request::LoadCanvasBackground, &mut events)
+            .await,
+        Response::CanvasBackground { bytes: Some(image) }
+    );
+    assert_eq!(
+        client
+            .call(Request::SaveCanvasBackground { bytes: None }, &mut events)
+            .await,
+        Response::Ok
+    );
+    assert_eq!(
+        client
+            .call(Request::LoadCanvasBackground, &mut events)
+            .await,
+        Response::CanvasBackground { bytes: None }
+    );
+
     assert_eq!(
         client
             .call(Request::CloseSession { session: id }, &mut events)

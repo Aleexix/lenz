@@ -113,6 +113,16 @@ export const loadCanvas = () => invoke<string | null>("load_canvas");
 export const saveCanvas = (document: string) => invoke<void>("save_canvas", { document });
 
 /** Ajustes guardados en el daemon (JSON), o `null` si nunca se guardaron. */
+/** Imagen de fondo del lienzo guardada en el daemon, o `null` si no hay. */
+export const loadCanvasBackground = async (): Promise<Uint8Array<ArrayBuffer> | null> => {
+  const buffer = await invoke<ArrayBuffer>("load_canvas_background");
+  return buffer.byteLength > 0 ? new Uint8Array(buffer) : null;
+};
+
+/** Guarda la imagen de fondo del lienzo (va en binario); `null` la quita. */
+export const saveCanvasBackground = (bytes: Uint8Array | null) =>
+  invoke<void>("save_canvas_background", bytes ?? new Uint8Array());
+
 export const loadSettings = () => invoke<string | null>("load_settings");
 
 /** Guarda los ajustes de la app en el daemon (SQLite). */

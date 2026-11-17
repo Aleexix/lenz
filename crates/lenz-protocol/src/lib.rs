@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 6;
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -131,6 +131,13 @@ pub enum Request {
     SaveCanvas {
         document: String,
     },
+    /// Devuelve la imagen de fondo del lienzo ([`Response::CanvasBackground`]).
+    LoadCanvasBackground,
+    /// Guarda la imagen de fondo del lienzo (PNG, JPG o WebP). `None` la quita.
+    SaveCanvasBackground {
+        #[serde(with = "serde_bytes")]
+        bytes: Option<Vec<u8>>,
+    },
     /// Busca cada comando en el PATH del daemon (el mismo con el que lanza las sesiones).
     /// Responde [`Response::Commands`] con la ruta encontrada o `None`, en el mismo orden.
     FindCommands {
@@ -176,6 +183,11 @@ pub enum Response {
     /// `None` si todavía no se ha guardado ningún lienzo.
     Canvas {
         document: Option<String>,
+    },
+    /// `None` si no hay imagen de fondo del lienzo.
+    CanvasBackground {
+        #[serde(with = "serde_bytes")]
+        bytes: Option<Vec<u8>>,
     },
     /// Respuesta a [`Request::FindCommands`].
     Commands {
