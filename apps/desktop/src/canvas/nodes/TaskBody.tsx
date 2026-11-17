@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { PRIORITY, PRIORITY_ORDER, tagColor } from "../task-meta";
 import type { TaskNodeData } from "../types";
@@ -15,6 +16,7 @@ type TaskBodyProps = {
  * Se usa en el nodo y en el modo foco.
  */
 export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
+  const t = useT();
   const patchData = useCanvasStore((s) => s.patchData);
   const [draft, setDraft] = useState("");
   const done = data.items.filter((i) => i.done).length;
@@ -33,7 +35,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
         <span className="font-mono text-[10.5px] text-ice/35">{data.code}</span>
         <button
           type="button"
-          title="Cambiar prioridad"
+          title={t.canvas.task.changePriority}
           className="flex items-center gap-1.5 rounded-full border px-2 py-px font-mono text-[10px] transition-colors"
           style={{
             color: priority.color,
@@ -43,7 +45,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
           onClick={nextPriority}
         >
           <PriorityBars level={priority.level} />
-          {priority.label}
+          {t.canvas.priority[data.priority]}
         </button>
         {data.items.length > 0 && (
           <span className="ml-auto font-mono text-[10.5px] text-ice/35">
@@ -55,7 +57,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
       <input
         className={`w-full rounded border-0 bg-transparent font-semibold tracking-[-0.01em] outline-none focus-visible:ring-2 focus-visible:ring-electric-400 ${big ? "text-[22px]" : "text-sm"}`}
         value={data.title}
-        aria-label="Título de la tarea"
+        aria-label={t.canvas.task.titleLabel}
         onChange={(e) => patch({ title: e.target.value })}
       />
 
@@ -98,7 +100,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
       </ul>
       <input
         className={`w-full border-0 border-navy-800 border-b border-dashed bg-transparent py-1 outline-none placeholder:text-ice/35 ${big ? "text-sm" : "text-xs"}`}
-        placeholder="+ Subtarea (Enter)"
+        placeholder={t.canvas.task.subtaskPlaceholder}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -141,6 +143,7 @@ const BOX =
  * terminadas en "…" y un "Ver más"; con un clic se edita. En el modo foco se edita directo.
  */
 function Description({ value, big, onChange }: DescriptionProps) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
@@ -177,8 +180,8 @@ function Description({ value, big, onChange }: DescriptionProps) {
         ref={editorRef}
         rows={1}
         value={value}
-        placeholder="Añade un detalle de lo que se va a hacer…"
-        aria-label="Detalle de la tarea"
+        placeholder={t.canvas.task.detailPlaceholder}
+        aria-label={t.canvas.task.detailLabel}
         className={`nowheel lenz-scroll resize-none overflow-y-auto border-transparent placeholder:text-ice/30 hover:border-navy-800 focus:border-electric-400/50 ${BOX} ${big ? "max-h-[45vh] text-[14px]" : "text-xs"}`}
         onFocus={() => setEditing(true)}
         onBlur={() => setEditing(false)}
@@ -192,7 +195,7 @@ function Description({ value, big, onChange }: DescriptionProps) {
       <button
         ref={previewRef}
         type="button"
-        title="Clic para editar"
+        title={t.canvas.task.clickToEdit}
         className={`nowheel lenz-scroll cursor-text whitespace-pre-wrap break-words text-left text-xs border-transparent hover:border-navy-800 ${BOX} ${expanded ? "overflow-y-auto" : "line-clamp-3 overflow-hidden"}`}
         style={expanded ? { maxHeight: EXPANDED_PX } : undefined}
         onClick={() => setEditing(true)}
@@ -205,7 +208,7 @@ function Description({ value, big, onChange }: DescriptionProps) {
           className="flex items-center gap-1 border-0 bg-transparent p-0 font-mono text-[10.5px] text-electric-400/80 hover:text-electric-400"
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded ? "Ver menos" : "Ver más"}
+          {expanded ? t.canvas.task.showLess : t.canvas.task.showMore}
           <svg
             width="10"
             height="10"
@@ -229,6 +232,7 @@ type TagsProps = { tags: string[]; big: boolean; onChange: (tags: string[]) => v
 
 /** Etiquetas de color: se agregan escribiendo y Enter, se quitan con su ×. */
 function Tags({ tags, big, onChange }: TagsProps) {
+  const t = useT();
   const [draft, setDraft] = useState("");
   const add = () => {
     const tag = draft.trim().toLowerCase().replace(/\s+/g, "-");
@@ -252,7 +256,7 @@ function Tags({ tags, big, onChange }: TagsProps) {
           #{tag}
           <button
             type="button"
-            aria-label={`Quitar etiqueta ${tag}`}
+            aria-label={t.canvas.task.removeTag(tag)}
             className="grid size-3.5 place-items-center rounded border-0 bg-transparent p-0 text-current leading-none opacity-50 hover:opacity-100"
             onClick={() => onChange(tags.filter((t) => t !== tag))}
           >
@@ -262,8 +266,8 @@ function Tags({ tags, big, onChange }: TagsProps) {
       ))}
       <input
         value={draft}
-        placeholder="+ etiqueta"
-        aria-label="Nueva etiqueta"
+        placeholder={t.canvas.task.tagPlaceholder}
+        aria-label={t.canvas.task.newTag}
         size={Math.max(8, draft.length + 1)}
         className={`min-w-0 border-0 bg-transparent py-0.5 font-mono text-ice/70 outline-none placeholder:text-ice/30 ${big ? "text-[12px]" : "text-[10.5px]"}`}
         onChange={(e) => setDraft(e.target.value)}

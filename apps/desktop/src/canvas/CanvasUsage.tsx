@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useT } from "@/i18n/i18n";
 import {
   agentUsage,
   type ClaudeLimits,
@@ -30,6 +31,7 @@ const REFRESH_MS = 60 * 1000;
  * (o con el teclado) muestra el detalle por agente.
  */
 export function CanvasUsage() {
+  const t = useT();
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
   const [limits, setLimits] = useState<ClaudeLimits | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -38,15 +40,15 @@ export function CanvasUsage() {
     if (!hasBackend()) return;
     let alive = true;
     const refresh = () => {
-      const t = Date.now();
+      const at = Date.now();
       claudeLimits()
         .then((l) => alive && setLimits(l))
         .catch(() => alive && setLimits(null));
-      agentUsage(Math.min(startOfToday(t), t - WINDOW_MS))
+      agentUsage(Math.min(startOfToday(at), at - WINDOW_MS))
         .then((buckets) => {
           if (!alive) return;
-          setUsage(summarizeByProvider(buckets, t));
-          setNow(t);
+          setUsage(summarizeByProvider(buckets, at));
+          setNow(at);
         })
         .catch(() => alive && setUsage([]));
     };
@@ -71,7 +73,7 @@ export function CanvasUsage() {
     <div className="group/usage absolute top-3 left-3 z-[6]">
       <button
         type="button"
-        aria-label={`Uso de ${names}: ${formatTokens(windowTokens)} tokens en las últimas 5 horas`}
+        aria-label={t.canvas.usage.pillLabel(names, formatTokens(windowTokens))}
         className="flex items-center gap-2 rounded-full border border-electric-400/15 bg-navy-950/70 py-1 pr-3 pl-1.5 font-mono text-[11px] text-ice/45 backdrop-blur-sm transition-colors hover:border-electric-400/35 hover:text-ice/75 focus-visible:outline-2 focus-visible:outline-electric-400"
       >
         {/* Un logo por agente usado, superpuestos como avatares. */}
@@ -115,7 +117,7 @@ export function CanvasUsage() {
           />
         ))}
         <p className="m-0 mt-3 font-mono text-[10px] text-ice/35 leading-relaxed">
-          De los registros locales de cada agente
+          {t.canvas.usage.source}
         </p>
       </div>
     </div>
@@ -135,6 +137,7 @@ function ProviderSection({
   limits: ClaudeLimits | null;
   onLimits: (limits: ClaudeLimits) => void;
 }) {
+  const t = useT();
   const { provider, summary } = usage;
   const [open, setOpen] = useState(false);
   return (
@@ -160,7 +163,7 @@ function ProviderSection({
         className="flex w-full items-center gap-2 rounded-md border-0 bg-transparent px-0 py-1 text-left text-[12px] text-ice/55 hover:text-ice"
         onClick={() => setOpen((v) => !v)}
       >
-        Uso de tokens
+        {t.canvas.usage.tokenUsage}
         <span className="ml-auto font-mono text-[10.5px] text-ice/40">
           {formatTokens(fresh(summary.window))} · 5 h
         </span>
@@ -182,9 +185,9 @@ function ProviderSection({
         <div className="mt-2 flex flex-col gap-3 rounded-lg bg-ice/[0.035] p-3">
           <TokenWindow tokens={summary.window} />
           <div className="flex items-baseline justify-between border-electric-400/10 border-t pt-2.5">
-            <span className="text-[12px] text-ice/55">Hoy</span>
+            <span className="text-[12px] text-ice/55">{t.canvas.usage.today}</span>
             <span className="font-mono text-[12px] text-ice/80 tabular-nums">
-              {formatTokens(fresh(summary.today))} tokens
+              {formatTokens(fresh(summary.today))} {t.canvas.usage.tokens}
             </span>
           </div>
         </div>
@@ -195,9 +198,9 @@ function ProviderSection({
 
 /** Partes del total, cada una con su color en la barra y en la lista. */
 const PARTS = [
-  { key: "input", label: "Entrada", color: "var(--color-electric-400)" },
-  { key: "output", label: "Salida", color: "var(--color-ok)" },
-  { key: "cacheWrite", label: "Caché escrita", color: "var(--color-warn)" },
+  { key: "input", color: "var(--color-electric-400)" },
+  { key: "output", color: "var(--color-ok)" },
+  { key: "cacheWrite", color: "var(--color-warn)" },
 ] as const;
 
 /**
@@ -205,14 +208,15 @@ const PARTS = [
  * La caché leída va aparte: es mucho más grande y casi no cuesta, así que no entra en el total.
  */
 function TokenWindow({ tokens }: { tokens: Tokens }) {
+  const t = useT();
   const total = fresh(tokens) || 1;
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between">
-        <span className="text-[12px] text-ice/55">Últimas 5 horas</span>
+        <span className="text-[12px] text-ice/55">{t.canvas.usage.last5h}</span>
         <span className="font-semibold text-[16px] text-ice tabular-nums">
           {formatTokens(fresh(tokens))}
-          <span className="ml-1 font-normal text-[11px] text-ice/40">tokens</span>
+          <span className="ml-1 font-normal text-[11px] text-ice/40">{t.canvas.usage.tokens}</span>
         </span>
       </div>
       <span className="flex h-1.5 gap-px overflow-hidden rounded-full bg-ice/10">
@@ -225,10 +229,10 @@ function TokenWindow({ tokens }: { tokens: Tokens }) {
         ))}
       </span>
       <ul className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-[11px]">
-        {PARTS.map(({ key, label, color }) => (
+        {PARTS.map(({ key, color }) => (
           <li key={key} className="flex items-center gap-2">
             <span className="size-1.5 flex-none rounded-full" style={{ background: color }} />
-            <span className="text-ice/55">{label}</span>
+            <span className="text-ice/55">{t.canvas.usage.parts[key]}</span>
             <span className="ml-auto text-ice/80 tabular-nums">{formatTokens(tokens[key])}</span>
             <span className="w-9 text-right text-ice/35 tabular-nums">
               {Math.round((tokens[key] / total) * 100)}%
@@ -237,7 +241,7 @@ function TokenWindow({ tokens }: { tokens: Tokens }) {
         ))}
       </ul>
       <p className="m-0 font-mono text-[10.5px] text-ice/35">
-        + {formatTokens(tokens.cacheRead)} leídos de caché
+        {t.canvas.usage.cacheRead(formatTokens(tokens.cacheRead))}
       </p>
     </div>
   );
@@ -261,6 +265,7 @@ type PlanLimitsProps = {
  * Si no está conectada, ofrece conectarla (edita ~/.claude/settings.json solo con este clic).
  */
 function PlanLimits({ limits, now, onChange }: PlanLimitsProps) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toggle = (enabled: boolean) => {
@@ -275,8 +280,7 @@ function PlanLimits({ limits, now, onChange }: PlanLimitsProps) {
   if (limits.conflict) {
     return (
       <p className="m-0 mb-3 rounded-lg bg-ice/[0.04] p-2.5 text-[11.5px] text-ice/55 leading-relaxed">
-        Ya tienes otra línea de estado en Claude Code. Lenz no la reemplaza, así que no puede
-        mostrar el % de tu plan.
+        {t.canvas.usage.conflict}
       </p>
     );
   }
@@ -285,7 +289,7 @@ function PlanLimits({ limits, now, onChange }: PlanLimitsProps) {
     return (
       <div className="mb-3 flex flex-col gap-2 rounded-lg border border-electric-400/20 bg-electric-400/[0.06] p-2.5">
         <p className="m-0 text-[11.5px] text-ice/70 leading-relaxed">
-          Ve el % usado de tu plan (5 horas y semanal) y cuándo se reinicia.
+          {t.canvas.usage.connectPitch}
         </p>
         <button
           type="button"
@@ -293,10 +297,10 @@ function PlanLimits({ limits, now, onChange }: PlanLimitsProps) {
           className="rounded-lg border-0 bg-electric-600 px-2.5 py-1.5 font-semibold text-[12px] text-white hover:bg-electric-400 disabled:opacity-50"
           onClick={() => toggle(true)}
         >
-          {busy ? "Conectando…" : "Conectar con Claude Code"}
+          {busy ? t.canvas.usage.connecting : t.canvas.usage.connect}
         </button>
         <p className="m-0 font-mono text-[10px] text-ice/35 leading-relaxed">
-          Agrega la línea de estado de Lenz a ~/.claude/settings.json (con copia de respaldo).
+          {t.canvas.usage.connectNote}
         </p>
         {error && <p className="m-0 text-[11px] text-err">{error}</p>}
       </div>
@@ -308,23 +312,25 @@ function PlanLimits({ limits, now, onChange }: PlanLimitsProps) {
     <div className="mb-3 flex flex-col gap-2.5">
       {hasData ? (
         <>
-          {limits.fiveHour && <Meter label="Sesión (5 h)" window={limits.fiveHour} now={now} />}
-          {limits.sevenDay && <Meter label="Semana" window={limits.sevenDay} now={now} />}
+          {limits.fiveHour && (
+            <Meter label={t.canvas.usage.session} window={limits.fiveHour} now={now} />
+          )}
+          {limits.sevenDay && (
+            <Meter label={t.canvas.usage.week} window={limits.sevenDay} now={now} />
+          )}
         </>
       ) : (
-        <p className="m-0 text-[11.5px] text-ice/55 leading-relaxed">
-          Conectado. El % aparece la próxima vez que Claude Code responda.
-        </p>
+        <p className="m-0 text-[11.5px] text-ice/55 leading-relaxed">{t.canvas.usage.waiting}</p>
       )}
       <div className="flex items-center gap-2 font-mono text-[10px] text-ice/35">
-        {limits.updatedMs && <span>actualizado {timeAgo(limits.updatedMs, now)}</span>}
+        {limits.updatedMs && <span>{t.canvas.usage.updated(timeAgo(limits.updatedMs, now))}</span>}
         <button
           type="button"
           disabled={busy}
           className="ml-auto border-0 bg-transparent p-0 font-mono text-[10px] text-ice/35 underline-offset-2 hover:text-ice/70 hover:underline"
           onClick={() => toggle(false)}
         >
-          Desconectar
+          {t.canvas.usage.disconnect}
         </button>
       </div>
       {error && <p className="m-0 text-[11px] text-err">{error}</p>}
@@ -333,6 +339,7 @@ function PlanLimits({ limits, now, onChange }: PlanLimitsProps) {
 }
 
 function Meter({ label, window, now }: { label: string; window: LimitWindow; now: number }) {
+  const t = useT();
   const percent = Math.min(100, Math.max(0, window.usedPercent));
   const color = levelColor(percent);
   return (
@@ -350,7 +357,9 @@ function Meter({ label, window, now }: { label: string; window: LimitWindow; now
         />
       </span>
       <span className="font-mono text-[10px] text-ice/40">
-        {window.resetsAtMs ? `se reinicia ${resetsIn(window.resetsAtMs, now)}` : "se reinició"}
+        {window.resetsAtMs
+          ? t.canvas.usage.resets(resetsIn(window.resetsAtMs, now))
+          : t.canvas.usage.wasReset}
       </span>
     </div>
   );

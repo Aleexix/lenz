@@ -1,9 +1,9 @@
 import { Handle, Position } from "@xyflow/react";
 import { type ReactNode, useContext } from "react";
 import { CloseIcon, ExpandIcon, NoteIcon, TaskIcon, TerminalIcon } from "@/components/ui/icons";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { FlowHighlightContext } from "../flow-highlight";
-import { KIND_LABEL } from "../relations";
 import type { ContentKind } from "../types";
 
 export const KIND_ICON: Record<ContentKind, (props: { className?: string }) => ReactNode> = {
@@ -60,9 +60,10 @@ export function NodeWindow({
   status,
   complete = false,
   onClose,
-  closeLabel = "Eliminar",
+  closeLabel,
   children,
 }: NodeWindowProps) {
+  const t = useT();
   const setFocus = useCanvasStore((s) => s.setFocus);
   const hasOutgoing = useCanvasStore((s) => s.edges.some((e) => e.source === id));
   const highlight = useContext(FlowHighlightContext);
@@ -83,15 +84,15 @@ export function NodeWindow({
       <div className="node-drag-handle flex min-w-0 cursor-grab items-center gap-2 border-navy-800 border-b px-2.5 py-2 active:cursor-grabbing">
         <KindBadge kind={kind} />
         <span className="flex-none font-mono text-[10px] text-ice/35 uppercase tracking-[0.08em]">
-          {KIND_LABEL[kind]}
+          {t.canvas.kinds[kind]}
         </span>
         <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
         {status}
         <button
           type="button"
           className="nodrag flex-none rounded-[5px] p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
-          title="Abrir en grande (doble clic en la barra)"
-          aria-label="Abrir en grande"
+          title={t.canvas.node.openBigTitle}
+          aria-label={t.canvas.node.openBig}
           onClick={() => setFocus(id)}
         >
           <ExpandIcon className="size-3.5" />
@@ -100,8 +101,8 @@ export function NodeWindow({
           <button
             type="button"
             className="nodrag flex-none rounded-[5px] p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
-            title={closeLabel}
-            aria-label={closeLabel}
+            title={closeLabel ?? t.canvas.node.delete}
+            aria-label={closeLabel ?? t.canvas.node.delete}
             onClick={onClose}
           >
             <CloseIcon className="size-3.5" />
@@ -120,6 +121,7 @@ export function NodeWindow({
 
 /** Línea corta con un "+" en la salida de un nodo sin conexiones salientes. */
 function NextStub({ nodeId }: { nodeId: string }) {
+  const t = useT();
   const openMenu = useCanvasStore((s) => s.openMenu);
   return (
     <div className="lenz-stub pointer-events-none absolute top-1/2 left-full z-[1] flex -translate-y-1/2 items-center">
@@ -127,8 +129,8 @@ function NextStub({ nodeId }: { nodeId: string }) {
       <button
         type="button"
         className="nodrag nopan pointer-events-auto grid size-[26px] place-items-center rounded-md border-2 border-(--edge) bg-navy-950 text-ice/60 hover:border-electric-400 hover:text-electric-400"
-        title="Agregar el siguiente nodo"
-        aria-label="Agregar el siguiente nodo"
+        title={t.canvas.node.addNext}
+        aria-label={t.canvas.node.addNext}
         onClick={(e) =>
           openMenu({ clientX: e.clientX, clientY: e.clientY, place: { kind: "after", nodeId } })
         }

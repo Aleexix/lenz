@@ -1,5 +1,6 @@
 import { type NodeProps, NodeToolbar, Position } from "@xyflow/react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { SQUAD_COLORS } from "../layout";
 import type { SquadNodeType } from "../types";
@@ -9,6 +10,7 @@ import type { SquadNodeType } from "../types";
  * y se ajusta solo cuando entran, salen o se mueven.
  */
 export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
+  const t = useT();
   const patchData = useCanvasStore((s) => s.patchData);
   const ungroup = useCanvasStore((s) => s.ungroup);
   const [palette, setPalette] = useState(false);
@@ -37,8 +39,8 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
         <button
           type="button"
           className="nodrag size-3 flex-none cursor-pointer rounded border-0 bg-(--gc) p-0 shadow-[0_0_0_3px_color-mix(in_srgb,var(--gc)_22%,transparent)]"
-          aria-label="Cambiar color"
-          title="Cambiar color"
+          aria-label={t.canvas.squad.changeColor}
+          title={t.canvas.squad.changeColor}
           onClick={() => setPalette((v) => !v)}
         />
         <input
@@ -46,7 +48,7 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
           className="nodrag min-w-4 rounded border-0 bg-transparent p-0 font-semibold text-ice text-sm tracking-[-0.01em] outline-none focus-visible:ring-2 focus-visible:ring-electric-400"
           value={data.title}
           size={Math.max(4, data.title.length + 1)}
-          aria-label="Nombre del grupo"
+          aria-label={t.canvas.squad.nameLabel}
           spellCheck={false}
           onChange={(e) => patchData(id, "squad", { title: e.target.value })}
           onKeyDown={(e) => {
@@ -61,7 +63,7 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
             <button
               key={color}
               type="button"
-              aria-label={`Color ${color}`}
+              aria-label={t.canvas.squad.color(color)}
               className={`size-5 cursor-pointer rounded-md border-2 p-0 ${color === data.color ? "border-ice" : "border-transparent"}`}
               style={{ background: color }}
               onClick={() => {
@@ -75,7 +77,7 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
 
       {data.members.length === 0 && (
         <div className="absolute inset-x-5 top-[58px] bottom-5 grid place-items-center rounded-xl border-[1.5px] border-[color-mix(in_srgb,var(--gc)_35%,transparent)] border-dashed p-2.5 text-center text-ice/35 text-xs">
-          Grupo vacío. Arrastra nodos aquí.
+          {t.canvas.squad.empty}
         </div>
       )}
 
@@ -87,7 +89,7 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
             className="cursor-pointer rounded-[7px] px-2.5 py-[5px] text-xs hover:bg-navy-800"
             onClick={() => ungroup(id)}
           >
-            Desagrupar
+            {t.canvas.squad.ungroup}
           </button>
         </div>
       </NodeToolbar>

@@ -1,10 +1,12 @@
 import { NodeToolbar, Position } from "@xyflow/react";
 import { useShallow } from "zustand/react/shallow";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { isContent, isSquad } from "./types";
 
 /** Barra sobre una selección de varios nodos: agrupar, sacar del grupo o eliminar. */
 export function SelectionToolbar() {
+  const t = useT();
   const ids = useCanvasStore(
     useShallow((s) => s.nodes.filter((n) => n.selected && isContent(n)).map((n) => n.id)),
   );
@@ -30,7 +32,7 @@ export function SelectionToolbar() {
           className={`${button} bg-electric-600 text-white hover:bg-electric-400 hover:text-navy-975`}
           onClick={groupSelection}
         >
-          Agrupar
+          {t.canvas.selection.group}
           <kbd className="rounded border border-white/30 px-[5px] font-mono text-[10.5px]">G</kbd>
         </button>
         {inSquad && (
@@ -39,7 +41,7 @@ export function SelectionToolbar() {
             className={`${button} bg-transparent hover:bg-navy-800`}
             onClick={() => removeFromSquads(ids)}
           >
-            Sacar del grupo
+            {t.canvas.selection.ungroup}
           </button>
         )}
         <button
@@ -47,7 +49,7 @@ export function SelectionToolbar() {
           className={`${button} bg-transparent hover:bg-navy-800`}
           onClick={() => removeNodes(ids)}
         >
-          Eliminar
+          {t.canvas.selection.delete}
         </button>
       </div>
     </NodeToolbar>

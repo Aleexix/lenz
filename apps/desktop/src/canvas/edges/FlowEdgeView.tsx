@@ -8,6 +8,7 @@ import {
   useInternalNode,
 } from "@xyflow/react";
 import { useContext, useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { FlowHighlightContext } from "../flow-highlight";
 import { relationLabel } from "../relations";
@@ -65,6 +66,7 @@ export function FlowEdgeView({
   selected,
   data,
 }: EdgeProps<FlowEdge>) {
+  const t = useT();
   const sourceNode = useInternalNode<LenzNode>(source);
   const targetNode = useInternalNode<LenzNode>(target);
   const openMenu = useCanvasStore((s) => s.openMenu);
@@ -107,9 +109,9 @@ export function FlowEdgeView({
   const from = sourceNode?.internals.userNode;
   const to = targetNode?.internals.userNode;
   const relation =
-    from && to && isContent(from) && isContent(to) ? relationLabel(from.type, to.type) : "";
+    from && to && isContent(from) && isContent(to) ? relationLabel(t, from.type, to.type) : "";
   const custom = data?.label ?? "";
-  const label = custom || relation || "conexión";
+  const label = custom || relation || t.canvas.edge.placeholder;
 
   return (
     <>
@@ -127,7 +129,7 @@ export function FlowEdgeView({
           {editing ? (
             <LabelEditor
               initial={custom || relation}
-              placeholder={relation || "conexión"}
+              placeholder={relation || t.canvas.edge.placeholder}
               onDone={(value) => {
                 setEditing(false);
                 if (value !== null) renameEdge(id, value === relation ? "" : value);
@@ -136,7 +138,7 @@ export function FlowEdgeView({
           ) : (
             <button
               type="button"
-              title="Doble clic para cambiar el texto"
+              title={t.canvas.edge.editTitle}
               className={`cursor-text border-0 bg-transparent p-0 font-mono text-[10.5px] text-inherit ${custom ? "italic" : ""}`}
               onDoubleClick={() => setEditing(true)}
             >
@@ -149,8 +151,8 @@ export function FlowEdgeView({
             <button
               type="button"
               className="grid size-[22px] cursor-pointer place-items-center rounded-[5px] border border-navy-800 bg-navy-900 p-0 text-ice/60 leading-none hover:border-electric-400 hover:text-electric-400"
-              title="Cambiar el texto"
-              aria-label="Cambiar el texto de la conexión"
+              title={t.canvas.edge.edit}
+              aria-label={t.canvas.edge.editLabel}
               onClick={() => setEditing(true)}
             >
               <svg
@@ -170,8 +172,8 @@ export function FlowEdgeView({
             <button
               type="button"
               className="grid size-[22px] cursor-pointer place-items-center rounded-[5px] border border-navy-800 bg-navy-900 p-0 text-sm text-ice/60 leading-none hover:border-electric-400 hover:text-electric-400"
-              title="Insertar un nodo en medio"
-              aria-label="Insertar un nodo en medio"
+              title={t.canvas.edge.insert}
+              aria-label={t.canvas.edge.insert}
               onClick={(e) =>
                 openMenu({
                   clientX: e.clientX,
@@ -185,8 +187,8 @@ export function FlowEdgeView({
             <button
               type="button"
               className="grid size-[22px] cursor-pointer place-items-center rounded-[5px] border border-navy-800 bg-navy-900 p-0 text-sm text-ice/60 leading-none hover:border-err hover:text-err"
-              title="Quitar conexión"
-              aria-label="Quitar conexión"
+              title={t.canvas.edge.remove}
+              aria-label={t.canvas.edge.remove}
               onClick={() => onEdgesChange([{ type: "remove", id }])}
             >
               ×
@@ -207,6 +209,7 @@ type LabelEditorProps = {
 
 /** Campo corto en el lugar de la etiqueta: Enter o clic afuera guarda, Esc cancela. */
 function LabelEditor({ initial, placeholder, onDone }: LabelEditorProps) {
+  const t = useT();
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -228,7 +231,7 @@ function LabelEditor({ initial, placeholder, onDone }: LabelEditorProps) {
       placeholder={placeholder}
       maxLength={60}
       size={Math.max(6, value.length + 1)}
-      aria-label="Texto de la conexión"
+      aria-label={t.canvas.edge.textLabel}
       className="nokey min-w-0 border-0 bg-transparent p-0 font-mono text-[10.5px] text-ice outline-none placeholder:text-ice/35"
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(value)}

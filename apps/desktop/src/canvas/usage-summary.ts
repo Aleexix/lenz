@@ -1,3 +1,4 @@
+import { t } from "@/i18n/i18n";
 import type { UsageBucket } from "@/lib/ipc";
 
 export type Tokens = { input: number; output: number; cacheWrite: number; cacheRead: number };
@@ -107,22 +108,26 @@ export function formatTokens(n: number): string {
 
 /** "en 2 h 13 min · 14:30" o, si falta más de un día, "el lun 09:00". */
 export function resetsIn(at: number, now = Date.now()): string {
+  const m = t();
   const min = Math.max(0, Math.round((at - now) / 60_000));
-  const clock = new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit" }).format(at);
+  const clock = new Intl.DateTimeFormat(m.locale, { hour: "2-digit", minute: "2-digit" }).format(
+    at,
+  );
   if (min >= 24 * 60) {
-    const day = new Intl.DateTimeFormat("es", { weekday: "short" }).format(at);
-    return `el ${day.replace(".", "")} ${clock}`;
+    const day = new Intl.DateTimeFormat(m.locale, { weekday: "short" }).format(at);
+    return m.time.onDay(day.replace(".", ""), clock);
   }
   const h = Math.floor(min / 60);
   const left = h > 0 ? `${h} h ${min % 60} min` : `${min} min`;
-  return `en ${left} · ${clock}`;
+  return m.time.inDuration(left, clock);
 }
 
 /** "hace 3 min", "hace 2 h", "ahora". */
 export function timeAgo(ms: number, now = Date.now()): string {
+  const m = t();
   const min = Math.floor((now - ms) / 60_000);
-  if (min < 1) return "ahora";
-  if (min < 60) return `hace ${min} min`;
+  if (min < 1) return m.time.now;
+  if (min < 60) return m.time.minutesAgo(min);
   const h = Math.floor(min / 60);
-  return h < 24 ? `hace ${h} h` : `hace ${Math.floor(h / 24)} d`;
+  return h < 24 ? m.time.hoursAgo(h) : m.time.daysAgo(Math.floor(h / 24));
 }

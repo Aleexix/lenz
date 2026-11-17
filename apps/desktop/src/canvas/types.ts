@@ -1,4 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
+import { t } from "@/i18n/i18n";
 
 export type TerminalNodeData = {
   title: string;
@@ -26,7 +27,7 @@ export type TaskNodeData = {
 /** Datos de una tarea nueva (o los que faltan en una guardada con una versión anterior). */
 export const emptyTask = (code: string): TaskNodeData => ({
   code,
-  title: "Nueva tarea",
+  title: t().canvas.task.defaultTitle,
   description: "",
   priority: "medium",
   tags: [],
@@ -42,7 +43,7 @@ export const noteTitle = (data: NoteNodeData): string =>
   data.text
     .split("\n")
     .find((line) => line.trim())
-    ?.trim() ?? "Nota nueva";
+    ?.trim() ?? t().canvas.note.defaultTitle;
 
 export type SquadNodeData = {
   title: string;

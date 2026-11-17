@@ -1,10 +1,10 @@
 import type { TaskPriority } from "./types";
 
-/** Nombre, color e intensidad de cada prioridad. */
-export const PRIORITY: Record<TaskPriority, { label: string; color: string; level: number }> = {
-  high: { label: "Alta", color: "var(--color-err)", level: 3 },
-  medium: { label: "Media", color: "var(--color-warn)", level: 2 },
-  low: { label: "Baja", color: "var(--color-electric-400)", level: 1 },
+/** Color e intensidad de cada prioridad (el nombre está en `i18n/`). */
+export const PRIORITY: Record<TaskPriority, { color: string; level: number }> = {
+  high: { color: "var(--color-err)", level: 3 },
+  medium: { color: "var(--color-warn)", level: 2 },
+  low: { color: "var(--color-electric-400)", level: 1 },
 };
 
 /** Orden al hacer clic sobre la prioridad. */

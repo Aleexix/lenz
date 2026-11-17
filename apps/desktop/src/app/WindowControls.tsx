@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { useT } from "@/i18n/i18n";
 import { appWindow } from "@/lib/ipc";
 
 /**
@@ -8,6 +9,7 @@ import { appWindow } from "@/lib/ipc";
  * En macOS no se usa: ahí quedan los semáforos nativos.
  */
 export function WindowControls() {
+  const t = useT();
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -27,11 +29,11 @@ export function WindowControls() {
 
   return (
     <div className="mt-2.5 mr-3 flex h-8 items-center gap-0.5 rounded-[10px] border border-electric-400/20 bg-navy-900/60 p-0.5 backdrop-blur-sm">
-      <ControlButton label="Minimizar" onClick={() => void appWindow.minimize()}>
+      <ControlButton label={t.window.minimize} onClick={() => void appWindow.minimize()}>
         <path d="M3 8h10" />
       </ControlButton>
       <ControlButton
-        label={maximized ? "Restaurar" : "Maximizar"}
+        label={maximized ? t.window.restore : t.window.maximize}
         onClick={() => void appWindow.toggleMaximize()}
       >
         {maximized ? (
@@ -44,8 +46,8 @@ export function WindowControls() {
         )}
       </ControlButton>
       <ControlButton
-        label="Cerrar"
-        title="Cerrar (las terminales siguen vivas en el daemon)"
+        label={t.window.close}
+        title={t.window.closeTitle}
         onClick={() => void appWindow.close()}
         danger
       >
@@ -66,7 +68,7 @@ type ControlButtonProps = {
 function ControlButton({ label, title, onClick, danger = false, children }: ControlButtonProps) {
   const hover = danger
     ? "hover:bg-red-500/85 hover:text-white"
-    : "hover:bg-electric-600/25 hover:text-white";
+    : "hover:bg-electric-600/25 hover:text-ice";
   return (
     <button
       type="button"
