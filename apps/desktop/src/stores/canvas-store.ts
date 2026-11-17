@@ -255,9 +255,36 @@ function linkEdges(edges: FlowEdge[], id: string, link: NodeLink | undefined): F
 
 // Terminales que se están cerrando: la sincronización no debe volver a agregarlas.
 const closing = new Set<string>();
-// Dónde poner la próxima terminal que cree el lienzo (la sesión llega por la sincronización).
-let pendingTerminal: { position: XYPosition; link?: NodeLink } | null = null;
+// Terminales que el lienzo está abriendo. Mientras haya alguna, la sincronización no agrega
+// sesiones nuevas: la que se está abriendo la pone `createTerminal` en su lugar, con su conexión.
+let creatingTerminals = 0;
 let toastSeq = 0;
+
+/** Cierra la sesión de una terminal que sale del lienzo, sin que la sincronización la reviva. */
+function closeTerminal(id: string) {
+  closing.add(id);
+  void useSessionsStore
+    .getState()
+    .close(id)
+    .finally(() => closing.delete(id));
+}
+
+/**
+ * Clave de historial para un borrado. React Flow borra primero las conexiones y luego los
+ * nodos, en dos llamadas seguidas: con la misma clave se deshacen juntos.
+ */
+let deleteBatch = 0;
+let deleteBatchOpen = false;
+function deleteKey() {
+  if (!deleteBatchOpen) {
+    deleteBatch++;
+    deleteBatchOpen = true;
+    queueMicrotask(() => {
+      deleteBatchOpen = false;
+    });
+  }
+  return `delete:${deleteBatch}`;
+}
 
 /** Estado del lienzo en la UI. Las terminales son una copia del daemon. */
 export const useCanvasStore = create<CanvasState>((set, get) => ({
@@ -398,7 +425,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
 
     const removed = new Set(changes.filter((c) => c.type === "remove").map((c) => c.id));
-    if (removed.size > 0) s.record();
+    if (removed.size > 0) s.record(deleteKey());
     const removedTerminals = s.nodes.filter((n) => removed.has(n.id) && n.type === "terminal");
     let nodes = applyNodeChanges([...changes, ...extra], s.nodes);
     let edges = s.edges;
@@ -406,18 +433,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     set({ nodes: fitSquads(nodes, s.dragPreview), edges });
 
     // Borrar una terminal del lienzo termina su proceso, igual que su ✕.
-    for (const n of removedTerminals) {
-      closing.add(n.id);
-      void useSessionsStore
-        .getState()
-        .close(n.id)
-        .finally(() => closing.delete(n.id));
-    }
+    for (const n of removedTerminals) closeTerminal(n.id);
     if (removed.has(s.focusId ?? "")) set({ focusId: null });
   },
 
   onEdgesChange: (changes) => {
-    if (changes.some((c) => c.type === "remove")) get().record();
+    if (changes.some((c) => c.type === "remove")) get().record(deleteKey());
     set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
   },
 
@@ -450,17 +471,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   addNode: async (kind, position, link, launch) => {
-    get().record();
     const pos = { x: snap(position.x), y: snap(position.y) };
     if (kind === "terminal") {
-      pendingTerminal = { position: pos, link };
-      const session = await useSessionsStore.getState().create(launch);
-      if (!session) {
-        pendingTerminal = null;
-        get().showToast(t().canvas.terminal.openFailed);
-      }
+      await createTerminal(pos, link, launch, true);
       return;
     }
+    get().record();
     const id = `${kind}-${uid()}`;
     const node: ContentNode =
       kind === "task"
@@ -521,13 +537,15 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       edges: [...s.edges, flowEdge(noteId, taskId)],
     }));
     if (withTerminal) {
-      void get().addNode(
-        "terminal",
+      // Sin paso propio en el historial: deshacer el ejemplo quita también su terminal.
+      void createTerminal(
         {
-          x: task.position.x + NODE_SIZE.task.width + NEXT_NODE_GAP,
-          y: center.y - NODE_SIZE.terminal.height / 2,
+          x: snap(task.position.x + NODE_SIZE.task.width + NEXT_NODE_GAP),
+          y: snap(center.y - NODE_SIZE.terminal.height / 2),
         },
         { from: taskId },
+        undefined,
+        false,
       );
     }
   },
@@ -667,11 +685,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (nodes.every((n, i) => n === s.nodes[i])) nodes = s.nodes;
     let edges = s.edges;
     for (const info of sessions) {
-      if (known.has(info.id) || closing.has(info.id)) continue;
-      const placement = pendingTerminal;
-      pendingTerminal = null;
-      nodes = [...nodes, terminalNode(info, placement?.position ?? freePosition(nodes))];
-      edges = linkEdges(edges, info.id, placement?.link);
+      if (known.has(info.id) || closing.has(info.id) || creatingTerminals > 0) continue;
+      // Una sesión abierta fuera del lienzo (p. ej. en la vista Terminal) no es un cambio que se
+      // pueda deshacer: entra también en el historial para que deshacer no la cierre.
+      const node = terminalNode(info, freePosition(nodes));
+      nodes = [...nodes, node];
+      addToHistory(node);
     }
     const gone = new Set(
       nodes.filter((n) => n.type === "terminal" && !alive.has(n.id)).map((n) => n.id),
@@ -696,10 +715,62 @@ const future: Snapshot[] = [];
 let lastKey: string | null = null;
 let lastAt = 0;
 
+/** Agrega una terminal a todos los estados guardados del historial. */
+function addToHistory(node: TerminalNodeType) {
+  for (const stack of [past, future]) {
+    for (let i = 0; i < stack.length; i++) {
+      const snapshot = stack[i];
+      if (snapshot && !snapshot.nodes.some((n) => n.id === node.id)) {
+        stack[i] = { ...snapshot, nodes: [...snapshot.nodes, node] };
+      }
+    }
+  }
+}
+
+/**
+ * Abre una terminal y la pone en `position`, conectada según `link`. Con `recordHistory`, crearla
+ * se puede deshacer (deshacer cierra su sesión). El paso se guarda cuando la sesión ya llegó:
+ * así un intento fallido no deja un paso vacío en el historial.
+ */
+async function createTerminal(
+  position: XYPosition,
+  link: NodeLink | undefined,
+  launch: LaunchSpec | undefined,
+  recordHistory: boolean,
+) {
+  creatingTerminals++;
+  let session: SessionInfo | null;
+  try {
+    session = await useSessionsStore.getState().create(launch);
+  } finally {
+    creatingTerminals--;
+  }
+  const store = useCanvasStore.getState();
+  if (!session) {
+    store.showToast(t().canvas.terminal.openFailed);
+  } else if (!store.nodes.some((n) => n.id === session.id) && !closing.has(session.id)) {
+    if (recordHistory) store.record();
+    const node = terminalNode(session, position);
+    useCanvasStore.setState((s) => ({
+      nodes: fitSquads([...s.nodes, node], s.dragPreview),
+      edges: linkEdges(s.edges, node.id, link),
+    }));
+  }
+  // Las sesiones que se abrieron mientras tanto en otro lado entran ahora.
+  const sessions = useSessionsStore.getState();
+  if (sessions.status === "ready") useCanvasStore.getState().syncSessions(sessions.sessions);
+}
+
 /** Vuelve a un estado guardado. Las terminales se ajustan a las sesiones vivas del daemon. */
 function applySnapshot(snapshot: Snapshot, label: string) {
   lastKey = null;
   const store = useCanvasStore.getState();
+  // Las terminales que no estaban en ese estado se crearon después (o se borran al rehacer):
+  // volver a él cierra su sesión, igual que borrarlas.
+  const kept = new Set(snapshot.nodes.map((n) => n.id));
+  for (const n of store.nodes) {
+    if (n.type === "terminal" && !kept.has(n.id)) closeTerminal(n.id);
+  }
   const nodes = snapshot.nodes.map((n): LenzNode => (n.selected ? { ...n, selected: false } : n));
   useCanvasStore.setState({
     nodes: fitSquads(nodes, null),

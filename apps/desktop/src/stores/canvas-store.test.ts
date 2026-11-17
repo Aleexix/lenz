@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { SQUAD_PAD, SQUAD_TOP } from "@/canvas/layout";
 import { isSquad, type LenzNode, type SquadNodeType } from "@/canvas/types";
+import type { SessionInfo } from "@/lib/ipc";
 import { useCanvasStore } from "./canvas-store";
+import { useSessionsStore } from "./sessions-store";
 
 const note = (id: string, x: number, y: number): LenzNode => ({
   id,
@@ -166,5 +168,94 @@ describe("deshacer y rehacer", () => {
     useCanvasStore.getState().undo();
     const a = useCanvasStore.getState().nodes.find((n) => n.id === "a");
     expect(a?.type === "note" && a.data.text).toBe("a");
+  });
+});
+
+describe("borrar con conexiones", () => {
+  it("un solo deshacer devuelve el nodo y sus conexiones", () => {
+    const store = useCanvasStore.getState();
+    store.connect("a", "b");
+    const edgeId = useCanvasStore.getState().edges[0]?.id ?? "";
+    // Así lo manda React Flow al apretar Supr: primero las conexiones, después el nodo.
+    useCanvasStore.getState().onEdgesChange([{ type: "remove", id: edgeId }]);
+    useCanvasStore.getState().onNodesChange([{ type: "remove", id: "a" }]);
+    expect(useCanvasStore.getState().edges).toEqual([]);
+    useCanvasStore.getState().undo();
+    expect(useCanvasStore.getState().nodes.some((n) => n.id === "a")).toBe(true);
+    expect(useCanvasStore.getState().edges).toHaveLength(1);
+  });
+});
+
+describe("terminales", () => {
+  const session = (id: string): SessionInfo => ({
+    id,
+    title: id,
+    cwd: "",
+    cols: 100,
+    rows: 30,
+    exited: false,
+    exitCode: null,
+  });
+  const closed: string[] = [];
+  let next: (() => Promise<SessionInfo | null>) | null = null;
+  const addSession = (info: SessionInfo) =>
+    useSessionsStore.setState((s) => ({ sessions: [...s.sessions, info] }));
+
+  beforeEach(() => {
+    closed.length = 0;
+    next = null;
+    useCanvasStore.setState({ restored: false });
+    useSessionsStore.setState({
+      sessions: [],
+      status: "ready",
+      create: async () => {
+        const info = next ? await next() : session("t1");
+        if (info) addSession(info);
+        return info;
+      },
+      close: async (id) => {
+        closed.push(id);
+        useSessionsStore.setState((s) => ({ sessions: s.sessions.filter((x) => x.id !== id) }));
+      },
+    });
+  });
+
+  it("la terminal nueva queda en su lugar, conectada, y deshacer la cierra", async () => {
+    await useCanvasStore.getState().addNode("terminal", { x: 1000, y: 200 }, { from: "a" });
+    const term = useCanvasStore.getState().nodes.find((n) => n.id === "t1");
+    expect(term?.position).toEqual({ x: 1000, y: 200 });
+    expect(useCanvasStore.getState().edges.map((e) => `${e.source}>${e.target}`)).toEqual(["a>t1"]);
+    useCanvasStore.getState().undo();
+    await Promise.resolve();
+    expect(closed).toEqual(["t1"]);
+    expect(useCanvasStore.getState().nodes.some((n) => n.id === "t1")).toBe(false);
+    expect(useCanvasStore.getState().edges).toEqual([]);
+  });
+
+  it("una sesión abierta en otro lado no se lleva el lugar ni la conexión", async () => {
+    let finish: (info: SessionInfo) => void = () => {};
+    next = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const created = useCanvasStore
+      .getState()
+      .addNode("terminal", { x: 1000, y: 200 }, { from: "a" });
+    addSession(session("ajena"));
+    finish(session("mia"));
+    await created;
+    const { nodes, edges } = useCanvasStore.getState();
+    expect(nodes.find((n) => n.id === "mia")?.position).toEqual({ x: 1000, y: 200 });
+    expect(nodes.some((n) => n.id === "ajena")).toBe(true);
+    expect(edges.map((e) => `${e.source}>${e.target}`)).toEqual(["a>mia"]);
+  });
+
+  it("deshacer no cierra una terminal abierta fuera del lienzo", () => {
+    useCanvasStore.getState().connect("a", "b");
+    addSession(session("ajena"));
+    expect(useCanvasStore.getState().nodes.some((n) => n.id === "ajena")).toBe(true);
+    useCanvasStore.getState().undo();
+    expect(closed).toEqual([]);
+    expect(useCanvasStore.getState().nodes.some((n) => n.id === "ajena")).toBe(true);
   });
 });

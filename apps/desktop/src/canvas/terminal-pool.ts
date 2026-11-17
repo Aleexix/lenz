@@ -32,3 +32,27 @@ export const inPool = (order: readonly string[], id: string, limit: number) => {
   const index = order.lastIndexOf(id);
   return index !== -1 && index >= order.length - limit;
 };
+
+/** Margen (en píxeles de pantalla) para no desmontar una terminal que apenas sale del borde. */
+export const ON_SCREEN_MARGIN = 200;
+
+/**
+ * `true` si el rectángulo de un nodo (en coordenadas del lienzo) se ve, o casi, en el lienzo de
+ * `width`×`height` píxeles con el transform `[x, y, zoom]` de React Flow.
+ */
+export function onScreen(
+  rect: { x: number; y: number; width: number; height: number },
+  [tx, ty, zoom]: readonly [number, number, number],
+  width: number,
+  height: number,
+  margin = ON_SCREEN_MARGIN,
+) {
+  const left = rect.x * zoom + tx;
+  const top = rect.y * zoom + ty;
+  return (
+    left + rect.width * zoom > -margin &&
+    left < width + margin &&
+    top + rect.height * zoom > -margin &&
+    top < height + margin
+  );
+}

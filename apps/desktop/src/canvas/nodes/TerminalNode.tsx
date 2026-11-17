@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/stores/settings-store";
 import { TerminalView } from "@/terminal/TerminalView";
 import { TERMINAL_NODE_HEIGHT, TERMINAL_NODE_WIDTH } from "../layout";
 import { attachTerminalExtras, screenText } from "../terminal-extras";
-import { inPool, usePoolStore } from "../terminal-pool";
+import { inPool, onScreen, usePoolStore } from "../terminal-pool";
 import type { TerminalNodeType } from "../types";
 import { NodeWindow, StatusChip } from "./NodeWindow";
 
@@ -33,18 +33,26 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
   const minZoom = useSettingsStore((s) => s.settings.liveMinZoom) / 100;
   const touch = usePoolStore((s) => s.touch);
   const release = usePoolStore((s) => s.release);
-  // Fuera del pool: hay otras `liveLimit` terminales usadas más recientemente.
+  // Fuera del pool: hay otras `liveLimit` terminales visibles usadas más recientemente.
   const pooled = usePoolStore((s) => inPool(s.order, id, liveLimit));
   // Con el lienzo muy alejado, el texto no se lee: basta con la vista previa.
   const zoomedOut = useStore((s) => s.transform[2] < minZoom);
-  const live = !asleep && !focused && pooled && !zoomedOut;
+  // Fuera de la pantalla no ocupa lugar en el pool (ARQUITECTURA.md §7.2).
+  const visible = useStore((s) => {
+    const node = s.nodeLookup.get(id);
+    if (!node) return false;
+    const { x, y } = node.internals.positionAbsolute;
+    const rect = { x, y, width: TERMINAL_NODE_WIDTH, height: TERMINAL_NODE_HEIGHT };
+    return onScreen(rect, s.transform, s.width, s.height);
+  });
+  const live = !asleep && !focused && pooled && !zoomedOut && visible;
 
-  // Entra al pool al aparecer y al despertar; sale al dormirse o desmontarse.
+  // Entra al pool al verse o despertar; sale al dormirse, salir de la pantalla o desmontarse.
   useEffect(() => {
-    if (asleep) return;
+    if (asleep || !visible) return;
     touch(id);
     return () => release(id);
-  }, [asleep, id, touch, release]);
+  }, [asleep, visible, id, touch, release]);
 
   // Dormida = sin xterm ni conexión con el daemon: no gasta memoria, GPU ni CPU.
   // El proceso sigue corriendo en el daemon; al despertar se recupera su pantalla.
