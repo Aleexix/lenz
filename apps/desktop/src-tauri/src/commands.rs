@@ -1,7 +1,10 @@
 //! Comandos Tauri invocados desde `apps/desktop/src/lib/ipc.ts`.
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
-use lenz_protocol::{ClaudeLimits, Request, Response, SessionId, SessionInfo, UsageBucket};
+use lenz_protocol::{
+    ClaudeLimits, Request, Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
+};
+use serde::Serialize;
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
     State,
@@ -14,6 +17,74 @@ type CmdResult<T> = Result<T, String>;
 #[tauri::command]
 pub fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Datos de la app para Ajustes > Acerca de y el diagnóstico.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    version: String,
+    os: &'static str,
+    arch: &'static str,
+    /// `true` en `pnpm dev` (build de depuración).
+    dev: bool,
+    protocol_version: u32,
+}
+
+#[tauri::command]
+pub fn app_info() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        dev: cfg!(debug_assertions),
+        protocol_version: PROTOCOL_VERSION,
+    }
+}
+
+/// Versión del daemon que está corriendo (repite el saludo del handshake).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DaemonInfo {
+    version: String,
+    protocol_version: u32,
+    build_id: String,
+}
+
+#[tauri::command]
+pub async fn daemon_info(client: State<'_, DaemonClient>) -> CmdResult<DaemonInfo> {
+    let request = Request::Hello {
+        protocol_version: PROTOCOL_VERSION,
+    };
+    match client.request(request).await? {
+        Response::Hello {
+            protocol_version,
+            daemon_version,
+            build_id,
+        } => Ok(DaemonInfo {
+            version: daemon_version,
+            protocol_version,
+            build_id,
+        }),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Abre la carpeta de datos de Lenz (base de datos y `daemon.log`) en el explorador del sistema.
+#[tauri::command]
+pub fn open_data_folder() -> CmdResult<()> {
+    let dir = lenz_protocol::paths::data_dir();
+    #[cfg(windows)]
+    let program = "explorer";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program = "xdg-open";
+    std::process::Command::new(program)
+        .arg(&dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("no se pudo abrir {}: {e}", dir.display()))
 }
 
 #[tauri::command]
@@ -29,10 +100,16 @@ pub async fn create_session(
     client: State<'_, DaemonClient>,
     cols: u16,
     rows: u16,
+    cwd: Option<String>,
+    command: Option<Vec<String>>,
+    env: Option<Vec<(String, String)>>,
+    title: Option<String>,
 ) -> CmdResult<SessionInfo> {
     let request = Request::CreateSession {
-        cwd: None,
-        command: None,
+        cwd,
+        command,
+        env: env.unwrap_or_default(),
+        title,
         cols,
         rows,
     };
@@ -109,6 +186,35 @@ pub async fn load_canvas(client: State<'_, DaemonClient>) -> CmdResult<Option<St
 pub async fn save_canvas(client: State<'_, DaemonClient>, document: String) -> CmdResult<()> {
     let request = Request::SaveCanvas { document };
     match client.request(request).await? {
+        Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Ajustes guardados en el daemon (JSON), o `None` si no hay.
+/// Busca cada comando en el PATH del daemon; `None` si no está.
+#[tauri::command]
+pub async fn find_commands(
+    client: State<'_, DaemonClient>,
+    names: Vec<String>,
+) -> CmdResult<Vec<Option<String>>> {
+    match client.request(Request::FindCommands { names }).await? {
+        Response::Commands { paths } => Ok(paths),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn load_settings(client: State<'_, DaemonClient>) -> CmdResult<Option<String>> {
+    match client.request(Request::LoadSettings).await? {
+        Response::Settings { document } => Ok(document),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn save_settings(client: State<'_, DaemonClient>, document: String) -> CmdResult<()> {
+    match client.request(Request::SaveSettings { document }).await? {
         Response::Ok => Ok(()),
         other => Err(unexpected(other)),
     }

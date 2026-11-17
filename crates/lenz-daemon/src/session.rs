@@ -20,7 +20,7 @@ use std::{
 
 use anyhow::{anyhow, Context};
 use lenz_protocol::{SessionId, SessionInfo};
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty};
+use portable_pty::{ChildKiller, MasterPty};
 use tokio::sync::broadcast;
 
 use crate::pty;
@@ -188,6 +188,8 @@ fn without(data: &[u8], needle: &[u8]) -> Vec<u8> {
 pub struct CreateSpec {
     pub cwd: Option<String>,
     pub command: Option<Vec<String>>,
+    pub env: Vec<(String, String)>,
+    pub title: Option<String>,
     pub cols: u16,
     pub rows: u16,
 }
@@ -209,17 +211,20 @@ impl SessionManager {
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("."));
 
-        let (mut cmd, title) = match spec.command {
-            Some(argv) if !argv.is_empty() => {
-                let mut cmd = CommandBuilder::new(&argv[0]);
-                cmd.args(&argv[1..]);
-                (cmd, argv[0].clone())
-            }
+        let (mut cmd, program) = match spec.command {
+            Some(argv) if !argv.is_empty() => (pty::command_for(&argv), argv[0].clone()),
             _ => pty::default_command(),
         };
+        let title = spec
+            .title
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or(program);
         cmd.cwd(&cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
+        for (key, value) in &spec.env {
+            cmd.env(key, value);
+        }
         cmd.env("LENZ_SESSION_ID", &id.0);
 
         let pair = pty::open(cols, rows)?;

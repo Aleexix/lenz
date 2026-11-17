@@ -11,6 +11,7 @@ use crate::daemon_client::DaemonClient;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             app.manage(DaemonClient::new(app.handle().clone()));
             // Limpia las imágenes pegadas viejas sin demorar el arranque.
@@ -25,6 +26,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_version,
+            commands::app_info,
+            commands::daemon_info,
+            commands::open_data_folder,
             commands::list_sessions,
             commands::create_session,
             commands::attach_session,
@@ -34,6 +38,9 @@ pub fn run() {
             commands::close_session,
             commands::load_canvas,
             commands::save_canvas,
+            commands::find_commands,
+            commands::load_settings,
+            commands::save_settings,
             commands::agent_usage,
             commands::claude_limits,
             commands::set_claude_statusline,

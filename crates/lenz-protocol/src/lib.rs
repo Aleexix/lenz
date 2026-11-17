@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 4;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -91,9 +91,15 @@ pub enum Request {
     },
     ListSessions,
     /// `cwd` y `command` vacíos = shell por defecto en la carpeta del usuario.
+    /// `env` agrega (o pisa) variables de entorno del proceso, p. ej. las de un perfil de agente.
     CreateSession {
         cwd: Option<String>,
         command: Option<Vec<String>>,
+        #[serde(default)]
+        env: Vec<(String, String)>,
+        /// Nombre visible (p. ej. el del perfil); sin él, el del programa.
+        #[serde(default)]
+        title: Option<String>,
         cols: u16,
         rows: u16,
     },
@@ -123,6 +129,17 @@ pub enum Request {
     /// Guarda el lienzo completo (nodos, conexiones, grupos, viewport).
     /// `document` es JSON opaco para el daemon: el esquema lo define la UI.
     SaveCanvas {
+        document: String,
+    },
+    /// Busca cada comando en el PATH del daemon (el mismo con el que lanza las sesiones).
+    /// Responde [`Response::Commands`] con la ruta encontrada o `None`, en el mismo orden.
+    FindCommands {
+        names: Vec<String>,
+    },
+    /// Devuelve los ajustes guardados ([`Response::Settings`]).
+    LoadSettings,
+    /// Guarda los ajustes de la app (idioma, tema…). `document` es JSON opaco para el daemon.
+    SaveSettings {
         document: String,
     },
     /// Uso de tokens de los agentes desde `since_ms`, leído de sus registros locales.
@@ -158,6 +175,14 @@ pub enum Response {
     Sessions(Vec<SessionInfo>),
     /// `None` si todavía no se ha guardado ningún lienzo.
     Canvas {
+        document: Option<String>,
+    },
+    /// Respuesta a [`Request::FindCommands`].
+    Commands {
+        paths: Vec<Option<String>>,
+    },
+    /// `None` si todavía no se ha guardado ningún ajuste.
+    Settings {
         document: Option<String>,
     },
     AgentUsage(Vec<UsageBucket>),

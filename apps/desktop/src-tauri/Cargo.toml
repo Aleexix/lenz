@@ -21,3 +21,4 @@ serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "io-util"] }
 tracing.workspace = true
+tauri-plugin-notification = "2"

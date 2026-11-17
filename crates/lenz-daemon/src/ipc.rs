@@ -249,12 +249,16 @@ fn handle_request(
         Request::CreateSession {
             cwd,
             command,
+            env,
+            title,
             cols,
             rows,
         } => {
             match daemon.sessions.create(CreateSpec {
                 cwd,
                 command,
+                env,
+                title,
                 cols,
                 rows,
             }) {
@@ -301,6 +305,24 @@ fn handle_request(
         },
         Request::SaveCanvas { document } => {
             match storage(daemon).and_then(|s| s.save_canvas(&document)) {
+                Ok(()) => Response::Ok,
+                Err(e) => error(e),
+            }
+        }
+        Request::FindCommands { names } => Response::Commands {
+            paths: names
+                .iter()
+                .map(|name| {
+                    crate::pty::find_command(name).map(|p| p.to_string_lossy().into_owned())
+                })
+                .collect(),
+        },
+        Request::LoadSettings => match storage(daemon).and_then(Storage::load_settings) {
+            Ok(document) => Response::Settings { document },
+            Err(e) => error(e),
+        },
+        Request::SaveSettings { document } => {
+            match storage(daemon).and_then(|s| s.save_settings(&document)) {
                 Ok(()) => Response::Ok,
                 Err(e) => error(e),
             }

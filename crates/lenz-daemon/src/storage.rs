@@ -1,4 +1,4 @@
-//! Persistencia en SQLite (`rusqlite`). Por ahora guarda el lienzo como un documento JSON
+//! Persistencia en SQLite (`rusqlite`). Por ahora guarda el lienzo y los ajustes como documentos JSON
 //! (ver `docs/adr/0002-lienzo-en-sqlite.md`). Migraciones en `crates/lenz-daemon/migrations/`.
 
 use std::{
@@ -11,7 +11,13 @@ use anyhow::Context;
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// Migraciones en orden. La versión aplicada se guarda en `PRAGMA user_version`.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_canvas.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_canvas.sql"),
+    include_str!("../migrations/0002_settings.sql"),
+];
+
+/// Por ahora hay un solo documento de ajustes.
+const APP_SETTINGS: &str = "app";
 
 /// Por ahora hay un solo lienzo.
 const MAIN_CANVAS: &str = "main";
@@ -64,10 +70,7 @@ impl Storage {
     }
 
     pub fn save_canvas(&self, document: &str) -> anyhow::Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or_default();
+        let now = now_ms();
         self.conn.lock().unwrap().execute(
             "INSERT INTO canvas (id, document, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at",
@@ -75,6 +78,33 @@ impl Storage {
         )?;
         Ok(())
     }
+
+    pub fn load_settings(&self) -> anyhow::Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT document FROM settings WHERE id = ?1",
+                params![APP_SETTINGS],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn save_settings(&self, document: &str) -> anyhow::Result<()> {
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO settings (id, document, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at",
+            params![APP_SETTINGS, document, now_ms()],
+        )?;
+        Ok(())
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -90,6 +120,17 @@ mod tests {
         assert_eq!(
             storage.load_canvas().unwrap().as_deref(),
             Some(r#"{"v":2}"#)
+        );
+    }
+
+    #[test]
+    fn settings_roundtrip() {
+        let storage = Storage::in_memory().unwrap();
+        assert_eq!(storage.load_settings().unwrap(), None);
+        storage.save_settings(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(
+            storage.load_settings().unwrap().as_deref(),
+            Some(r#"{"language":"en"}"#)
         );
     }
 }

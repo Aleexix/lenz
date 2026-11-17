@@ -138,6 +138,8 @@ async fn sessions_survive_client_disconnect() {
             Request::CreateSession {
                 cwd: None,
                 command: Some(echo_command()),
+                env: vec![("LENZ_E2E".into(), "1".into())],
+                title: None,
                 cols: 80,
                 rows: 24,
             },
