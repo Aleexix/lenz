@@ -100,8 +100,6 @@ type CanvasState = {
     launch?: LaunchSpec,
   ) => Promise<void>;
   removeNodes: (ids: string[]) => void;
-  /** Arma un flujo de ejemplo (nota → tarea → terminal) alrededor de `center`. */
-  seedExample: (center: XYPosition, withTerminal: boolean) => void;
   patchData: <K extends LenzNode["type"]>(
     id: string,
     type: K,
@@ -113,7 +111,15 @@ type CanvasState = {
   removeFromSquads: (ids: string[]) => void;
   setDragPreview: (preview: DragPreview | null) => void;
   /** Suelta los nodos arrastrados: entran al grupo `target` o salen de los que estaban. */
-  commitDrop: (ids: string[], target: string | null) => void;
+  /**
+   * Suelta `ids` dentro de `target` (o fuera de todo grupo). `frames`: el marco de cada grupo al
+   * empezar el arrastre; vuelven a él, así no quedan agrandados por donde pasó el nodo.
+   */
+  commitDrop: (
+    ids: string[],
+    target: string | null,
+    frames?: { id: string; x: number; y: number; width: number; height: number }[],
+  ) => void;
   setFocus: (id: string | null) => void;
   setViewport: (viewport: Viewport) => void;
   showToast: (text: string) => void;
@@ -134,7 +140,11 @@ export function nodeSize(node: LenzNode) {
   };
 }
 
-/** Ajusta el marco de cada grupo a sus nodos (con la vista previa del arrastre, si hay). */
+/**
+ * Mantiene a los nodos de cada grupo dentro de su marco (con la vista previa del arrastre, si hay).
+ * El marco es del usuario: queda quieto al mover los nodos de adentro y solo crece si alguno se
+ * sale. Un grupo nuevo (sin medidas) se ajusta justo a sus nodos.
+ */
 function fitSquads(nodes: LenzNode[], preview: DragPreview | null): LenzNode[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   let changed = false;
@@ -167,10 +177,21 @@ function fitSquads(nodes: LenzNode[], preview: DragPreview | null): LenzNode[] {
       x1 = Math.max(x1, m.position.x + width);
       y1 = Math.max(y1, m.position.y + height);
     }
-    const x = x0 - SQUAD_PAD;
-    const y = y0 - SQUAD_TOP;
-    const width = Math.max(SQUAD_MIN_WIDTH, x1 - x0 + SQUAD_PAD * 2);
-    const height = y1 - y0 + SQUAD_TOP + SQUAD_PAD;
+    // Lo mínimo que necesitan sus nodos, unido al marco que ya tiene.
+    let left = x0 - SQUAD_PAD;
+    let top = y0 - SQUAD_TOP;
+    let right = Math.max(x1 + SQUAD_PAD, left + SQUAD_MIN_WIDTH);
+    let bottom = y1 + SQUAD_PAD;
+    if (node.width && node.height) {
+      left = Math.min(left, node.position.x);
+      top = Math.min(top, node.position.y);
+      right = Math.max(right, node.position.x + node.width);
+      bottom = Math.max(bottom, node.position.y + node.height);
+    }
+    const x = left;
+    const y = top;
+    const width = right - left;
+    const height = bottom - top;
     if (
       !dropChanged &&
       node.position.x === x &&
@@ -403,9 +424,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const s = get();
     const extra: NodeChange<LenzNode>[] = [];
     const moving = new Set(changes.filter((c) => c.type === "position").map((c) => c.id));
+    // Agrandar un grupo desde arriba o la izquierda también cambia su posición: eso no mueve sus
+    // nodos. (El arrastre siempre trae `dragging`; el cambio de tamaño, no.)
+    const resizing = new Set(
+      changes.flatMap((c) => (c.type === "dimensions" && c.resizing ? [c.id] : [])),
+    );
     // Al arrastrar un grupo se mueven sus nodos con él.
     for (const c of changes) {
-      if (c.type !== "position" || !c.position) continue;
+      if (c.type !== "position" || !c.position || resizing.has(c.id)) continue;
       const squad = s.nodes.find((n) => n.id === c.id);
       if (!squad || !isSquad(squad)) continue;
       const dx = c.position.x - squad.position.x;
@@ -421,6 +447,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
           position: { x: m.position.x + dx, y: m.position.y + dy },
           dragging: c.dragging,
         });
+      }
+    }
+
+    // Cambiar el tamaño de un grupo a mano se deshace de una vez (el arrastre manda muchos cambios).
+    for (const c of changes) {
+      if (
+        c.type === "dimensions" &&
+        c.resizing &&
+        s.nodes.some((n) => n.id === c.id && isSquad(n))
+      ) {
+        s.record(`resize:${c.id}`);
       }
     }
 
@@ -500,56 +537,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }));
   },
 
-  seedExample: (center, withTerminal) => {
-    get().record();
-    const noteId = `note-${uid()}`;
-    const taskId = `task-${uid()}`;
-    const left = center.x - (withTerminal ? 760 : 330);
-    const note: ContentNode = {
-      id: noteId,
-      type: "note",
-      position: { x: snap(left), y: snap(center.y - 80) },
-      dragHandle: ".node-drag-handle",
-      data: {
-        text: t().canvas.example.noteText,
-      },
-    };
-    const task: ContentNode = {
-      id: taskId,
-      type: "task",
-      position: { x: snap(left + NODE_SIZE.note.width + NEXT_NODE_GAP), y: snap(center.y - 100) },
-      dragHandle: ".node-drag-handle",
-      data: {
-        ...emptyTask(nextTaskCode(get().nodes)),
-        title: t().canvas.example.taskTitle,
-        description: t().canvas.example.taskDescription,
-        priority: "high",
-        tags: ["ejemplo"],
-        items: [
-          { id: uid(), text: t().canvas.example.steps[0] ?? "", done: true },
-          { id: uid(), text: t().canvas.example.steps[1] ?? "", done: false },
-          { id: uid(), text: t().canvas.example.steps[2] ?? "", done: false },
-        ],
-      },
-    };
-    set((s) => ({
-      nodes: fitSquads([...s.nodes, note, task], s.dragPreview),
-      edges: [...s.edges, flowEdge(noteId, taskId)],
-    }));
-    if (withTerminal) {
-      // Sin paso propio en el historial: deshacer el ejemplo quita también su terminal.
-      void createTerminal(
-        {
-          x: snap(task.position.x + NODE_SIZE.task.width + NEXT_NODE_GAP),
-          y: snap(center.y - NODE_SIZE.terminal.height / 2),
-        },
-        { from: taskId },
-        undefined,
-        false,
-      );
-    }
-  },
-
   removeNodes: (ids) => get().onNodesChange(ids.map((id) => ({ type: "remove", id }))),
 
   patchData: (id, type, patch) => {
@@ -579,9 +566,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const squad: SquadNodeType = {
       id: `squad-${uid()}`,
       type: "squad",
+      // Sin medidas: el primer ajuste lo deja justo alrededor de sus nodos.
       position: { x: 0, y: 0 },
-      width: SQUAD_MIN_WIDTH,
-      height: 200,
       zIndex: -1,
       className: "lenz-squad",
       dragHandle: ".squad-drag-handle",
@@ -610,7 +596,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().record();
     const squad = get().nodes.find((n) => n.id === squadId);
     set((s) => ({ nodes: s.nodes.filter((n) => n.id !== squadId) }));
-    if (squad && isSquad(squad)) get().showToast(`${squad.data.title} desagrupado`);
+    if (squad && isSquad(squad))
+      get().showToast(t().canvas.toasts.squadUngrouped(squad.data.title));
   },
 
   removeFromSquads: (ids) => {
@@ -640,9 +627,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       return { dragPreview: preview, nodes: fitSquads(s.nodes, preview) };
     }),
 
-  commitDrop: (ids, target) => {
+  commitDrop: (ids, target, frames = []) => {
     const s = get();
     const moved = new Set(ids);
+    const start = new Map(frames.map((f) => [f.id, f]));
     const before = s.nodes.find(
       (n): n is SquadNodeType => isSquad(n) && n.data.members.some((id) => moved.has(id)),
     );
@@ -650,7 +638,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       if (!isSquad(n)) return n;
       const members = n.data.members.filter((id) => !moved.has(id));
       if (n.id === target) members.push(...ids);
-      return { ...n, data: { ...n.data, members } };
+      const f = start.get(n.id);
+      const frame = f ? { position: { x: f.x, y: f.y }, width: f.width, height: f.height } : {};
+      return { ...n, ...frame, data: { ...n.data, members } };
     });
     set({ dragPreview: null, nodes: fitSquads(nodes, null) });
     const into = nodes.find((n) => n.id === target);

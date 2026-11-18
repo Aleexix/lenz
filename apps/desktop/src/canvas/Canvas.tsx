@@ -12,8 +12,7 @@ import {
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { hasBackend } from "@/lib/ipc";
-import { hasMod } from "@/lib/platform";
+import { hasMod, isMac } from "@/lib/platform";
 import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut } from "@/lib/use-shortcuts";
 import { resolveAppearance } from "@/settings/apply-appearance";
@@ -26,9 +25,10 @@ import { CanvasDock } from "./CanvasDock";
 import { CanvasEmpty } from "./CanvasEmpty";
 import { CanvasToast } from "./CanvasToast";
 import { CanvasUsage } from "./CanvasUsage";
+import { crispViewport } from "./crisp-viewport";
 import { FocusView } from "./FocusView";
 import { FlowHighlightContext, flowOf, NO_HIGHLIGHT } from "./flow-highlight";
-import { SNAP, SQUAD_PAD, SQUAD_TOP } from "./layout";
+import { SNAP } from "./layout";
 import { edgeTypes, nodeTypes } from "./node-types";
 import { QuickMenu } from "./QuickMenu";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -97,12 +97,13 @@ function FlowCanvas() {
     () => (selected.length === 1 && selected[0] ? flowOf(selected[0], edges) : NO_HIGHLIGHT),
     [selected, edges],
   );
-  const seedExample = useCanvasStore((s) => s.seedExample);
   const { screenToFlowPosition, getViewport, setViewport: moveViewport } = useReactFlow();
   const connectMany = useCanvasStore((s) => s.connectMany);
   const containerRef = useRef<HTMLDivElement>(null);
   const [connecting, setConnecting] = useState(false);
   const frames = useRef<SquadFrame[]>([]);
+  /** Zoom al empezar a mover la vista (ver crispViewport). */
+  const moveFromZoom = useRef(1);
   const dropTarget = useRef<string | null>(null);
 
   /** Centro visible del lienzo, en coordenadas del lienzo. */
@@ -132,7 +133,9 @@ function FlowCanvas() {
       e.stopPropagation();
       const rect = el.getBoundingClientRect();
       const { x, y, zoom } = getViewport();
-      const factor = 2 ** (-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002) * 10);
+      // Igual que React Flow: ×10 solo para el pellizco del trackpad en macOS (pasos muy chicos).
+      // En Windows un paso de la rueda alejaba ×4 de golpe y llegaba al mínimo enseguida.
+      const factor = 2 ** (-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002) * (isMac ? 10 : 1));
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
       // El punto bajo los dedos se queda quieto.
       const px = e.clientX - rect.left;
@@ -183,38 +186,14 @@ function FlowCanvas() {
     });
   };
 
-  const onNodeDragStart: OnNodeDrag<LenzNode> = (_e, _node, dragged) => {
+  const onNodeDragStart: OnNodeDrag<LenzNode> = () => {
     // Mover nodos se puede deshacer: se guarda cómo estaban antes de arrastrar.
     record();
-    const ids = new Set(dragged.map((n) => n.id));
     const all = useCanvasStore.getState().nodes;
+    // Dónde se puede soltar: el marco de cada grupo tal como está al empezar a arrastrar.
     frames.current = all.filter(isSquad).map((squad) => {
-      const others = squad.data.members
-        .filter((id) => !ids.has(id))
-        .map((id) => all.find((n) => n.id === id))
-        .filter((n): n is LenzNode => n !== undefined);
-      if (others.length === 0) {
-        const { width, height } = nodeSize(squad);
-        return { id: squad.id, ...squad.position, width, height };
-      }
-      let x0 = Number.POSITIVE_INFINITY;
-      let y0 = Number.POSITIVE_INFINITY;
-      let x1 = Number.NEGATIVE_INFINITY;
-      let y1 = Number.NEGATIVE_INFINITY;
-      for (const n of others) {
-        const { width, height } = nodeSize(n);
-        x0 = Math.min(x0, n.position.x);
-        y0 = Math.min(y0, n.position.y);
-        x1 = Math.max(x1, n.position.x + width);
-        y1 = Math.max(y1, n.position.y + height);
-      }
-      return {
-        id: squad.id,
-        x: x0 - SQUAD_PAD,
-        y: y0 - SQUAD_TOP,
-        width: x1 - x0 + SQUAD_PAD * 2,
-        height: y1 - y0 + SQUAD_TOP + SQUAD_PAD,
-      };
+      const { width, height } = nodeSize(squad);
+      return { id: squad.id, ...squad.position, width, height };
     });
     dropTarget.current = null;
   };
@@ -249,6 +228,7 @@ function FlowCanvas() {
     commitDrop(
       dragged.filter(isContent).map((n) => n.id),
       dropTarget.current,
+      frames.current,
     );
     dropTarget.current = null;
   };
@@ -298,7 +278,24 @@ function FlowCanvas() {
             const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
             openMenu({ clientX: e.clientX, clientY: e.clientY, place: { kind: "point", ...p } });
           }}
-          onMoveEnd={(_e, vp) => setViewport(vp)}
+          onMoveStart={(_e, vp) => {
+            moveFromZoom.current = vp.zoom;
+          }}
+          onMoveEnd={(_e, vp) => {
+            // Al soltar, la vista queda nítida (ver crispViewport); el ajuste vuelve a llamar aquí.
+            const rect = containerRef.current?.getBoundingClientRect();
+            const anchor = rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 0, y: 0 };
+            const crisp = crispViewport(
+              vp,
+              anchor,
+              window.devicePixelRatio || 1,
+              moveFromZoom.current,
+            );
+            if (crisp.x !== vp.x || crisp.y !== vp.y || crisp.zoom !== vp.zoom) {
+              void moveViewport(crisp);
+            }
+            setViewport(crisp);
+          }}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={viewport ?? undefined}
@@ -328,8 +325,9 @@ function FlowCanvas() {
             <Background
               variant={BackgroundVariant.Dots}
               gap={24}
-              size={1}
-              color="color-mix(in srgb, var(--color-electric-400) 20%, transparent)"
+              // Sobre el azul oscuro, puntos de 1 px al 20 % casi no se veían.
+              size={1.6}
+              color="color-mix(in srgb, var(--color-electric-400) 50%, transparent)"
             />
           )}
           <Controls showInteractive={false} position="bottom-right" />
@@ -349,12 +347,7 @@ function FlowCanvas() {
 
       {showUsage && <CanvasUsage />}
       <CanvasDock onCreate={createInCenter} onGroup={groupSelection} />
-      {nodes.length === 0 && (
-        <CanvasEmpty
-          onCreate={createInCenter}
-          onExample={() => seedExample(center(), hasBackend())}
-        />
-      )}
+      {nodes.length === 0 && <CanvasEmpty onCreate={createInCenter} />}
       <QuickMenu />
       <FocusView />
       <CanvasToast />

@@ -90,6 +90,102 @@ describe("grupos", () => {
     expect(squads()).toEqual([]);
     expect(useCanvasStore.getState().nodes).toHaveLength(3);
   });
+
+  it("el marco queda quieto al mover un nodo adentro y crece solo si se sale", () => {
+    select("a", "b");
+    useCanvasStore.getState().groupSelection();
+    const start = onlySquad();
+    const move = (id: string, x: number, y: number) =>
+      useCanvasStore.getState().onNodesChange([{ type: "position", id, position: { x, y } }]);
+
+    // Adentro: el nodo cambia de lugar y el marco no se mueve ni se achica.
+    move("a", 100, 0);
+    expect(onlySquad().position).toEqual(start.position);
+    expect(onlySquad().width).toBe(start.width);
+
+    // Pasando el borde: el marco crece para seguir envolviéndolo.
+    move("b", 600, 0);
+    expect(onlySquad().position).toEqual(start.position);
+    expect(onlySquad().width).toBe(800 + SQUAD_PAD * 2);
+  });
+
+  it("se cambia de tamaño a mano sin quedar más chico que sus nodos", () => {
+    select("a", "b");
+    useCanvasStore.getState().groupSelection();
+    const fit = onlySquad();
+    const resize = (width: number, height: number) =>
+      useCanvasStore.getState().onNodesChange([
+        {
+          type: "dimensions",
+          id: fit.id,
+          dimensions: { width, height },
+          resizing: true,
+          setAttributes: true,
+        },
+      ]);
+
+    resize((fit.width ?? 0) + 200, (fit.height ?? 0) + 100);
+    expect(onlySquad().width).toBe((fit.width ?? 0) + 200);
+    expect(onlySquad().height).toBe((fit.height ?? 0) + 100);
+
+    resize(10, 10);
+    expect(onlySquad().width).toBe(fit.width);
+    expect(onlySquad().height).toBe(fit.height);
+
+    // Un arrastre manda muchos cambios: se deshace de una vez (los dos de arriba van seguidos).
+    useCanvasStore.getState().undo();
+    expect(onlySquad().width).toBe(fit.width);
+    expect(onlySquad().height).toBe(fit.height);
+  });
+
+  it("agrandar desde la izquierda mueve el marco pero no sus nodos", () => {
+    select("a", "b");
+    useCanvasStore.getState().groupSelection();
+    const fit = onlySquad();
+    const resizeLeft = (dx: number) =>
+      useCanvasStore.getState().onNodesChange([
+        { type: "position", id: fit.id, position: { x: fit.position.x - dx, y: fit.position.y } },
+        {
+          type: "dimensions",
+          id: fit.id,
+          dimensions: { width: (fit.width ?? 0) + dx, height: fit.height ?? 0 },
+          resizing: true,
+          setAttributes: true,
+        },
+      ]);
+    const nodeA = () => useCanvasStore.getState().nodes.find((n) => n.id === "a");
+
+    resizeLeft(200);
+    expect(onlySquad().position.x).toBe(fit.position.x - 200);
+    expect(onlySquad().width).toBe((fit.width ?? 0) + 200);
+    expect(nodeA()?.position).toEqual({ x: 0, y: 0 });
+
+    // Achicar de más por la izquierda no deja a los nodos afuera.
+    resizeLeft(-300);
+    expect(onlySquad().position.x).toBe(fit.position.x);
+    expect(nodeA()?.position).toEqual({ x: 0, y: 0 });
+  });
+
+  it("al soltar fuera, el grupo vuelve al marco que tenía al empezar", () => {
+    select("a", "b");
+    useCanvasStore.getState().groupSelection();
+    const start = onlySquad();
+    const frame = {
+      id: start.id,
+      ...start.position,
+      width: start.width ?? 0,
+      height: start.height ?? 0,
+    };
+    // Al pasar por el borde el marco creció…
+    useCanvasStore
+      .getState()
+      .onNodesChange([{ type: "position", id: "b", position: { x: 900, y: 0 } }]);
+    expect(onlySquad().width).toBeGreaterThan(start.width ?? 0);
+    // …y al soltarlo fuera vuelve a su tamaño.
+    useCanvasStore.getState().commitDrop(["b"], null, [frame]);
+    expect(onlySquad().data.members).toEqual(["a"]);
+    expect(onlySquad().width).toBe(start.width);
+  });
 });
 
 describe("conexiones", () => {

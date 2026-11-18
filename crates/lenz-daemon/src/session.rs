@@ -220,6 +220,7 @@ impl SessionManager {
             .filter(|t| !t.trim().is_empty())
             .unwrap_or(program);
         cmd.cwd(&cwd);
+        pty::clean_env(&mut cmd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         for (key, value) in &spec.env {

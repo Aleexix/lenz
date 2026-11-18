@@ -80,7 +80,6 @@ export const es = {
         note: "Contexto, reglas o decisiones para tus agentes",
       },
       desktopOnly: "Necesita la app de escritorio (pnpm dev)",
-      example: "Empezar con un ejemplo",
       footer:
         "doble clic en el fondo para crear · arrastra desde el borde de un nodo para conectar",
     },
@@ -159,6 +158,11 @@ export const es = {
       color: (color: string) => `Color ${color}`,
       empty: "Grupo vacío. Arrastra nodos aquí.",
       ungroup: "Desagrupar",
+      resize: "Arrastra para cambiar el tamaño",
+      rename: "Clic para cambiar el nombre",
+      renameAction: "Renombrar",
+      colorAction: "Color",
+      customColor: "Otro color",
     },
     edge: {
       placeholder: "conexión",
@@ -172,23 +176,12 @@ export const es = {
     toasts: {
       pickToGroup: "Selecciona uno o más nodos para agruparlos (Shift + clic)",
       ungrouped: "Sacados del grupo",
+      squadUngrouped: (title: string) => `${title} desagrupado`,
       outOf: (name: string) => `Fuera de ${name}`,
       connectionsCreated: (n: number) => `${n} conexiones creadas`,
       undone: "Deshecho",
       redone: "Rehecho",
       terminalLost: (label: string) => `${label} · la terminal cerrada no se puede recuperar`,
-    },
-    example: {
-      noteText:
-        "Reglas del proyecto\n\nEscribe aquí el contexto que deben conocer tus agentes: convenciones, comandos, decisiones.",
-      taskTitle: "Primera tarea",
-      taskDescription:
-        "Una tarea de ejemplo: cambia el título, agrega un detalle y marca sus pasos.",
-      steps: [
-        "Conecta la nota con la tarea",
-        "Asigna la tarea a una terminal",
-        "Agrupa todo en un squad (Shift + arrastrar, luego G)",
-      ],
     },
     usage: {
       pillLabel: (names: string, tokens: string) =>

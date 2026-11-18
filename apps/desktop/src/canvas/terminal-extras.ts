@@ -50,6 +50,16 @@ export function attachTerminalExtras(
   };
 
   term.attachCustomKeyEventHandler((e) => {
+    // Shift+Enter: salto de línea sin enviar. Una terminal manda lo mismo (\r) con o sin Shift, así
+    // que se envía Alt+Enter (ESC + \r), que Claude Code y otros agentes de CLI toman como nueva
+    // línea. Se cortan también keypress/keyup: si no, xterm mandaría además el \r del Enter.
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.type === "keydown") {
+        e.preventDefault();
+        term.input("\x1b\r");
+      }
+      return false;
+    }
     if (e.type !== "keydown") return true;
     const mod = isMac ? e.metaKey : e.ctrlKey;
     const key = e.key.toLowerCase();
@@ -147,15 +157,4 @@ export function attachTerminalExtras(
     osc9.dispose();
     osc777.dispose();
   };
-}
-
-/** Texto de la pantalla visible de la terminal (sin colores), para la vista en reposo. */
-export function screenText(term: Terminal): string {
-  const buffer = term.buffer.active;
-  const lines: string[] = [];
-  for (let i = 0; i < term.rows; i++) {
-    lines.push(buffer.getLine(buffer.viewportY + i)?.translateToString(true) ?? "");
-  }
-  while (lines.length > 0 && !lines[lines.length - 1]?.trim()) lines.pop();
-  return lines.join("\n");
 }

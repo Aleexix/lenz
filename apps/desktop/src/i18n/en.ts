@@ -79,7 +79,6 @@ export const en: Messages = {
         note: "Context, rules or decisions for your agents",
       },
       desktopOnly: "Needs the desktop app (pnpm dev)",
-      example: "Start with an example",
       footer: "double-click the background to create · drag from a node's edge to connect",
     },
     quickMenu: {
@@ -157,6 +156,11 @@ export const en: Messages = {
       color: (color) => `Color ${color}`,
       empty: "Empty group. Drag nodes here.",
       ungroup: "Ungroup",
+      resize: "Drag to resize",
+      rename: "Click to rename",
+      renameAction: "Rename",
+      colorAction: "Color",
+      customColor: "Custom color",
     },
     edge: {
       placeholder: "connection",
@@ -170,22 +174,12 @@ export const en: Messages = {
     toasts: {
       pickToGroup: "Select one or more nodes to group them (Shift + click)",
       ungrouped: "Removed from the group",
+      squadUngrouped: (title: string) => `${title} ungrouped`,
       outOf: (name) => `Out of ${name}`,
       connectionsCreated: (n) => `${n} connections created`,
       undone: "Undone",
       redone: "Redone",
       terminalLost: (label) => `${label} · the closed terminal can't be recovered`,
-    },
-    example: {
-      noteText:
-        "Project rules\n\nWrite here the context your agents should know: conventions, commands, decisions.",
-      taskTitle: "First task",
-      taskDescription: "An example task: change the title, add a detail and check off its steps.",
-      steps: [
-        "Connect the note to the task",
-        "Assign the task to a terminal",
-        "Group everything into a squad (Shift + drag, then G)",
-      ],
     },
     usage: {
       pillLabel: (names, tokens) => `${names} usage: ${tokens} tokens in the last 5 hours`,

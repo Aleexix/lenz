@@ -18,6 +18,37 @@ pub fn open(cols: u16, rows: u16) -> anyhow::Result<PtyPair> {
     native_pty_system().openpty(size(cols, rows))
 }
 
+/// Variables que el daemon heredó de donde se lanzó (p. ej. una terminal dentro de Claude Code)
+/// y que no deben llegar a las sesiones: apagan los colores (`NO_COLOR`, `FORCE_COLOR=0`), dicen
+/// ser otra terminal (`TERM_PROGRAM`, `WT_SESSION`) o hacen creer a Claude Code que corre dentro de
+/// otra sesión suya (`CLAUDECODE`, `CLAUDE_CODE_*`).
+pub fn is_leaked_var(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    matches!(
+        name.as_str(),
+        "NO_COLOR"
+            | "FORCE_COLOR"
+            | "CLICOLOR_FORCE"
+            | "TERM_PROGRAM"
+            | "TERM_PROGRAM_VERSION"
+            | "WT_SESSION"
+            | "WT_PROFILE_ID"
+            | "CLAUDECODE"
+            | "CLAUDE_PID"
+            | "CLAUDE_EFFORT"
+            | "AI_AGENT"
+    ) || (name.starts_with("CLAUDE_CODE_") && name != "CLAUDE_CODE_GIT_BASH_PATH")
+}
+
+/// Quita de `cmd` las variables heredadas que no corresponden a una terminal de Lenz.
+pub fn clean_env(cmd: &mut CommandBuilder) {
+    for (key, _) in std::env::vars_os() {
+        if key.to_str().is_some_and(is_leaked_var) {
+            cmd.env_remove(key);
+        }
+    }
+}
+
 /// Shell por defecto y su título: `pwsh`/`powershell` en Windows, `$SHELL` en macOS.
 pub fn default_command() -> (CommandBuilder, String) {
     #[cfg(windows)]
@@ -125,5 +156,27 @@ mod tests {
         assert!(find_command(shell).is_some());
         assert!(find_command("lenz-comando-que-no-existe").is_none());
         assert!(find_command("").is_none());
+    }
+
+    #[test]
+    fn drops_leaked_vars() {
+        for name in [
+            "NO_COLOR",
+            "force_color",
+            "CLAUDECODE",
+            "CLAUDE_CODE_CHILD_SESSION",
+            "TERM_PROGRAM",
+        ] {
+            assert!(is_leaked_var(name), "{name}");
+        }
+        for name in [
+            "PATH",
+            "TERM",
+            "COLORTERM",
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_GIT_BASH_PATH",
+        ] {
+            assert!(!is_leaked_var(name), "{name}");
+        }
     }
 }

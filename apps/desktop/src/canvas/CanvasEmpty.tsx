@@ -8,7 +8,6 @@ import type { ContentKind } from "./types";
 
 type CanvasEmptyProps = {
   onCreate: (kind: ContentKind) => void;
-  onExample: () => void;
 };
 
 /** Color de acento de cada tipo, como variable CSS para bordes y brillos. */
@@ -21,10 +20,10 @@ const TONE: Record<ContentKind, string> = {
 const CARDS: ContentKind[] = ["terminal", "task", "note"];
 
 /**
- * Lienzo vacío: un boceto animado de un flujo (nota → tarea → terminal), las tres formas
- * de empezar y un ejemplo listo. El fondo sigue siendo el lienzo: el doble clic funciona.
+ * Lienzo vacío: un boceto animado de un flujo (nota → tarea → terminal) y las tres formas
+ * de empezar. El fondo sigue siendo el lienzo: el doble clic funciona.
  */
-export function CanvasEmpty({ onCreate, onExample }: CanvasEmptyProps) {
+export function CanvasEmpty({ onCreate }: CanvasEmptyProps) {
   const t = useT();
   const backend = hasBackend();
   const label = useShortcutLabels();
@@ -83,17 +82,7 @@ export function CanvasEmpty({ onCreate, onExample }: CanvasEmptyProps) {
           })}
         </div>
 
-        <div className="flex flex-col items-center gap-3">
-          <button
-            type="button"
-            className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-electric-400/40 bg-electric-400/10 px-4 py-2 text-[13px] text-electric-400 transition-colors hover:border-electric-400 hover:bg-electric-400/20 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none"
-            onClick={onExample}
-          >
-            <span aria-hidden>✦</span>
-            {t.canvas.empty.example}
-          </button>
-          <p className="m-0 font-mono text-[11px] text-ice/35">{t.canvas.empty.footer}</p>
-        </div>
+        <p className="m-0 font-mono text-[11px] text-ice/35">{t.canvas.empty.footer}</p>
       </div>
     </div>
   );

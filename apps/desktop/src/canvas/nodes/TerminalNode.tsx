@@ -1,14 +1,16 @@
 import type { Terminal } from "@xterm/xterm";
-import { type NodeProps, useStore } from "@xyflow/react";
+import { type NodeProps, useStore, useStoreApi } from "@xyflow/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { alertAttention } from "@/agents/alerts";
 import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { ScreenPreview } from "@/terminal/ScreenPreview";
+import { type ScreenSnapshot, screenSnapshot } from "@/terminal/screen-snapshot";
 import { TerminalView } from "@/terminal/TerminalView";
 import { TERMINAL_NODE_HEIGHT, TERMINAL_NODE_WIDTH } from "../layout";
-import { attachTerminalExtras, screenText } from "../terminal-extras";
+import { attachTerminalExtras } from "../terminal-extras";
 import { inPool, onScreen, usePoolStore } from "../terminal-pool";
 import type { TerminalNodeType } from "../types";
 import { NodeWindow, StatusChip } from "./NodeWindow";
@@ -17,8 +19,8 @@ import { NodeWindow, StatusChip } from "./NodeWindow";
 const IDLE_MS = 2 * 60 * 1000;
 const IDLE_CHECK_MS = 10 * 1000;
 
-/** Última pantalla de cada sesión dormida, para mostrarla borrosa mientras descansa. */
-const snapshots = new Map<string, string>();
+/** Última pantalla (con colores) de cada sesión sin xterm: dormida o con el lienzo alejado. */
+const snapshots = new Map<string, ScreenSnapshot>();
 
 export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>) {
   const t = useT();
@@ -46,6 +48,17 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
     return onScreen(rect, s.transform, s.width, s.height);
   });
   const live = !asleep && !focused && pooled && !zoomedOut && visible;
+  const flow = useStoreApi();
+  // Al mover el lienzo o el nodo, la terminal se vuelve a alinear a píxeles físicos (sin re-render).
+  const onMove = useCallback(
+    (moved: () => void) =>
+      flow.subscribe((s, prev) => {
+        if (s.transform !== prev.transform || s.nodeLookup.get(id) !== prev.nodeLookup.get(id)) {
+          moved();
+        }
+      }),
+    [flow, id],
+  );
 
   // Entra al pool al verse o despertar; sale al dormirse, salir de la pantalla o desmontarse.
   useEffect(() => {
@@ -78,7 +91,7 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
         onAttention: () => alertAttention(data.sessionId),
       });
       return () => {
-        snapshots.set(data.sessionId, screenText(term));
+        snapshots.set(data.sessionId, screenSnapshot(term));
         detach();
       };
     },
@@ -125,12 +138,10 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
             title={t.canvas.terminal.resumeTitle}
             onClick={wake}
           >
-            <pre
-              aria-hidden
-              className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-ice/70 leading-[1.2] blur-[3px] transition-[filter] group-hover:blur-[2px] motion-reduce:transition-none"
-            >
-              {snapshots.get(data.sessionId) ?? ""}
-            </pre>
+            <ScreenPreview
+              screen={snapshots.get(data.sessionId) ?? []}
+              className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-[#eef3fd] leading-[1.2] blur-[3px] transition-[filter] group-hover:blur-[2px] motion-reduce:transition-none"
+            />
             <span className="absolute inset-0 grid place-items-center bg-navy-950/45">
               <span className="flex flex-col items-center gap-2 rounded-xl border border-electric-400/30 bg-navy-900/90 px-4 py-3 text-center shadow-[0_12px_30px_rgba(0,0,0,0.45)] transition-colors group-hover:border-electric-400">
                 <span className="font-semibold text-[13px] text-ice">
@@ -144,17 +155,16 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
           </button>
         ) : zoomedOut ? (
           // Vista previa liviana: la última pantalla, nítida, hasta que se acerque el lienzo.
-          <pre
-            aria-hidden
-            className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-ice/70 leading-[1.2]"
-          >
-            {snapshots.get(data.sessionId) ?? ""}
-          </pre>
+          <ScreenPreview
+            screen={snapshots.get(data.sessionId) ?? []}
+            className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[#eef3fd] text-[13px] leading-[1.2]"
+          />
         ) : (
           <TerminalView
             sessionId={data.sessionId}
             onExit={(code) => markExited(data.sessionId, code)}
             onReady={onReady}
+            onMove={onMove}
           />
         )}
       </div>
