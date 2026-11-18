@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { ensureNotifyPermission, playChime } from "@/agents/alerts";
 import { LANGUAGES, useT } from "@/i18n/i18n";
+import { hasBackend } from "@/lib/ipc";
 import type { Language } from "@/settings/persistence";
 import { useSettingsStore } from "@/stores/settings-store";
 import { SectionHeader, Segmented, SelectField, SettingRow, Toggle } from "../SettingsControls";
@@ -10,6 +12,19 @@ export function GeneralSection() {
   const g = t.settings.general;
   const settings = useSettingsStore((s) => s.settings);
   const update = useSettingsStore((s) => s.update);
+  const [notifyDenied, setNotifyDenied] = useState(false);
+
+  // Si el sistema niega el permiso, el interruptor vuelve a apagarse y se explica por qué.
+  const setNotify = (notify: boolean) => {
+    setNotifyDenied(false);
+    update({ notify });
+    if (!notify) return;
+    void ensureNotifyPermission().then((granted) => {
+      if (granted || !hasBackend()) return;
+      update({ notify: false });
+      setNotifyDenied(true);
+    });
+  };
 
   const startViews = (["terminal", "canvas", "last"] as const).map((value) => ({
     value,
@@ -35,15 +50,13 @@ export function GeneralSection() {
           onChange={(startView) => update({ startView })}
         />
       </SettingRow>
-      <SettingRow label={g.notify} description={g.notifyHint}>
-        <Toggle
-          checked={settings.notify}
-          onChange={(notify) => {
-            update({ notify });
-            if (notify) void ensureNotifyPermission();
-          }}
-          label={g.notify}
-        />
+      <SettingRow label={g.notify} description={notifyDenied ? undefined : g.notifyHint}>
+        <Toggle checked={settings.notify} onChange={setNotify} label={g.notify} />
+        {notifyDenied && (
+          <p role="alert" className="m-0 w-full text-[12.5px] text-err">
+            {g.notifyDenied}
+          </p>
+        )}
       </SettingRow>
       <SettingRow label={g.sound} description={g.soundHint}>
         <Toggle

@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { alertAttention } from "@/agents/alerts";
 import { EmptyState } from "@/app/EmptyState";
+import { CanvasToast } from "@/canvas/CanvasToast";
+import { attachTerminalExtras } from "@/canvas/terminal-extras";
 import { Button } from "@/components/ui/Button";
 import { CloseIcon, PlusIcon, SearchIcon } from "@/components/ui/icons";
 import { hasBackend, type SessionInfo } from "@/lib/ipc";
+import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { TerminalView } from "./TerminalView";
@@ -16,6 +20,7 @@ export function TerminalScreen() {
   const createSession = useSessionsStore((s) => s.create);
   const closeSession = useSessionsStore((s) => s.close);
   const markExited = useSessionsStore((s) => s.markExited);
+  const showToast = useCanvasStore((s) => s.showToast);
   const tabs = useWorkspaceStore((s) => s.tabs);
   const activeId = useWorkspaceStore((s) => s.activeSessionId);
   const openSession = useWorkspaceStore((s) => s.openSession);
@@ -157,13 +162,21 @@ export function TerminalScreen() {
                 Cerrar sesión
               </button>
             </header>
-            {/* La terminal ocupa el resto; se vuelve a montar al cambiar de sesión. */}
-            <div className="min-h-0 flex-1 bg-navy-950 px-4 pt-3 pb-2">
+            {/* La terminal ocupa el resto; se vuelve a montar al cambiar de sesión.
+                Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia, portapapeles y avisos. */}
+            <div className="lenz-term relative min-h-0 flex-1 bg-navy-950 px-4 pt-3 pb-2">
               <TerminalView
                 key={active.id}
                 sessionId={active.id}
                 onExit={(code) => markExited(active.id, code)}
+                onReady={(term) =>
+                  attachTerminalExtras(term, {
+                    notify: showToast,
+                    onAttention: () => alertAttention(active.id),
+                  })
+                }
               />
+              <CanvasToast />
             </div>
           </>
         ) : (

@@ -87,8 +87,9 @@ export function parseProfile(raw: unknown): AgentProfile | null {
   if (!raw || typeof raw !== "object") return null;
   const d = raw as Record<string, unknown>;
   const id = str(d.id, 64);
+  // Un comando vacío se conserva (el usuario lo está editando): el perfil sale como "no encontrado".
   const command = str(d.command, 1024).trim();
-  if (!id || !command) return null;
+  if (!id) return null;
   const provider = PROVIDER_IDS.includes(d.provider as ProviderId)
     ? (d.provider as ProviderId)
     : "custom";
@@ -107,7 +108,7 @@ export function parseProfile(raw: unknown): AgentProfile | null {
     : [];
   return {
     id,
-    name: str(d.name, 60) || command,
+    name: str(d.name, 60) || command || id,
     provider,
     command,
     args: str(d.args, 4096),

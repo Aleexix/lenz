@@ -236,6 +236,8 @@ export const es = {
       startViews: { terminal: "Terminal", canvas: "Lienzo", last: "La última" },
       notify: "Avisar cuando un agente pide atención",
       notifyHint: "Notificación del sistema si la ventana no está al frente.",
+      notifyDenied:
+        "El sistema no da permiso para notificar. Actívalo en los ajustes del sistema y vuelve a intentarlo.",
       sound: "Sonido al terminar una tarea",
       soundHint: "Un tono corto cuando una tarea o un agente queda listo.",
     },

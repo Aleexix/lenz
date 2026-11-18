@@ -39,6 +39,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Logos y assets de marca (fuente original)                  | `lenz-brand/` (no se edita; se copia desde aquí)                      |
 | CI y releases                                              | `.github/workflows/`                                                  |
 | Decisiones de arquitectura                                 | `docs/adr/NNNN-titulo.md`                                             |
+| Ideas próximas por validar                                 | `IDEAS.md` (se agregan ahí cuando el usuario las propone)             |
 
 ---
 

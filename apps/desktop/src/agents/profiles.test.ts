@@ -35,7 +35,13 @@ describe("perfiles de agentes", () => {
 
   it("descarta perfiles guardados que no sirven y completa lo que falta", () => {
     expect(parseProfile(null)).toBeNull();
-    expect(parseProfile({ id: "x" })).toBeNull();
+    expect(parseProfile({ command: "aider" })).toBeNull();
+    // Sin comando se conserva: se estaba editando y no debe perderse al reiniciar.
+    expect(parseProfile({ id: "x", name: "Mío", env: [{ key: "K", value: "v" }] })).toMatchObject({
+      name: "Mío",
+      command: "",
+      env: [{ key: "K", value: "v" }],
+    });
     expect(parseProfile({ id: "x", command: "aider", provider: "otro" })).toMatchObject({
       name: "aider",
       provider: "custom",

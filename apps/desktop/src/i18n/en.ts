@@ -233,6 +233,8 @@ export const en: Messages = {
       startViews: { terminal: "Terminal", canvas: "Canvas", last: "Last used" },
       notify: "Notify when an agent needs attention",
       notifyHint: "System notification when the window isn't in front.",
+      notifyDenied:
+        "The system doesn't allow notifications. Turn them on in the system settings and try again.",
       sound: "Sound when a task finishes",
       soundHint: "A short tone when a task or an agent is done.",
     },

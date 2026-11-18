@@ -23,13 +23,21 @@ const lastAlert = new Map<string, number>();
 
 let permission: Promise<boolean> | null = null;
 
-/** Pide permiso para notificar una sola vez (en Windows ya viene dado). */
+/**
+ * Pide permiso para notificar (en Windows ya viene dado). Solo se recuerda un "sí":
+ * si el sistema lo niega, se vuelve a consultar la próxima vez (el usuario pudo darlo después).
+ */
 export function ensureNotifyPermission(): Promise<boolean> {
   if (!hasBackend()) return Promise.resolve(false);
-  permission ??= isPermissionGranted()
+  if (permission) return permission;
+  const asking = isPermissionGranted()
     .then(async (granted) => granted || (await requestPermission()) === "granted")
     .catch(() => false);
-  return permission;
+  permission = asking;
+  void asking.then((granted) => {
+    if (!granted && permission === asking) permission = null;
+  });
+  return asking;
 }
 
 function notify(title: string, body: string) {

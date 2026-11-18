@@ -40,6 +40,7 @@ function useCommandStatus(command: string): { status: CommandStatus; path: strin
   const key = command.trim();
   const path = useCommandsStore((s) => s.paths[key]);
   if (!hasBackend()) return { status: "desktopOnly", path: null };
+  if (!key) return { status: "missing", path: null };
   if (path === undefined) return { status: "checking", path: null };
   return path ? { status: "found", path } : { status: "missing", path: null };
 }
