@@ -5,7 +5,7 @@ import { isMac } from "@/lib/platform";
 import { useCommandsStore } from "@/stores/commands-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { availableShells, detectShells, platformShells, type ShellId } from "@/terminal/shells";
-import { type CursorStyle, TERMINAL_LIMITS } from "../persistence";
+import { type CursorStyle, type MascotCorner, TERMINAL_LIMITS } from "../persistence";
 import {
   SectionHeader,
   Segmented,
@@ -100,6 +100,26 @@ export function TerminalSection() {
           label={s.copyOnSelect}
         />
       </SettingRow>
+      <SettingRow label={s.mascot} description={s.mascotHint}>
+        <Toggle
+          checked={settings.mascot}
+          onChange={(mascot) => update({ mascot })}
+          label={s.mascot}
+        />
+      </SettingRow>
+      {settings.mascot && (
+        <SettingRow label={s.mascotCorner}>
+          <Segmented<MascotCorner>
+            label={s.mascotCorner}
+            value={settings.mascotCorner}
+            options={(["left", "right"] as const).map((value) => ({
+              value,
+              label: s.mascotCorners[value],
+            }))}
+            onChange={(mascotCorner) => update({ mascotCorner })}
+          />
+        </SettingRow>
+      )}
     </section>
   );
 }

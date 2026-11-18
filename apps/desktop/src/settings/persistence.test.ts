@@ -53,6 +53,8 @@ describe("ajustes", () => {
       cursorStyle: "underline",
       scrollback: 12000,
       copyOnSelect: true,
+      mascot: false,
+      mascotCorner: "left",
       liveTerminals: 4,
       liveMinZoom: 75,
       canvasSnap: false,

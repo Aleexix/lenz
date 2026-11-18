@@ -87,3 +87,246 @@ body.lenz-resizing-y * {
   /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
   user-select: none !important;
 }
+
+/* Globo y menú de la mascota: entran deslizándose. */
+@keyframes lenz-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lenz-toast {
+  animation: lenz-toast-in 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lenz-toast {
+    animation: none;
+  }
+}
+
+/* ---- Mascota (tiburón martillo) ---------------------------------------------------------- */
+
+.lenz-m :is(.lenz-m-body, .lenz-m-eyes, .lenz-m-fin-l, .lenz-m-fin-r, .lenz-m-alert) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.lenz-m :is(.lenz-m-bubbles, .lenz-m-zzz, .lenz-m-alert, .lenz-m-sparkles, .lenz-m-blush) {
+  display: none;
+}
+
+/* Tranquilo: flota y parpadea. */
+@keyframes lenz-m-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+@keyframes lenz-m-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes lenz-m-fin {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+.lenz-m-idle .lenz-m-body {
+  animation: lenz-m-float 3.4s ease-in-out infinite;
+}
+.lenz-m-idle .lenz-m-eyes,
+.lenz-m-working .lenz-m-eyes {
+  animation: lenz-m-blink 4.5s infinite;
+}
+.lenz-m-idle .lenz-m-fin-l,
+.lenz-m-idle .lenz-m-fin-r {
+  animation: lenz-m-fin 3.4s ease-in-out infinite;
+}
+
+/* Trabajando: nada rápido y suelta burbujas. */
+@keyframes lenz-m-swim-fast {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate(1.5px, -3px) rotate(4deg);
+  }
+}
+@keyframes lenz-m-bubble {
+  from {
+    opacity: 0.9;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-46px);
+  }
+}
+.lenz-m-working .lenz-m-body {
+  animation: lenz-m-swim-fast 0.9s ease-in-out infinite;
+}
+.lenz-m-working .lenz-m-fin-l,
+.lenz-m-working .lenz-m-fin-r {
+  animation: lenz-m-fin 0.45s ease-in-out infinite;
+}
+.lenz-m-working .lenz-m-bubbles {
+  display: inline;
+}
+.lenz-m-working .lenz-m-bubbles circle {
+  animation: lenz-m-bubble 1.8s ease-in infinite;
+}
+.lenz-m-working .lenz-m-bubbles circle:nth-child(2) {
+  animation-delay: 0.6s;
+}
+.lenz-m-working .lenz-m-bubbles circle:nth-child(3) {
+  animation-delay: 1.2s;
+}
+
+/* Esperando: se sacude y muestra el "!". */
+@keyframes lenz-m-shake {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+  10%,
+  30%,
+  50% {
+    transform: rotate(-7deg);
+  }
+  20%,
+  40% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes lenz-m-pop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.12);
+  }
+}
+.lenz-m-waiting .lenz-m-body {
+  animation: lenz-m-shake 1.4s ease-in-out infinite;
+}
+.lenz-m-waiting .lenz-m-alert {
+  display: inline;
+  animation: lenz-m-pop 0.7s ease-in-out infinite;
+}
+
+/* Celebrando: salta, se sonroja y brilla. */
+@keyframes lenz-m-jump {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  15% {
+    transform: translateY(2px) scale(1.06, 0.92);
+  }
+  45% {
+    transform: translateY(-14px) scale(0.96, 1.05) rotate(-6deg);
+  }
+  70% {
+    transform: translateY(0) scale(1.04, 0.96) rotate(4deg);
+  }
+}
+@keyframes lenz-m-twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.lenz-m-celebrate .lenz-m-body {
+  animation: lenz-m-jump 0.9s ease-in-out infinite;
+}
+.lenz-m-celebrate :is(.lenz-m-blush, .lenz-m-sparkles) {
+  display: inline;
+}
+.lenz-m-celebrate .lenz-m-sparkles path {
+  animation: lenz-m-twinkle 0.8s ease-in-out infinite;
+}
+.lenz-m-celebrate .lenz-m-sparkles path:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.lenz-m-celebrate .lenz-m-sparkles path:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+/* Durmiendo: se inclina despacio y suelta Zzz. */
+@keyframes lenz-m-doze {
+  0%,
+  100% {
+    transform: rotate(-6deg) translateY(2px);
+  }
+  50% {
+    transform: rotate(-3deg) translateY(4px);
+  }
+}
+@keyframes lenz-m-z {
+  from {
+    opacity: 0;
+    transform: translate(0, 6px);
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(4px, -8px);
+  }
+}
+.lenz-m-sleep .lenz-m-body {
+  animation: lenz-m-doze 4s ease-in-out infinite;
+}
+.lenz-m-sleep .lenz-m-zzz {
+  display: inline;
+  animation: lenz-m-z 2.6s ease-in-out infinite;
+}
+
+/* Un giro al hacerle clic. */
+@keyframes lenz-m-spin-once {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.1);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
+.lenz-m-spin {
+  animation: lenz-m-spin-once 0.6s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Más específico que cualquier regla de estado de arriba. */
+  :root .lenz-m.lenz-m.lenz-m *,
+  .lenz-m-spin {
+    animation: none;
+  }
+}

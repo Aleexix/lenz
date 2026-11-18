@@ -52,6 +52,10 @@ export type AppSettings = {
   /** Líneas que guarda cada terminal para subir. */
   scrollback: number;
   copyOnSelect: boolean;
+  /** La mascota (tiburón martillo) en la vista Terminal. */
+  mascot: boolean;
+  /** Esquina de abajo donde flota la mascota. */
+  mascotCorner: MascotCorner;
   /** Terminales del lienzo con xterm a la vez (el resto, vista previa). */
   liveTerminals: number;
   /** Zoom mínimo (en %) para que una terminal del lienzo esté en vivo. */
@@ -74,6 +78,8 @@ export type AppSettings = {
 export const LIVE_ZOOMS = [25, 40, 50, 60, 75] as const;
 
 export type CursorStyle = "block" | "bar" | "underline";
+
+export type MascotCorner = "left" | "right";
 
 export const TERMINAL_LIMITS = {
   fontSize: { min: 10, max: 20 },
@@ -99,6 +105,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cursorStyle: "bar",
   scrollback: 5000,
   copyOnSelect: false,
+  mascot: true,
+  mascotCorner: "right",
   liveTerminals: 8,
   liveMinZoom: 50,
   canvasSnap: true,
@@ -183,6 +191,8 @@ export function parseSettings(document: string): AppSettings {
       d.scrollback,
     ),
     copyOnSelect: bool(data.copyOnSelect, d.copyOnSelect),
+    mascot: bool(data.mascot, d.mascot),
+    mascotCorner: pick(data.mascotCorner, ["left", "right"], d.mascotCorner),
     liveTerminals: clampInt(
       data.liveTerminals,
       TERMINAL_LIMITS.liveTerminals.min,

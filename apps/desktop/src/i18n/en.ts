@@ -48,6 +48,33 @@ export const en: Messages = {
         : `The process exited with code ${code}.`,
   },
 
+  mascot: {
+    hello: "Hi! I'm Lenz 🦈",
+    label: (message) => `Lenz mascot: ${message}`,
+    newTerminal: "New terminal",
+    switchCorner: "Move me to the other corner",
+    hide: "Hide me",
+    hideHint: "(bring me back in Settings → Terminal)",
+    needsYou: (name, others) =>
+      `${name} needs you!${others > 0 ? ` (and ${others} more)` : ""} Click to go.`,
+    finished: (name) => `${name} finished! 🎉`,
+    failed: (name, code) =>
+      code === null
+        ? `${name} exited. Click to see.`
+        : `${name} exited with code ${code}. Click to see.`,
+    working: (name, duration) => `${name} is working… ${duration}`,
+    workingMany: (count) => `${count} agents working…`,
+    sleep: "Zzz… move me and I'll wake up.",
+    tips: (keys) => [
+      "Drag a tab onto a terminal to split the view.",
+      `${keys.search} searches inside the terminal.`,
+      `${keys.next} switches to the next terminal.`,
+      `${keys.paste} with a copied image pastes its path for the agent.`,
+      "Shift+Enter adds a new line without sending.",
+      `${keys.settings} opens Settings. You can move me to the other corner there.`,
+    ],
+  },
+
   terminal: {
     tabs: "Terminals",
     untitled: (n) => `Terminal ${n}`,
@@ -369,6 +396,10 @@ export const en: Messages = {
       scrollback: "Scrollback lines",
       scrollbackHint: "How far back you can scroll in each terminal.",
       copyOnSelect: "Copy on select",
+      mascot: "Mascot",
+      mascotHint: "A hammerhead shark in the corner that tells you when a terminal needs you.",
+      mascotCorner: "Mascot corner",
+      mascotCorners: { left: "Left", right: "Right" },
       copyOnSelectHint: "Selected text goes to the clipboard without copying by hand.",
       previewReading: "Reading the repo… 128 files",
       previewAsk: "Apply the changes in",

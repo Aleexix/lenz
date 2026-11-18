@@ -49,6 +49,33 @@ export const es = {
         : `El proceso terminó con código ${code}.`,
   },
 
+  mascot: {
+    hello: "¡Hola! Soy Lenz 🦈",
+    label: (message: string) => `Mascota de Lenz: ${message}`,
+    newTerminal: "Nueva terminal",
+    switchCorner: "Cambiarme de esquina",
+    hide: "Ocultarme",
+    hideHint: "(vuelvo desde Ajustes → Terminal)",
+    needsYou: (name: string, others: number) =>
+      `¡${name} te necesita!${others > 0 ? ` (y ${others} más)` : ""} Clic para ir.`,
+    finished: (name: string) => `¡${name} terminó! 🎉`,
+    failed: (name: string, code: number | null) =>
+      code === null
+        ? `${name} terminó. Clic para ver.`
+        : `${name} terminó con código ${code}. Clic para ver.`,
+    working: (name: string, duration: string) => `${name} está trabajando… ${duration}`,
+    workingMany: (count: number) => `${count} agentes trabajando…`,
+    sleep: "Zzz… muéveme y despierto.",
+    tips: (keys: { search: string; next: string; settings: string; paste: string }) => [
+      "Arrastra una pestaña sobre una terminal para dividir la vista.",
+      `${keys.search} busca dentro de la terminal.`,
+      `${keys.next} pasa a la terminal siguiente.`,
+      `${keys.paste} con una imagen copiada pega su ruta para el agente.`,
+      "Shift+Enter hace un salto de línea sin enviar.",
+      `${keys.settings} abre los Ajustes. Ahí puedes cambiarme de esquina.`,
+    ],
+  },
+
   terminal: {
     tabs: "Terminales",
     untitled: (n: number) => `Terminal ${n}`,
@@ -375,6 +402,10 @@ export const es = {
       scrollbackHint: "Cuánto puedes subir dentro de cada terminal.",
       copyOnSelect: "Copiar al seleccionar",
       copyOnSelectHint: "Lo seleccionado pasa al portapapeles sin copiar a mano.",
+      mascot: "Mascota",
+      mascotHint: "Un tiburón martillo en la esquina que te avisa cuando una terminal te necesita.",
+      mascotCorner: "Esquina de la mascota",
+      mascotCorners: { left: "Izquierda", right: "Derecha" },
       previewReading: "Leyendo el repo… 128 archivos",
       previewAsk: "¿Aplico los cambios en",
     },

@@ -8,8 +8,12 @@ import { useT } from "@/i18n/i18n";
 import { hasBackend, type SessionInfo } from "@/lib/ipc";
 import type { ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
+import { Mascot } from "@/mascot/Mascot";
+import type { MascotAgent } from "@/mascot/mascot-mood";
 import { useCanvasStore } from "@/stores/canvas-store";
+import { useMascotStore } from "@/stores/mascot-store";
 import { useSessionsStore } from "@/stores/sessions-store";
+import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
   type DropZone,
@@ -77,6 +81,10 @@ export function TerminalScreen() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
   const areaRef = useRef<HTMLDivElement>(null);
+  const mascotOn = useSettingsStore((s) => s.settings.mascot);
+  const attention = useMascotStore((s) => s.attention);
+  /** Sesiones que el usuario está cerrando: su fin no merece reacción de la mascota. */
+  const closing = useRef(new Set<string>());
   const keys = {
     new: useShortcutLabel("terminalNew"),
     close: useShortcutLabel("terminalClose"),
@@ -86,7 +94,9 @@ export function TerminalScreen() {
 
   // Las pestañas siguen a las sesiones vivas del daemon.
   useEffect(() => {
-    syncTabs(sessions.map((s) => s.id));
+    const ids = sessions.map((s) => s.id);
+    syncTabs(ids);
+    useMascotStore.getState().prune(ids);
   }, [sessions, syncTabs]);
 
   const byId = new Map(sessions.map((s) => [s.id, s]));
@@ -101,6 +111,45 @@ export function TerminalScreen() {
   const rects = tree ? paneRects(tree) : new Map();
   const treeRef = useRef(tree);
   treeRef.current = tree;
+
+  // Mirar una pestaña (o volver a la ventana) quita su aviso.
+  useEffect(() => {
+    if (!activeId) return;
+    const seen = () => useMascotStore.getState().seen(activeId);
+    seen();
+    window.addEventListener("focus", seen);
+    return () => window.removeEventListener("focus", seen);
+  }, [activeId]);
+
+  /** ¿El usuario está mirando esa terminal? (En un panel visible, con la ventana al frente.) */
+  const looking = (sessionId: string) =>
+    document.hasFocus() &&
+    treeRef.current !== null &&
+    paneRects(treeRef.current).has(sessionId) &&
+    useWorkspaceStore.getState().activeSessionId === sessionId;
+
+  const onAttention = (sessionId: string) => {
+    alertAttention(sessionId);
+    if (!looking(sessionId)) useMascotStore.getState().needsYou(sessionId);
+  };
+
+  const onExit = (session: SessionInfo, code: number | null) => {
+    markExited(session.id, code);
+    if (closing.current.delete(session.id)) return;
+    useMascotStore.getState().react({
+      kind: code === 0 ? "done" : "failed",
+      sessionId: session.id,
+      name: label(session),
+      code,
+    });
+  };
+
+  const mascotAgents: MascotAgent[] = ordered.flatMap((s) => {
+    const since = attention[s.id];
+    return since === undefined
+      ? []
+      : [{ sessionId: s.id, name: label(s), state: "waiting", since }];
+  });
 
   // En la vista dividida, el foco siempre está en uno de sus paneles.
   useEffect(() => {
@@ -125,6 +174,7 @@ export function TerminalScreen() {
   // Cerrar la pestaña termina el proceso; `syncTabs` elige la vecina y la quita de los paneles.
   const close = (sessionId: string) => {
     if (searchId === sessionId) setSearchId(null);
+    closing.current.add(sessionId);
     void closeSession(sessionId);
   };
 
@@ -313,11 +363,11 @@ export function TerminalScreen() {
                         setSearchId(null);
                         setFocusSignal((n) => n + 1);
                       }}
-                      onExit={(code) => markExited(s.id, code)}
+                      onExit={(code) => onExit(s, code)}
                       onReady={(term) =>
                         attachTerminalExtras(term, {
                           notify: showToast,
-                          onAttention: () => alertAttention(s.id),
+                          onAttention: () => onAttention(s.id),
                         })
                       }
                     />
@@ -350,6 +400,10 @@ export function TerminalScreen() {
             x={drag.x}
             y={drag.y}
           />
+        )}
+
+        {mascotOn && ordered.length > 0 && (
+          <Mascot agents={mascotAgents} onGoTo={select} onNewTerminal={() => void open()} />
         )}
 
         <CanvasToast />
