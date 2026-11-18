@@ -60,3 +60,30 @@ body {
     cursor: not-allowed;
   }
 }
+
+/* Mientras se arrastra una pestaña o un separador de la vista Terminal, el cursor no cambia al
+ * pasar sobre las terminales y no se selecciona texto. `!important` porque xterm y los botones
+ * ponen su propio cursor. */
+body.lenz-dragging,
+body.lenz-dragging * {
+  /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
+  cursor: grabbing !important;
+  /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
+  user-select: none !important;
+}
+
+body.lenz-resizing-x,
+body.lenz-resizing-x * {
+  /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
+  cursor: col-resize !important;
+  /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
+  user-select: none !important;
+}
+
+body.lenz-resizing-y,
+body.lenz-resizing-y * {
+  /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
+  cursor: row-resize !important;
+  /* biome-ignore lint/complexity/noImportantStyles: ver comentario del bloque. */
+  user-select: none !important;
+}

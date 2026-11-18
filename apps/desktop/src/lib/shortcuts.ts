@@ -15,11 +15,16 @@ export type ShortcutAction =
   | "newNote"
   | "group"
   | "undo"
-  | "redo";
+  | "redo"
+  | "terminalNew"
+  | "terminalClose"
+  | "terminalNext"
+  | "terminalPrevious"
+  | "terminalSearch";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
-export type ShortcutScope = "global" | "canvas";
+export type ShortcutScope = "global" | "terminal" | "canvas";
 
 const bind = (key: string, mods: Partial<Omit<Binding, "key">> = {}): Binding => ({
   mod: false,
@@ -29,7 +34,14 @@ const bind = (key: string, mods: Partial<Omit<Binding, "key">> = {}): Binding =>
   key,
 });
 
-/** Acciones en el orden de Ajustes. `global` funciona en toda la app y exige Mod o Alt. */
+/**
+ * Acciones en el orden de Ajustes. `global` funciona en toda la app y `terminal` en la vista
+ * Terminal: las dos exigen Mod o Alt, porque sin modificador la tecla es de lo que se escribe.
+ *
+ * En la vista Terminal, Windows suma Shift: `Ctrl+T/W/F` son teclas que usan los programas de la
+ * terminal (borrar palabra, avanzar un carácter…). En macOS Cmd nunca llega a la terminal.
+ * Para cambiar de pestaña, `Ctrl+Tab` en Windows y `Cmd+Alt+←/→` en macOS (Cmd+Tab es del sistema).
+ */
 export const SHORTCUTS: readonly {
   action: ShortcutAction;
   scope: ShortcutScope;
@@ -38,6 +50,21 @@ export const SHORTCUTS: readonly {
   { action: "viewTerminal", scope: "global", binding: bind("1", { mod: true }) },
   { action: "viewCanvas", scope: "global", binding: bind("2", { mod: true }) },
   { action: "openSettings", scope: "global", binding: bind(",", { mod: true }) },
+  { action: "terminalNew", scope: "terminal", binding: bind("t", { mod: true, shift: !isMac }) },
+  { action: "terminalClose", scope: "terminal", binding: bind("w", { mod: true, shift: !isMac }) },
+  {
+    action: "terminalNext",
+    scope: "terminal",
+    binding: isMac ? bind("ArrowRight", { mod: true, alt: true }) : bind("Tab", { mod: true }),
+  },
+  {
+    action: "terminalPrevious",
+    scope: "terminal",
+    binding: isMac
+      ? bind("ArrowLeft", { mod: true, alt: true })
+      : bind("Tab", { mod: true, shift: true }),
+  },
+  { action: "terminalSearch", scope: "terminal", binding: bind("f", { mod: true, shift: !isMac }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },
   { action: "newNote", scope: "canvas", binding: bind("n") },
@@ -102,7 +129,7 @@ export function bindingProblem(
   binding: Binding,
 ): BindingProblem | null {
   const scope = SHORTCUTS.find((s) => s.action === action)?.scope;
-  if (scope === "global" && !binding.mod && !binding.alt) return "needsModifier";
+  if (scope !== "canvas" && !binding.mod && !binding.alt) return "needsModifier";
   if (RESERVED.some((r) => sameBinding(r, binding))) return "reserved";
   const taken = SHORTCUT_ACTIONS.find(
     (other) => other !== action && sameBinding(bindingFor(custom, other), binding),

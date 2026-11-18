@@ -1,9 +1,12 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { t } from "@/i18n/i18n";
 import { attachSession, resizeSession, writeInput } from "@/lib/ipc";
 import { snapOffset } from "./pixel-snap";
+import { TerminalSearch } from "./TerminalSearch";
 import { terminalTheme } from "./theme";
 
 type TerminalViewProps = {
@@ -19,14 +22,40 @@ type TerminalViewProps = {
    * lienzo o el nodo), para volver a alinearla a los píxeles físicos. Devuelve cómo dejar de avisar.
    */
   onMove?: (moved: () => void) => () => void;
+  /** Es la terminal con el foco: lo recibe al montarse, al activarse y con cada `focusSignal`. */
+  active?: boolean;
+  /** Cambia para pedir que la terminal activa vuelva a tomar el foco. */
+  focusSignal?: number;
+  /** Muestra la caja de búsqueda sobre la terminal. */
+  searchOpen?: boolean;
+  onSearchClose?: () => void;
+  /**
+   * Dibuja con WebGL. Cada terminal con WebGL ocupa un contexto de GPU y el webview tiene pocos:
+   * las que no se ven lo apagan y usan el renderer DOM, que no gasta nada mientras están ocultas.
+   */
+  gpu?: boolean;
 };
 
 /**
  * Terminal xterm.js conectada a una sesión del daemon.
  * TODO(fase 2): pool de renderers WebGL y vista previa en `<pre>` (ARQUITECTURA.md §7.2).
  */
-export function TerminalView({ sessionId, onExit, onReady, onMove }: TerminalViewProps) {
+export function TerminalView({
+  sessionId,
+  onExit,
+  onReady,
+  onMove,
+  active = false,
+  focusSignal = 0,
+  searchOpen = false,
+  onSearchClose,
+  gpu = true,
+}: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const [search, setSearch] = useState<SearchAddon | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
   const onExitRef = useRef(onExit);
@@ -48,18 +77,19 @@ export function TerminalView({ sessionId, onExit, onReady, onMove }: TerminalVie
       // `light`) que pintan fondos claros con el texto por defecto: sin esto queda blanco sobre blanco.
       // xterm aclara u oscurece el texto lo justo para que se lea (4.5 = contraste AA).
       minimumContrastRatio: 4.5,
+      // Lo necesita el resaltado de coincidencias de la búsqueda.
+      allowProposedApi: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    const searchAddon = new SearchAddon();
+    term.loadAddon(searchAddon);
     term.open(container);
-    try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
-      term.loadAddon(webgl);
-    } catch {
-      // Sin WebGL: xterm usa el renderer DOM.
-    }
-    fit.fit();
+    // Oculta (`display: none`) mide 0: no se ajusta hasta que vuelva a verse.
+    const fitNow = () => {
+      if (container.clientWidth > 0 && container.clientHeight > 0) fit.fit();
+    };
+    fitNow();
 
     let disposed = false;
     let detach: (() => Promise<void>) | null = null;
@@ -71,8 +101,7 @@ export function TerminalView({ sessionId, onExit, onReady, onMove }: TerminalVie
       } else if (event.kind === "output") {
         term.write(event.data);
       } else {
-        const code = event.code === null ? "" : ` · código ${event.code}`;
-        term.write(`\r\n\x1b[2m[proceso terminado${code}]\x1b[0m\r\n`);
+        term.write(`\r\n\x1b[2m${t().terminal.processExited(event.code)}\x1b[0m\r\n`);
         onExitRef.current?.(event.code);
       }
     })
@@ -107,7 +136,7 @@ export function TerminalView({ sessionId, onExit, onReady, onMove }: TerminalVie
       });
     };
     const observer = new ResizeObserver(() => {
-      fit.fit();
+      fitNow();
       snap();
     });
     observer.observe(container);
@@ -115,9 +144,14 @@ export function TerminalView({ sessionId, onExit, onReady, onMove }: TerminalVie
     window.addEventListener("resize", snap);
     const stopMove = onMoveRef.current?.(snap);
     const cleanupExtras = onReadyRef.current?.(term);
+    termRef.current = term;
+    setSearch(searchAddon);
+    if (activeRef.current) term.focus();
 
     return () => {
       disposed = true;
+      termRef.current = null;
+      setSearch(null);
       cancelAnimationFrame(frame);
       stopMove?.();
       window.removeEventListener("resize", snap);
@@ -130,5 +164,39 @@ export function TerminalView({ sessionId, onExit, onReady, onMove }: TerminalVie
     };
   }, [sessionId]);
 
-  return <div ref={containerRef} className="h-full w-full" />;
+  // WebGL solo mientras se ve. Si el contexto se pierde, sigue con el renderer DOM.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: otra `sessionId` es otra terminal.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || !gpu) return;
+    let webgl: WebglAddon | null = null;
+    try {
+      const addon = new WebglAddon();
+      addon.onContextLoss(() => {
+        addon.dispose();
+        webgl = null;
+      });
+      term.loadAddon(addon);
+      webgl = addon;
+    } catch {
+      // Sin WebGL: xterm usa el renderer DOM.
+    }
+    return () => {
+      // Si la terminal ya se destruyó, se llevó el addon con ella.
+      if (termRef.current === term) webgl?.dispose();
+    };
+  }, [gpu, sessionId]);
+
+  // El foco vuelve a la terminal al activarla, al cerrar la búsqueda o cuando se pide.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `focusSignal` solo dispara el efecto.
+  useEffect(() => {
+    if (active && !searchOpen) termRef.current?.focus();
+  }, [active, searchOpen, focusSignal]);
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" />
+      {searchOpen && search && <TerminalSearch addon={search} onClose={() => onSearchClose?.()} />}
+    </div>
+  );
 }

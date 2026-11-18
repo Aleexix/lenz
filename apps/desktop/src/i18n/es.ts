@@ -49,6 +49,42 @@ export const es = {
         : `El proceso terminó con código ${code}.`,
   },
 
+  terminal: {
+    tabs: "Terminales",
+    untitled: (n: number) => `Terminal ${n}`,
+    newTerminal: "Nueva terminal",
+    search: "Buscar en la terminal",
+    close: (name: string) => `Cerrar ${name}`,
+    closeHint: "Cierra la terminal y termina su proceso",
+    exited: "terminada",
+    running: "corriendo",
+    exitedWithCode: (code: number | null) =>
+      code === null ? "terminó" : `terminó · código ${code}`,
+    dragHint: "Arrastra sobre el área de terminales para dividir la vista",
+    empty: "No hay terminales abiertas",
+    desktopOnly: "Las terminales necesitan la app de escritorio (pnpm dev).",
+    emptyHint: (keys: { new: string; close: string; next: string; search: string }) =>
+      `${keys.new} nueva · ${keys.close} cerrar · ${keys.next} cambiar · ${keys.search} buscar`,
+    processExited: (code: number | null) =>
+      code === null ? "[proceso terminado]" : `[proceso terminado · código ${code}]`,
+    split: {
+      unsplit: (name: string) => `Sacar ${name} de la vista dividida`,
+      unsplitHint: "Sacar de la vista dividida (sigue abierta en su pestaña)",
+      moveHere: "Mover aquí",
+      replace: "Reemplazar",
+      split: "Dividir",
+      dropHint: "Suelta sobre una terminal o en la barra",
+    },
+    find: {
+      placeholder: "Buscar…",
+      noResults: "Sin resultados",
+      count: (index: number, count: number) => `${index} de ${count}`,
+      previous: "Anterior (Shift+Enter)",
+      next: "Siguiente (Enter)",
+      close: "Cerrar (Esc)",
+    },
+  },
+
   canvas: {
     kinds: { terminal: "Terminal", task: "Tarea", note: "Nota" },
     newKind: { terminal: "Nueva terminal", task: "Nueva tarea", note: "Nueva nota" },
@@ -379,7 +415,11 @@ export const es = {
     shortcuts: {
       title: "Atajos de teclado",
       description: "Haz clic en una combinación para cambiarla.",
-      scopes: { global: "En toda la app", canvas: "En el lienzo" },
+      scopes: {
+        global: "En toda la app",
+        terminal: "En la vista Terminal",
+        canvas: "En el lienzo",
+      },
       undo: "Deshacer",
       redo: "Rehacer",
       recording: "Pulsa la combinación… (Esc cancela)",
@@ -397,6 +437,11 @@ export const es = {
       newTask: "Nueva tarea",
       newNote: "Nueva nota",
       group: "Agrupar selección",
+      terminalNew: "Nueva terminal",
+      terminalClose: "Cerrar terminal",
+      terminalNext: "Terminal siguiente",
+      terminalPrevious: "Terminal anterior",
+      terminalSearch: "Buscar en la terminal",
     },
     about: {
       devVersion: "versión de desarrollo",

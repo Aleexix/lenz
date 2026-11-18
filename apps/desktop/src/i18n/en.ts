@@ -48,6 +48,41 @@ export const en: Messages = {
         : `The process exited with code ${code}.`,
   },
 
+  terminal: {
+    tabs: "Terminals",
+    untitled: (n) => `Terminal ${n}`,
+    newTerminal: "New terminal",
+    search: "Search in terminal",
+    close: (name) => `Close ${name}`,
+    closeHint: "Closes the terminal and ends its process",
+    exited: "exited",
+    running: "running",
+    exitedWithCode: (code) => (code === null ? "exited" : `exited · code ${code}`),
+    dragHint: "Drag onto the terminal area to split the view",
+    empty: "No open terminals",
+    desktopOnly: "Terminals need the desktop app (pnpm dev).",
+    emptyHint: (keys) =>
+      `${keys.new} new · ${keys.close} close · ${keys.next} switch · ${keys.search} search`,
+    processExited: (code) =>
+      code === null ? "[process exited]" : `[process exited · code ${code}]`,
+    split: {
+      unsplit: (name) => `Remove ${name} from the split view`,
+      unsplitHint: "Remove from the split view (stays open in its tab)",
+      moveHere: "Move here",
+      replace: "Replace",
+      split: "Split",
+      dropHint: "Drop on a terminal or on the tab bar",
+    },
+    find: {
+      placeholder: "Search…",
+      noResults: "No results",
+      count: (index, count) => `${index} of ${count}`,
+      previous: "Previous (Shift+Enter)",
+      next: "Next (Enter)",
+      close: "Close (Esc)",
+    },
+  },
+
   canvas: {
     kinds: { terminal: "Terminal", task: "Task", note: "Note" },
     newKind: { terminal: "New terminal", task: "New task", note: "New note" },
@@ -375,7 +410,11 @@ export const en: Messages = {
     shortcuts: {
       title: "Keyboard shortcuts",
       description: "Click a combination to change it.",
-      scopes: { global: "Across the app", canvas: "On the canvas" },
+      scopes: {
+        global: "Across the app",
+        terminal: "In the Terminal view",
+        canvas: "On the canvas",
+      },
       undo: "Undo",
       redo: "Redo",
       recording: "Press the combination… (Esc cancels)",
@@ -393,6 +432,11 @@ export const en: Messages = {
       newTask: "New task",
       newNote: "New note",
       group: "Group selection",
+      terminalNew: "New terminal",
+      terminalClose: "Close terminal",
+      terminalNext: "Next terminal",
+      terminalPrevious: "Previous terminal",
+      terminalSearch: "Search in terminal",
     },
     about: {
       devVersion: "development build",
