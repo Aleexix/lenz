@@ -23,6 +23,7 @@ use tokio::{
 };
 
 use crate::{
+    files,
     session::{CreateSpec, Session, SessionManager, SessionOutput},
     storage::Storage,
     usage::UsageReader,
@@ -194,6 +195,18 @@ where
                 break;
             }
         };
+        // Leer o guardar archivos puede tardar (un disco lento, una imagen grande): se hace en
+        // otro hilo para que la entrada de las terminales de este cliente no espere detrás.
+        if is_file_request(&msg.request) {
+            let out = out_tx.clone();
+            let id = msg.id;
+            let request = msg.request;
+            tokio::task::spawn_blocking(move || {
+                let response = file_request(request);
+                let _ = out.blocking_send(ServerMessage::Response { id, response });
+            });
+            continue;
+        }
         let is_shutdown = matches!(msg.request, Request::Shutdown);
         let response = handle_request(&daemon, msg.request, &out_tx, &mut subs);
         if out_tx
@@ -356,8 +369,45 @@ fn handle_request(
                 Err(e) => error(e),
             }
         }
+        request @ (Request::ListDir { .. }
+        | Request::ReadFile { .. }
+        | Request::WriteFile { .. }
+        | Request::FileModified { .. }
+        | Request::ReadImage { .. }) => file_request(request),
         Request::Shutdown => Response::Ok,
     }
+}
+
+fn is_file_request(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::ListDir { .. }
+            | Request::ReadFile { .. }
+            | Request::WriteFile { .. }
+            | Request::FileModified { .. }
+            | Request::ReadImage { .. }
+    )
+}
+
+/// Explorador y editor (`files.rs`). Bloqueante: se llama desde `spawn_blocking`.
+fn file_request(request: Request) -> Response {
+    let result = match request {
+        Request::ListDir { path } => files::list_dir(&path).map(Response::DirEntries),
+        Request::ReadFile { path } => files::read_file(&path).map(Response::File),
+        Request::WriteFile {
+            path,
+            text,
+            expected_modified,
+        } => match files::write_file(&path, &text, expected_modified) {
+            Ok(modified) => Ok(Response::Modified(Some(modified))),
+            Err(e) if e.is::<files::ChangedOnDisk>() => Ok(Response::FileChanged),
+            Err(e) => Err(e),
+        },
+        Request::FileModified { path } => files::modified(&path).map(Response::Modified),
+        Request::ReadImage { path } => files::read_image(&path).map(Response::Bytes),
+        other => Err(anyhow::anyhow!("no es una petición de archivos: {other:?}")),
+    };
+    result.unwrap_or_else(error)
 }
 
 fn storage(daemon: &Daemon) -> anyhow::Result<&Storage> {

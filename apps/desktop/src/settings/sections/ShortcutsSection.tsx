@@ -44,6 +44,7 @@ export function ShortcutsSection() {
     terminalNext: s.terminalNext,
     terminalPrevious: s.terminalPrevious,
     terminalSearch: s.terminalSearch,
+    terminalExplorer: s.terminalExplorer,
   };
 
   const describe = (p: BindingProblem) =>

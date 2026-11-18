@@ -8,6 +8,7 @@
 mod canvas_background;
 mod claude_limits;
 mod emulator;
+mod files;
 mod git;
 mod hooks;
 mod ipc;

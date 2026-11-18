@@ -2,7 +2,8 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, Request, Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
+    ClaudeLimits, DirEntry, FileContent, Request, Response, SessionId, SessionInfo, UsageBucket,
+    PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -284,6 +285,72 @@ pub async fn set_claude_statusline(
         .await?
     {
         Response::ClaudeLimits(limits) => Ok(limits),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn list_dir(client: State<'_, DaemonClient>, path: String) -> CmdResult<Vec<DirEntry>> {
+    match client.request(Request::ListDir { path }).await? {
+        Response::DirEntries(entries) => Ok(entries),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn read_file(client: State<'_, DaemonClient>, path: String) -> CmdResult<FileContent> {
+    match client.request(Request::ReadFile { path }).await? {
+        Response::File(file) => Ok(file),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Resultado de guardar: la nueva fecha de modificación, o que el archivo cambió en disco.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SaveResult {
+    Saved { modified: Option<i64> },
+    Conflict,
+}
+
+#[tauri::command]
+pub async fn write_file(
+    client: State<'_, DaemonClient>,
+    path: String,
+    text: String,
+    expected_modified: Option<i64>,
+) -> CmdResult<SaveResult> {
+    let request = Request::WriteFile {
+        path,
+        text,
+        expected_modified,
+    };
+    match client.request(request).await? {
+        Response::Modified(modified) => Ok(SaveResult::Saved { modified }),
+        Response::FileChanged => Ok(SaveResult::Conflict),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn file_modified(
+    client: State<'_, DaemonClient>,
+    path: String,
+) -> CmdResult<Option<i64>> {
+    match client.request(Request::FileModified { path }).await? {
+        Response::Modified(modified) => Ok(modified),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Bytes de una imagen: llegan a la interfaz como `ArrayBuffer` (sin pasar por JSON).
+#[tauri::command]
+pub async fn read_image(
+    client: State<'_, DaemonClient>,
+    path: String,
+) -> CmdResult<tauri::ipc::Response> {
+    match client.request(Request::ReadImage { path }).await? {
+        Response::Bytes(bytes) => Ok(tauri::ipc::Response::new(bytes)),
         other => Err(unexpected(other)),
     }
 }

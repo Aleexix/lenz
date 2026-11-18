@@ -4,13 +4,16 @@ import { EmptyState } from "@/app/EmptyState";
 import { CanvasToast } from "@/canvas/CanvasToast";
 import { attachTerminalExtras } from "@/canvas/terminal-extras";
 import { Button } from "@/components/ui/Button";
+import { Explorer } from "@/explorer/Explorer";
+import { FileEditor } from "@/explorer/FileEditor";
 import { useT } from "@/i18n/i18n";
-import { hasBackend, type SessionInfo } from "@/lib/ipc";
+import { hasBackend, type SessionInfo, writeInput } from "@/lib/ipc";
 import type { ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
 import { Mascot } from "@/mascot/Mascot";
 import type { MascotAgent } from "@/mascot/mascot-mood";
 import { useCanvasStore } from "@/stores/canvas-store";
+import { useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
 import { useMascotStore } from "@/stores/mascot-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -54,6 +57,7 @@ const TERMINAL_ACTIONS: TerminalAction[] = [
   "terminalNext",
   "terminalPrevious",
   "terminalSearch",
+  "terminalExplorer",
 ];
 
 /**
@@ -64,7 +68,9 @@ const TERMINAL_ACTIONS: TerminalAction[] = [
  * una se posiciona en el rectángulo de su panel, y las que no se ven van con `hidden` y sin WebGL.
  */
 export function TerminalScreen() {
-  const t = useT().terminal;
+  const messages = useT();
+  const t = messages.terminal;
+  const tx = messages.explorer;
   const sessions = useSessionsStore((s) => s.sessions);
   const createSession = useSessionsStore((s) => s.create);
   const closeSession = useSessionsStore((s) => s.close);
@@ -81,6 +87,13 @@ export function TerminalScreen() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
   const areaRef = useRef<HTMLDivElement>(null);
+  const workRef = useRef<HTMLDivElement>(null);
+  const root = useExplorerRoot();
+  const explorerOpen = useExplorerStore((s) => s.explorerOpen);
+  const toggleExplorer = useExplorerStore((s) => s.toggleExplorer);
+  const hasFiles = useExplorerStore((s) => s.files.length > 0);
+  const editorRatio = useExplorerStore((s) => s.editorRatio);
+  const setEditorRatio = useExplorerStore((s) => s.setEditorRatio);
   const mascotOn = useSettingsStore((s) => s.settings.mascot);
   const attention = useMascotStore((s) => s.attention);
   /** Sesiones que el usuario está cerrando: su fin no merece reacción de la mascota. */
@@ -166,9 +179,37 @@ export function TerminalScreen() {
     setActiveSession(sessionId);
   };
 
+  // Las terminales nuevas arrancan en la carpeta abierta en el explorador.
   const open = async () => {
-    const session = await createSession();
+    const session = await createSession(undefined, root);
     if (session) select(session.id);
+  };
+
+  /** Escribe `@ruta` en la terminal activa (sin enviarlo) para preguntarle al agente por el archivo. */
+  const mention = (relative: string) => {
+    if (!activeId) return;
+    const quoted = /\s/.test(relative) ? `"${relative}"` : relative;
+    void writeInput(activeId, `@${quoted} `).catch(() => {});
+    setFocusSignal((n) => n + 1);
+  };
+
+  /** Arrastrar el separador entre el editor y las terminales. */
+  const startEditorResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add("lenz-resizing-x");
+    const move = (ev: PointerEvent) => {
+      const box = workRef.current?.getBoundingClientRect();
+      if (box) setEditorRatio((ev.clientX - box.left) / box.width);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      document.body.classList.remove("lenz-resizing-x");
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up, { once: true });
+    handle.addEventListener("pointercancel", up, { once: true });
   };
 
   // Cerrar la pestaña termina el proceso; `syncTabs` elige la vecina y la quita de los paneles.
@@ -194,6 +235,7 @@ export function TerminalScreen() {
     terminalNext: () => cycle(1),
     terminalPrevious: () => cycle(-1),
     terminalSearch: () => activeId && setSearchId(activeId),
+    terminalExplorer: toggleExplorer,
   };
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
@@ -285,128 +327,165 @@ export function TerminalScreen() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-navy-950">
-      {ordered.length > 0 && (
-        <TerminalTabs
-          tabs={ordered.map((s, i) => ({
-            sessionId: s.id,
-            title: s.title,
-            cwd: s.cwd,
-            number: i + 1,
-            exited: s.exited,
-            exitCode: s.exitCode,
-            inView: rects.has(s.id),
-          }))}
-          activeId={activeId}
-          onSelect={select}
-          onClose={close}
-          onNew={() => void open()}
-          onSearch={actions.terminalSearch}
-          onTabPointerDown={startTabDrag}
-          draggingId={drag?.sessionId ?? null}
-          dropIndex={drag?.reorderIndex ?? null}
-        />
-      )}
+      <TerminalTabs
+        tabs={ordered.map((s, i) => ({
+          sessionId: s.id,
+          title: s.title,
+          cwd: s.cwd,
+          number: i + 1,
+          exited: s.exited,
+          exitCode: s.exitCode,
+          inView: rects.has(s.id),
+        }))}
+        activeId={activeId}
+        onSelect={select}
+        onClose={close}
+        onNew={() => void open()}
+        onSearch={actions.terminalSearch}
+        onTabPointerDown={startTabDrag}
+        draggingId={drag?.sessionId ?? null}
+        dropIndex={drag?.reorderIndex ?? null}
+        explorerOpen={explorerOpen}
+        onToggleExplorer={toggleExplorer}
+      />
 
-      <div ref={areaRef} className="relative min-h-0 flex-1">
-        {ordered.length === 0 ? (
-          <EmptyState title={t.empty}>
-            {hasBackend() ? (
-              <>
-                <Button onClick={() => void open()}>{t.newTerminal}</Button>
-                <p className="m-0 font-mono text-[11px] text-ice/35">{t.emptyHint(keys)}</p>
-              </>
-            ) : (
-              <p className="m-0 font-mono text-[11px] text-ice/40">{t.desktopOnly}</p>
-            )}
-          </EmptyState>
-        ) : (
-          ordered.map((s) => {
-            const rect = rects.get(s.id);
-            const isActive = s.id === activeId;
-            return (
+      <div className="flex min-h-0 flex-1">
+        {explorerOpen && (
+          <div className="w-60 flex-none">
+            <Explorer />
+          </div>
+        )}
+        <div ref={workRef} className="relative flex min-w-0 flex-1">
+          {hasFiles && (
+            <>
               <div
-                key={s.id}
-                role="tabpanel"
-                aria-hidden={!rect}
-                // Las que no se ven van con `hidden` (display: none): xterm deja de dibujarlas,
-                // aunque sigan recibiendo salida. `TerminalView` ignora el tamaño 0.
-                className={`absolute ${rect ? "flex flex-col" : "hidden"} ${splitView ? "p-1" : ""}`}
-                style={rect ? pct(rect) : undefined}
-                onPointerDownCapture={() => !isActive && setActiveSession(s.id)}
+                className="relative min-w-0 flex-none"
+                style={{ width: `${editorRatio * 100}%` }}
               >
-                <div
-                  className={`flex min-h-0 flex-1 flex-col overflow-hidden transition-colors motion-reduce:transition-none ${
-                    splitView
-                      ? `rounded-lg border ${isActive ? "border-electric-400/60" : "border-navy-800"}`
-                      : ""
-                  }`}
-                >
-                  {splitView && (
-                    <PaneHeader
-                      title={label(s)}
-                      number={ordered.indexOf(s) + 1}
-                      sessionId={s.id}
-                      active={isActive}
-                      onUnsplit={() => setLayout(removePane(splitView, s.id))}
-                    />
-                  )}
-                  {/* Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia,
-                      portapapeles y avisos. */}
-                  <div className="lenz-term relative min-h-0 flex-1 bg-navy-950 px-3 pt-2 pb-1">
-                    <TerminalView
-                      sessionId={s.id}
-                      gpu={rect !== undefined}
-                      active={isActive}
-                      searchOpen={searchId === s.id}
-                      focusSignal={isActive ? focusSignal : 0}
-                      onSearchClose={() => {
-                        setSearchId(null);
-                        setFocusSignal((n) => n + 1);
-                      }}
-                      onExit={(code) => onExit(s, code)}
-                      onReady={(term) =>
-                        attachTerminalExtras(term, {
-                          notify: showToast,
-                          onAttention: () => onAttention(s.id),
-                        })
-                      }
-                    />
-                  </div>
-                </div>
+                <FileEditor
+                  onMention={mention}
+                  sessionTitle={(() => {
+                    const s = ordered.find((x) => x.id === activeId);
+                    return s ? label(s) : null;
+                  })()}
+                />
               </div>
-            );
-          })
-        )}
+              {/* biome-ignore lint/a11y/useSemanticElements: separador arrastrable, no una regla visual. */}
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={tx.resize}
+                aria-valuenow={Math.round(editorRatio * 100)}
+                tabIndex={-1}
+                onPointerDown={startEditorResize}
+                className="group relative z-20 -mx-[4px] flex w-[9px] flex-none cursor-col-resize justify-center"
+              >
+                <span className="h-full w-px bg-navy-800 transition-colors group-hover:bg-electric-400 motion-reduce:transition-none" />
+              </div>
+            </>
+          )}
+          <div ref={areaRef} className="relative min-h-0 min-w-0 flex-1">
+            {ordered.length === 0 ? (
+              <EmptyState title={t.empty}>
+                {hasBackend() ? (
+                  <>
+                    <Button onClick={() => void open()}>{t.newTerminal}</Button>
+                    <p className="m-0 font-mono text-[11px] text-ice/35">{t.emptyHint(keys)}</p>
+                  </>
+                ) : (
+                  <p className="m-0 font-mono text-[11px] text-ice/40">{t.desktopOnly}</p>
+                )}
+              </EmptyState>
+            ) : (
+              ordered.map((s) => {
+                const rect = rects.get(s.id);
+                const isActive = s.id === activeId;
+                return (
+                  <div
+                    key={s.id}
+                    role="tabpanel"
+                    aria-hidden={!rect}
+                    // Las que no se ven van con `hidden` (display: none): xterm deja de dibujarlas,
+                    // aunque sigan recibiendo salida. `TerminalView` ignora el tamaño 0.
+                    className={`absolute ${rect ? "flex flex-col" : "hidden"} ${splitView ? "p-1" : ""}`}
+                    style={rect ? pct(rect) : undefined}
+                    onPointerDownCapture={() => !isActive && setActiveSession(s.id)}
+                  >
+                    <div
+                      className={`flex min-h-0 flex-1 flex-col overflow-hidden transition-colors motion-reduce:transition-none ${
+                        splitView
+                          ? `rounded-lg border ${isActive ? "border-electric-400/60" : "border-navy-800"}`
+                          : ""
+                      }`}
+                    >
+                      {splitView && (
+                        <PaneHeader
+                          title={label(s)}
+                          number={ordered.indexOf(s) + 1}
+                          sessionId={s.id}
+                          active={isActive}
+                          onUnsplit={() => setLayout(removePane(splitView, s.id))}
+                        />
+                      )}
+                      {/* Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia,
+                      portapapeles y avisos. */}
+                      <div className="lenz-term relative min-h-0 flex-1 bg-navy-950 px-3 pt-2 pb-1">
+                        <TerminalView
+                          sessionId={s.id}
+                          gpu={rect !== undefined}
+                          active={isActive}
+                          searchOpen={searchId === s.id}
+                          focusSignal={isActive ? focusSignal : 0}
+                          onSearchClose={() => {
+                            setSearchId(null);
+                            setFocusSignal((n) => n + 1);
+                          }}
+                          onExit={(code) => onExit(s, code)}
+                          onReady={(term) =>
+                            attachTerminalExtras(term, {
+                              notify: showToast,
+                              onAttention: () => onAttention(s.id),
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
 
-        {splitView && (
-          <Splitters
-            splitters={splitters(splitView)}
-            area={() => areaRef.current?.getBoundingClientRect()}
-            onResize={(path, ratio) => {
-              const current = useWorkspaceStore.getState().layout;
-              if (current) setLayout(setRatio(current, path, ratio));
-            }}
-          />
-        )}
+            {splitView && (
+              <Splitters
+                splitters={splitters(splitView)}
+                area={() => areaRef.current?.getBoundingClientRect()}
+                onResize={(path, ratio) => {
+                  const current = useWorkspaceStore.getState().layout;
+                  if (current) setLayout(setRatio(current, path, ratio));
+                }}
+              />
+            )}
 
-        {drag && (
-          <DropPreview
-            target={drag.target ? (rects.get(drag.target) ?? null) : null}
-            zone={drag.zone}
-            reorder={drag.reorderIndex !== null}
-            number={drag.number}
-            dot={tabColor(drag.sessionId).dot}
-            title={drag.title}
-            x={drag.x}
-            y={drag.y}
-          />
-        )}
+            {drag && (
+              <DropPreview
+                target={drag.target ? (rects.get(drag.target) ?? null) : null}
+                zone={drag.zone}
+                reorder={drag.reorderIndex !== null}
+                number={drag.number}
+                dot={tabColor(drag.sessionId).dot}
+                title={drag.title}
+                x={drag.x}
+                y={drag.y}
+              />
+            )}
 
-        {mascotOn && ordered.length > 0 && (
-          <Mascot agents={mascotAgents} onGoTo={select} onNewTerminal={() => void open()} />
-        )}
+            {mascotOn && ordered.length > 0 && (
+              <Mascot agents={mascotAgents} onGoTo={select} onNewTerminal={() => void open()} />
+            )}
 
-        <CanvasToast />
+            <CanvasToast />
+          </div>
+        </div>
       </div>
     </div>
   );

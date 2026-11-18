@@ -28,6 +28,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Ventanas, permisos, bundle, íconos                         | `apps/desktop/src-tauri/tauri.conf.json`, `capabilities/`             |
 | Lienzo, tipos de nodo                                      | `apps/desktop/src/canvas/`                                            |
 | Wrapper de xterm.js, vista previa de terminal              | `apps/desktop/src/terminal/`                                          |
+| Explorador y editor de archivos                            | `apps/desktop/src/explorer/`, `crates/lenz-daemon/src/files.rs`       |
 | Agentes, estados, squads (UI)                              | `apps/desktop/src/agents/`                                            |
 | Revisión de cambios / diffs (UI)                           | `apps/desktop/src/review/`                                            |
 | Ajustes y proveedores (UI)                                 | `apps/desktop/src/settings/`                                          |

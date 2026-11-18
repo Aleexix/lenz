@@ -30,6 +30,8 @@ type TerminalTabsProps = {
   draggingId: string | null;
   /** Dónde caería si se suelta en la barra (se marca con una línea). */
   dropIndex: number | null;
+  explorerOpen: boolean;
+  onToggleExplorer: () => void;
 };
 
 const barButton =
@@ -46,13 +48,38 @@ export function TerminalTabs({
   onTabPointerDown,
   draggingId,
   dropIndex,
+  explorerOpen,
+  onToggleExplorer,
 }: TerminalTabsProps) {
-  const t = useT().terminal;
+  const messages = useT();
+  const t = messages.terminal;
   const newKeys = useShortcutLabel("terminalNew");
   const searchKeys = useShortcutLabel("terminalSearch");
+  const explorerKeys = useShortcutLabel("terminalExplorer");
 
   return (
     <div className="flex h-10 flex-none select-none items-center gap-1 border-electric-400/15 border-b bg-navy-975 px-2">
+      <button
+        type="button"
+        aria-label={messages.explorer.toggle}
+        aria-pressed={explorerOpen}
+        title={`${messages.explorer.toggle} (${explorerKeys})`}
+        className={`${barButton} ${explorerOpen ? "bg-navy-800 text-ice" : ""}`}
+        onClick={onToggleExplorer}
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M2 4h4.2l1.4 1.5H14V13H2z" />
+        </svg>
+      </button>
       <div
         data-lenz-tablist
         role="tablist"

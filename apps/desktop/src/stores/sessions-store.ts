@@ -18,8 +18,11 @@ type SessionsState = {
   error: string | null;
   /** Trae las sesiones vivas del daemon. */
   load: () => Promise<void>;
-  /** Abre una sesión nueva en el daemon (la shell, o el agente de `launch`) y la agrega a la copia local. */
-  create: (launch?: LaunchSpec) => Promise<SessionInfo | null>;
+  /**
+   * Abre una sesión nueva en el daemon (la shell, o el agente de `launch`) y la agrega a la copia
+   * local. `cwd` es la carpeta donde arranca si `launch` no trae la suya.
+   */
+  create: (launch?: LaunchSpec, cwd?: string | null) => Promise<SessionInfo | null>;
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
   markExited: (sessionId: string, code: number | null) => void;
@@ -46,16 +49,13 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     }
   },
 
-  create: async (launch) => {
+  create: async (launch, cwd) => {
     try {
       // Sin agente, la shell elegida en Ajustes > Terminal (si está instalada).
-      const spec =
+      const base =
         launch ??
-        shellLaunch(
-          useSettingsStore.getState().settings.shell,
-          useCommandsStore.getState().paths,
-        ) ??
-        undefined;
+        shellLaunch(useSettingsStore.getState().settings.shell, useCommandsStore.getState().paths);
+      const spec = cwd && !base?.cwd ? { ...base, cwd } : (base ?? undefined);
       const session = await createSession(INITIAL_COLS, INITIAL_ROWS, spec);
       set((s) => ({ sessions: [...s.sessions, session], error: null }));
       return session;

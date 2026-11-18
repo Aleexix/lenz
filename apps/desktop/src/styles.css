@@ -330,3 +330,273 @@ body.lenz-resizing-y * {
     animation: none;
   }
 }
+
+/* ---- Explorador y editor (traído de la rama de Francis) -------------------------------- */
+
+/* ---------------------------------------------------------------------------------------- */
+/* Editor (CodeMirror): barras de desplazamiento iguales a las de la terminal.               */
+/* ---------------------------------------------------------------------------------------- */
+.cm-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-electric-400) 45%, var(--color-navy-900))
+    transparent;
+}
+
+.cm-editor:hover .cm-scroller {
+  scrollbar-color: var(--color-electric-400) transparent;
+}
+
+/* Buscar y reemplazar flotante (explorer/search-widget.ts), al estilo de VS Code. */
+.lenz-sw {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 5px 6px 5px 4px;
+  border: 1px solid color-mix(in srgb, var(--color-electric-400) 30%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-navy-900) 94%, transparent);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+  backdrop-filter: blur(6px);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ice);
+}
+
+.lenz-sw-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lenz-sw-row {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.lenz-sw-row[hidden] {
+  display: none;
+}
+
+.lenz-sw-field {
+  display: flex;
+  align-items: center;
+  width: 250px;
+  border: 1px solid var(--color-navy-800);
+  border-radius: 6px;
+  background: var(--color-navy-975);
+}
+
+.lenz-sw-field:focus-within,
+.lenz-sw-row > .lenz-sw-input:focus {
+  border-color: var(--color-electric-400);
+}
+
+.lenz-sw-input {
+  min-width: 0;
+  flex: 1;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ice);
+  font: inherit;
+  outline: none;
+}
+
+.lenz-sw-row > .lenz-sw-input {
+  width: 250px;
+  flex: none;
+  border: 1px solid var(--color-navy-800);
+  border-radius: 6px;
+  background: var(--color-navy-975);
+}
+
+.lenz-sw-input::placeholder {
+  color: color-mix(in srgb, var(--color-ice) 35%, transparent);
+}
+
+.lenz-sw-toggle,
+.lenz-sw-action,
+.lenz-sw-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: color-mix(in srgb, var(--color-ice) 65%, transparent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lenz-sw-toggle:hover,
+.lenz-sw-action:hover,
+.lenz-sw-expand:hover {
+  background: var(--color-navy-800);
+  color: var(--color-ice);
+}
+
+.lenz-sw-toggle[aria-pressed="true"] {
+  border-color: var(--color-electric-400);
+  background: color-mix(in srgb, var(--color-electric-600) 35%, transparent);
+  color: var(--color-ice);
+}
+
+.lenz-sw-expand {
+  height: 24px;
+  margin-top: 1px;
+}
+
+.lenz-sw-wide {
+  padding: 0 8px;
+}
+
+.lenz-sw-count {
+  min-width: 78px;
+  padding: 0 4px;
+  color: color-mix(in srgb, var(--color-ice) 55%, transparent);
+  font-size: 11px;
+  text-align: center;
+}
+
+.lenz-sw-count.lenz-sw-none {
+  color: #ff9e9e;
+}
+
+/* ---------- Vista previa del editor ---------- */
+
+/* Fondo de cuadros para ver la transparencia de las imágenes. */
+.lenz-checker {
+  background-color: var(--color-navy-975);
+  background-image:
+    linear-gradient(45deg, rgb(255 255 255 / 0.04) 25%, transparent 25%),
+    linear-gradient(-45deg, rgb(255 255 255 / 0.04) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgb(255 255 255 / 0.04) 75%),
+    linear-gradient(-45deg, transparent 75%, rgb(255 255 255 / 0.04) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+/* Markdown renderizado. */
+.lenz-md {
+  color: rgb(238 243 253 / 0.86);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.lenz-md > :first-child {
+  margin-top: 0;
+}
+.lenz-md :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--color-ice);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.5em 0 0.6em;
+  scroll-margin-top: 12px;
+}
+.lenz-md h1 {
+  font-size: 1.75em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-navy-800);
+}
+.lenz-md h2 {
+  font-size: 1.4em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid rgb(26 47 110 / 0.6);
+}
+.lenz-md h3 {
+  font-size: 1.15em;
+}
+.lenz-md :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 1em;
+}
+.lenz-md :is(ul, ol) {
+  padding-left: 1.6em;
+}
+.lenz-md ul {
+  list-style: disc;
+}
+.lenz-md ol {
+  list-style: decimal;
+}
+.lenz-md li + li {
+  margin-top: 0.25em;
+}
+.lenz-md li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.3em;
+}
+.lenz-md li > input[type="checkbox"] {
+  margin-right: 0.4em;
+  accent-color: var(--color-electric-600);
+}
+.lenz-md a {
+  color: var(--color-electric-400);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.lenz-md strong {
+  color: var(--color-ice);
+}
+.lenz-md code {
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 0.88em;
+  background: var(--color-navy-900);
+  border-radius: 4px;
+  padding: 0.12em 0.35em;
+}
+.lenz-md pre {
+  background: var(--color-navy-975);
+  border: 1px solid var(--color-navy-800);
+  border-radius: 8px;
+  padding: 0.8em 1em;
+  overflow-x: auto;
+}
+.lenz-md pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.85em;
+}
+.lenz-md blockquote {
+  border-left: 3px solid var(--color-electric-600);
+  padding: 0.1em 0 0.1em 1em;
+  color: rgb(238 243 253 / 0.65);
+}
+.lenz-md hr {
+  border: 0;
+  border-top: 1px solid var(--color-navy-800);
+  margin: 1.5em 0;
+}
+.lenz-md table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.lenz-md :is(th, td) {
+  border: 1px solid var(--color-navy-800);
+  padding: 0.35em 0.75em;
+}
+.lenz-md th {
+  background: var(--color-navy-900);
+  color: var(--color-ice);
+  font-weight: 600;
+}
+.lenz-md img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+.lenz-md img.lenz-md-broken {
+  min-width: 2em;
+  min-height: 2em;
+  outline: 1px dashed rgb(255 176 46 / 0.6);
+}

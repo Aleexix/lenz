@@ -1,6 +1,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { decodeTerminalEvent, type TerminalEvent } from "@/terminal/terminal-events";
 
 /**
@@ -172,3 +173,49 @@ export const appWindow = {
 /** Se dispara cuando se pierde la conexión con lenz-daemon. */
 export const onDaemonDisconnected = (callback: () => void): Promise<UnlistenFn> =>
   listen("daemon-disconnected", callback);
+
+// ---------------------------------------------------------------------------------------------
+// Explorador y editor: el disco lo maneja el daemon (`crates/lenz-daemon/src/files.rs`).
+// ---------------------------------------------------------------------------------------------
+
+/** Espejo de `lenz_protocol::DirEntry`. */
+export type DirEntry = {
+  name: string;
+  isDir: boolean;
+  size: number;
+  /** Carpeta pesada (`node_modules`, `.git`, …) que no conviene abrir sola. */
+  heavy: boolean;
+};
+
+/** Espejo de `lenz_protocol::FileContent`. */
+export type FileContent = {
+  /** `null` si no se puede abrir como texto; ver `reason`. */
+  text: string | null;
+  reason: string | null;
+  /** Milisegundos Unix. */
+  modified: number;
+  size: number;
+};
+
+/** Resultado de guardar (`commands::SaveResult`). */
+export type SaveResult = { kind: "saved"; modified: number | null } | { kind: "conflict" };
+
+export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path });
+
+export const readFile = (path: string) => invoke<FileContent>("read_file", { path });
+
+/** Guarda; si el archivo cambió en disco desde `expectedModified`, no lo pisa (`conflict`). */
+export const writeFile = (path: string, text: string, expectedModified: number | null) =>
+  invoke<SaveResult>("write_file", { path, text, expectedModified });
+
+/** Fecha de modificación en disco, o `null` si el archivo ya no existe. */
+export const fileModified = (path: string) => invoke<number | null>("file_modified", { path });
+
+/** Bytes de una imagen para la vista previa (llegan como `ArrayBuffer`, sin pasar por JSON). */
+export const readImage = (path: string) => invoke<ArrayBuffer>("read_image", { path });
+
+/** Diálogo del sistema para elegir una carpeta. `null` si se canceló. */
+export async function pickFolder(title: string): Promise<string | null> {
+  const picked = await openDialog({ directory: true, multiple: false, title });
+  return typeof picked === "string" ? picked : null;
+}

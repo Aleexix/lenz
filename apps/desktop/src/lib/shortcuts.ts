@@ -20,7 +20,8 @@ export type ShortcutAction =
   | "terminalClose"
   | "terminalNext"
   | "terminalPrevious"
-  | "terminalSearch";
+  | "terminalSearch"
+  | "terminalExplorer";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
@@ -65,6 +66,7 @@ export const SHORTCUTS: readonly {
       : bind("Tab", { mod: true, shift: true }),
   },
   { action: "terminalSearch", scope: "terminal", binding: bind("f", { mod: true, shift: !isMac }) },
+  { action: "terminalExplorer", scope: "terminal", binding: bind("e", { mod: true, shift: true }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },
   { action: "newNote", scope: "canvas", binding: bind("n") },

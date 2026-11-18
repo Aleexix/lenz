@@ -56,6 +56,14 @@ export type AppSettings = {
   mascot: boolean;
   /** Esquina de abajo donde flota la mascota. */
   mascotCorner: MascotCorner;
+  /** Carpeta abierta en el explorador de la vista Terminal. */
+  explorerRoot: string | null;
+  /** Tamaño de letra del editor de archivos, en px. */
+  editorFontSize: number;
+  /** Ajuste de línea en el editor (sin desplazamiento horizontal). */
+  editorWrap: boolean;
+  /** Cómo se abre un Markdown: solo código, código y vista previa, o solo la vista. */
+  markdownView: MarkdownView;
   /** Terminales del lienzo con xterm a la vez (el resto, vista previa). */
   liveTerminals: number;
   /** Zoom mínimo (en %) para que una terminal del lienzo esté en vivo. */
@@ -80,6 +88,11 @@ export const LIVE_ZOOMS = [25, 40, 50, 60, 75] as const;
 export type CursorStyle = "block" | "bar" | "underline";
 
 export type MascotCorner = "left" | "right";
+
+export type MarkdownView = "code" | "split" | "preview";
+
+/** Tamaños de letra del editor de archivos (zoom con Mod+ y Mod−). */
+export const EDITOR_FONT = { min: 9, max: 24, normal: 13 } as const;
 
 export const TERMINAL_LIMITS = {
   fontSize: { min: 10, max: 20 },
@@ -107,6 +120,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   copyOnSelect: false,
   mascot: true,
   mascotCorner: "right",
+  explorerRoot: null,
+  editorFontSize: EDITOR_FONT.normal,
+  editorWrap: true,
+  markdownView: "code",
   liveTerminals: 8,
   liveMinZoom: 50,
   canvasSnap: true,
@@ -193,6 +210,18 @@ export function parseSettings(document: string): AppSettings {
     copyOnSelect: bool(data.copyOnSelect, d.copyOnSelect),
     mascot: bool(data.mascot, d.mascot),
     mascotCorner: pick(data.mascotCorner, ["left", "right"], d.mascotCorner),
+    explorerRoot:
+      typeof data.explorerRoot === "string" && data.explorerRoot.length <= 4096
+        ? data.explorerRoot
+        : d.explorerRoot,
+    editorFontSize: clampInt(
+      data.editorFontSize,
+      EDITOR_FONT.min,
+      EDITOR_FONT.max,
+      d.editorFontSize,
+    ),
+    editorWrap: bool(data.editorWrap, d.editorWrap),
+    markdownView: pick(data.markdownView, ["code", "split", "preview"], d.markdownView),
     liveTerminals: clampInt(
       data.liveTerminals,
       TERMINAL_LIMITS.liveTerminals.min,

@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -75,6 +75,30 @@ pub struct ClaudeLimits {
     pub updated_ms: Option<i64>,
     pub five_hour: Option<LimitWindow>,
     pub seven_day: Option<LimitWindow>,
+}
+
+/// Una entrada de una carpeta, para el explorador. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirEntry {
+    pub name: String,
+    pub is_dir: bool,
+    /// Bytes (0 en carpetas).
+    pub size: u64,
+    /// Carpeta pesada (`node_modules`, `.git`, …) que no conviene abrir sola.
+    pub heavy: bool,
+}
+
+/// Un archivo leído para el editor. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileContent {
+    /// `None` si no se puede abrir como texto (binario o muy grande); ver `reason`.
+    pub text: Option<String>,
+    pub reason: Option<String>,
+    /// Fecha de modificación, en milisegundos desde 1970.
+    pub modified: i64,
+    pub size: u64,
 }
 
 /// Mensaje app → daemon. `id` se repite en la [`Response`] correspondiente.
@@ -159,6 +183,29 @@ pub enum Request {
     SetClaudeStatusline {
         enabled: bool,
     },
+    /// Contenido de una carpeta (ruta absoluta): primero carpetas, después archivos.
+    ListDir {
+        path: String,
+    },
+    /// Lee un archivo de texto (ruta absoluta) para el editor.
+    ReadFile {
+        path: String,
+    },
+    /// Guarda un archivo. Si `expected_modified` no coincide con el disco, no lo pisa y responde
+    /// [`Response::FileChanged`]: alguien más (p. ej. un agente) lo cambió mientras se editaba.
+    WriteFile {
+        path: String,
+        text: String,
+        expected_modified: Option<i64>,
+    },
+    /// Fecha de modificación de un archivo ([`Response::Modified`]); `None` si ya no existe.
+    FileModified {
+        path: String,
+    },
+    /// Bytes de una imagen (ruta absoluta) para la vista previa del editor ([`Response::Bytes`]).
+    ReadImage {
+        path: String,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
 }
@@ -199,6 +246,14 @@ pub enum Response {
     },
     AgentUsage(Vec<UsageBucket>),
     ClaudeLimits(ClaudeLimits),
+    DirEntries(Vec<DirEntry>),
+    File(FileContent),
+    /// Fecha de modificación, en milisegundos desde 1970 (`None`: el archivo no existe).
+    Modified(Option<i64>),
+    /// Respuesta a [`Request::WriteFile`] cuando el archivo cambió en disco: no se guardó.
+    FileChanged,
+    /// Bytes crudos (p. ej. una imagen).
+    Bytes(#[serde(with = "serde_bytes")] Vec<u8>),
     Ok,
     Error {
         message: String,
