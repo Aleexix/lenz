@@ -155,6 +155,8 @@ export const es = {
     exitedWithCode: (code: number | null) =>
       code === null ? "terminó" : `terminó · código ${code}`,
     dragHint: "Arrastra sobre el área de terminales para dividir la vista",
+    renameHint: "Doble clic para cambiar el nombre",
+    renameLabel: "Nombre de la terminal",
     empty: "No hay terminales abiertas",
     desktopOnly: "Las terminales necesitan la app de escritorio (pnpm dev).",
     emptyHint: (keys: { new: string; close: string; next: string; search: string }) =>

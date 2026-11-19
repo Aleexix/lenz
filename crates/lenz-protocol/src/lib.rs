@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -143,6 +143,12 @@ pub enum Request {
     },
     Unsubscribe {
         session: SessionId,
+    },
+    /// Cambia el nombre visible de la sesión. Responde [`Response::Session`] con el nombre ya
+    /// recortado (sin espacios a los lados, hasta 60 caracteres).
+    RenameSession {
+        session: SessionId,
+        title: String,
     },
     /// Mata el proceso y elimina la sesión.
     CloseSession {

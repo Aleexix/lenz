@@ -74,6 +74,7 @@ export function TerminalScreen() {
   const sessions = useSessionsStore((s) => s.sessions);
   const createSession = useSessionsStore((s) => s.create);
   const closeSession = useSessionsStore((s) => s.close);
+  const renameSession = useSessionsStore((s) => s.rename);
   const markExited = useSessionsStore((s) => s.markExited);
   const showToast = useCanvasStore((s) => s.showToast);
   const tabs = useWorkspaceStore((s) => s.tabs);
@@ -340,6 +341,7 @@ export function TerminalScreen() {
         activeId={activeId}
         onSelect={select}
         onClose={close}
+        onRename={(sessionId, title) => void renameSession(sessionId, title)}
         onNew={() => void open()}
         onSearch={actions.terminalSearch}
         onTabPointerDown={startTabDrag}

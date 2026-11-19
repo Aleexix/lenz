@@ -302,6 +302,13 @@ fn handle_request(
             }
             Response::Ok
         }
+        Request::RenameSession { session, title } => match daemon.sessions.get(&session) {
+            Some(s) => match s.rename(&title) {
+                Ok(()) => Response::Session(s.info()),
+                Err(e) => error(e),
+            },
+            None => not_found(&session),
+        },
         Request::CloseSession { session } => {
             if let Some(task) = subs.remove(&session) {
                 task.abort();

@@ -289,6 +289,23 @@ pub async fn set_claude_statusline(
     }
 }
 
+/// Cambia el nombre visible de una sesión; devuelve la sesión con el nombre ya recortado.
+#[tauri::command]
+pub async fn rename_session(
+    client: State<'_, DaemonClient>,
+    session_id: String,
+    title: String,
+) -> CmdResult<SessionInfo> {
+    let request = Request::RenameSession {
+        session: SessionId(session_id),
+        title,
+    };
+    match client.request(request).await? {
+        Response::Session(info) => Ok(info),
+        other => Err(unexpected(other)),
+    }
+}
+
 #[tauri::command]
 pub async fn list_dir(client: State<'_, DaemonClient>, path: String) -> CmdResult<Vec<DirEntry>> {
     match client.request(Request::ListDir { path }).await? {

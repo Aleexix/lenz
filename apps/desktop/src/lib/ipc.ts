@@ -64,6 +64,10 @@ export const createSession = (cols: number, rows: number, launch: LaunchSpec = {
     title: launch.title ?? null,
   });
 
+/** Cambia el nombre visible de una sesión; devuelve la sesión con el nombre ya recortado. */
+export const renameSession = (sessionId: string, title: string) =>
+  invoke<SessionInfo>("rename_session", { sessionId, title });
+
 /** Ruta de cada comando en el PATH del daemon, o `null` si no está. */
 export const findCommands = (names: string[]) =>
   invoke<(string | null)[]>("find_commands", { names });

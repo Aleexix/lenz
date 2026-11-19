@@ -152,6 +152,8 @@ export const en: Messages = {
     running: "running",
     exitedWithCode: (code) => (code === null ? "exited" : `exited · code ${code}`),
     dragHint: "Drag onto the terminal area to split the view",
+    renameHint: "Double-click to rename",
+    renameLabel: "Terminal name",
     empty: "No open terminals",
     desktopOnly: "Terminals need the desktop app (pnpm dev).",
     emptyHint: (keys) =>

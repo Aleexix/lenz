@@ -52,10 +52,19 @@ pub struct Subscription {
     pub exit: Option<Option<i32>>,
 }
 
+/// Largo máximo de un nombre de sesión (en caracteres).
+pub const MAX_TITLE_CHARS: usize = 60;
+
+/// Nombre sin espacios a los lados y hasta [`MAX_TITLE_CHARS`]; `None` si queda vacío.
+fn clean_title(title: &str) -> Option<String> {
+    let title: String = title.trim().chars().take(MAX_TITLE_CHARS).collect();
+    (!title.is_empty()).then_some(title)
+}
+
 pub struct Session {
     pub id: SessionId,
     seq: u64,
-    title: String,
+    title: Mutex<String>,
     cwd: String,
     size: Mutex<(u16, u16)>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
@@ -71,13 +80,20 @@ impl Session {
         let exit = self.output.lock().unwrap().exit;
         SessionInfo {
             id: self.id.clone(),
-            title: self.title.clone(),
+            title: self.title.lock().unwrap().clone(),
             cwd: self.cwd.clone(),
             cols,
             rows,
             exited: exit.is_some(),
             exit_code: exit.flatten(),
         }
+    }
+
+    /// Cambia el nombre visible. Se recortan los espacios y se limita a [`MAX_TITLE_CHARS`].
+    pub fn rename(&self, title: &str) -> anyhow::Result<()> {
+        let title = clean_title(title).context("el nombre no puede quedar vacío")?;
+        *self.title.lock().unwrap() = title;
+        Ok(())
     }
 
     /// Foto del scrollback + receptor de lo que venga después, sin huecos entre ambos.
@@ -242,7 +258,7 @@ impl SessionManager {
         let session = Arc::new(Session {
             id: id.clone(),
             seq,
-            title,
+            title: Mutex::new(title),
             cwd: cwd.to_string_lossy().into_owned(),
             size: Mutex::new((cols, rows)),
             master: Mutex::new(Some(pair.master)),
@@ -291,7 +307,7 @@ impl SessionManager {
                 })?;
         }
 
-        tracing::info!(session = %id, title = %session.title, cwd = %session.cwd, "sesión creada");
+        tracing::info!(session = %id, title = %session.info().title, cwd = %session.cwd, "sesión creada");
         self.sessions.lock().unwrap().insert(id, session.clone());
         Ok(session)
     }
@@ -334,6 +350,17 @@ impl SessionManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clean_title_trims_and_limits() {
+        assert_eq!(clean_title("  api  ").as_deref(), Some("api"));
+        assert_eq!(clean_title("   "), None);
+        let long = "ñ".repeat(MAX_TITLE_CHARS + 10);
+        assert_eq!(
+            clean_title(&long).map(|t| t.chars().count()),
+            Some(MAX_TITLE_CHARS)
+        );
+    }
 
     #[test]
     fn strips_cursor_queries() {

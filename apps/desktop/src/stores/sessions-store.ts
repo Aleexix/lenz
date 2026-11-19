@@ -4,6 +4,7 @@ import {
   createSession,
   type LaunchSpec,
   listSessions,
+  renameSession,
   type SessionInfo,
 } from "@/lib/ipc";
 import { shellLaunch } from "@/terminal/shells";
@@ -23,6 +24,8 @@ type SessionsState = {
    * local. `cwd` es la carpeta donde arranca si `launch` no trae la suya.
    */
   create: (launch?: LaunchSpec, cwd?: string | null) => Promise<SessionInfo | null>;
+  /** Cambia el nombre visible (lo guarda el daemon). */
+  rename: (sessionId: string, title: string) => Promise<void>;
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
   markExited: (sessionId: string, code: number | null) => void;
@@ -62,6 +65,18 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     } catch (error) {
       set({ error: message(error) });
       return null;
+    }
+  },
+
+  rename: async (sessionId, title) => {
+    try {
+      const info = await renameSession(sessionId, title);
+      set((s) => ({
+        sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, title: info.title } : x)),
+        error: null,
+      }));
+    } catch (error) {
+      set({ error: message(error) });
     }
   },
 

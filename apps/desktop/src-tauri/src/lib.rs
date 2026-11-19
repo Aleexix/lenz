@@ -36,6 +36,7 @@ pub fn run() {
             commands::detach_session,
             commands::write_input,
             commands::resize_session,
+            commands::rename_session,
             commands::close_session,
             commands::load_canvas,
             commands::save_canvas,
