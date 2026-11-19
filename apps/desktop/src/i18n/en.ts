@@ -393,6 +393,7 @@ export const en: Messages = {
         amber: "Amber",
         violet: "Violet",
         orange: "Orange",
+        ruby: "Ruby",
       },
     },
     providers: {

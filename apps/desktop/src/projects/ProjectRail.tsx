@@ -23,7 +23,7 @@ export function ProjectRail() {
   return (
     <nav
       aria-label={t.rail}
-      className="relative flex w-16 flex-none flex-col items-center gap-2.5 border-navy-800 border-r bg-[#040920] py-3.5"
+      className="relative flex w-16 flex-none flex-col items-center gap-2.5 border-navy-800 border-r bg-navy-975 py-3.5"
     >
       {projects.map((project) => {
         const on = project.id === active;
@@ -68,7 +68,7 @@ export function ProjectRail() {
         title={t.add}
         disabled={!hasBackend()}
         onClick={() => void chooseRoot()}
-        className="grid size-10 cursor-pointer place-items-center rounded-xl border-[1.5px] border-[#2c4282] border-dashed bg-transparent text-ice/60 hover:border-electric-400 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:opacity-40"
+        className="grid size-10 cursor-pointer place-items-center rounded-xl border-[1.5px] border-[color-mix(in_srgb,var(--color-electric-400)_35%,var(--color-navy-800))] border-dashed bg-transparent text-ice/60 hover:border-electric-400 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:opacity-40"
       >
         <svg
           width="16"

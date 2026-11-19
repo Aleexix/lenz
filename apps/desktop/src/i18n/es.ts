@@ -398,6 +398,7 @@ export const es = {
         amber: "Ámbar",
         violet: "Violeta",
         orange: "Naranja",
+        ruby: "Rubí",
       },
     },
     providers: {
