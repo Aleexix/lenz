@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** Colores que se le pasan al océano ASCII. Salen de las variables `--ocean-*` de styles.css. */
-export type OceanTheme = {
+type OceanTheme = {
   background: string;
   grid: string;
   fish: string;

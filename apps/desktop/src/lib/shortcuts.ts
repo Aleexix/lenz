@@ -75,7 +75,7 @@ export const SHORTCUTS: readonly {
   { action: "redo", scope: "canvas", binding: bind("z", { mod: true, shift: true }) },
 ];
 
-export const SHORTCUT_ACTIONS = SHORTCUTS.map((s) => s.action);
+const SHORTCUT_ACTIONS = SHORTCUTS.map((s) => s.action);
 
 export type ShortcutMap = Partial<Record<ShortcutAction, Binding>>;
 

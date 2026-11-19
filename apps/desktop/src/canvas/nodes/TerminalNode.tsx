@@ -6,11 +6,12 @@ import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { showToast } from "@/stores/toast-store";
 import { ScreenPreview } from "@/terminal/ScreenPreview";
 import { type ScreenSnapshot, screenSnapshot } from "@/terminal/screen-snapshot";
 import { TerminalView } from "@/terminal/TerminalView";
+import { attachTerminalExtras } from "@/terminal/terminal-extras";
 import { TERMINAL_NODE_HEIGHT, TERMINAL_NODE_WIDTH } from "../layout";
-import { attachTerminalExtras } from "../terminal-extras";
 import { inPool, onScreen, usePoolStore } from "../terminal-pool";
 import type { TerminalNodeType } from "../types";
 import { NodeWindow, StatusChip } from "./NodeWindow";
@@ -26,7 +27,6 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
   const t = useT();
   const closeSession = useSessionsStore((s) => s.close);
   const markExited = useSessionsStore((s) => s.markExited);
-  const showToast = useCanvasStore((s) => s.showToast);
   // En modo foco la terminal se muestra allá: nunca dos vistas de la misma sesión a la vez.
   const focused = useCanvasStore((s) => s.focusId === id);
   const [asleep, setAsleep] = useState(false);
@@ -95,7 +95,7 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
         detach();
       };
     },
-    [id, data.sessionId, showToast],
+    [id, data.sessionId],
   );
 
   const wake = () => {

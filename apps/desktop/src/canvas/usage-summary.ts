@@ -3,7 +3,7 @@ import type { UsageBucket } from "@/lib/ipc";
 
 export type Tokens = { input: number; output: number; cacheWrite: number; cacheRead: number };
 
-export type UsageSummary = {
+type UsageSummary = {
   /** Últimas 5 horas (la ventana de límites de Claude), por horas completas. */
   window: Tokens;
   today: Tokens;

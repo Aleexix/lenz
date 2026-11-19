@@ -40,8 +40,6 @@ export const ACCENTS = [
   { id: "orange", color: "#ff6307", soft: "#ff8f4d" },
 ] as const;
 
-export type AccentId = (typeof ACCENTS)[number]["id"];
-
 export const BUILTIN_THEMES: readonly ThemeDef[] = [
   {
     id: "lenz",

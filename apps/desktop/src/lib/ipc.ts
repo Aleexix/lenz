@@ -2,6 +2,11 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 import { decodeTerminalEvent, type TerminalEvent } from "@/terminal/terminal-events";
 
 /**
@@ -174,6 +179,14 @@ export const appWindow = {
     getCurrentWindow().onResized(() => callback()),
 };
 
+/** Notificaciones del sistema (plugin de Tauri). */
+export const systemNotification = {
+  /** `true` si ya hay permiso o el usuario lo da ahora (en Windows ya viene dado). */
+  ensurePermission: async (): Promise<boolean> =>
+    (await isPermissionGranted()) || (await requestPermission()) === "granted",
+  send: (title: string, body: string) => sendNotification({ title, body }),
+};
+
 /** Se dispara cuando se pierde la conexión con lenz-daemon. */
 export const onDaemonDisconnected = (callback: () => void): Promise<UnlistenFn> =>
   listen("daemon-disconnected", callback);
@@ -192,7 +205,7 @@ export type DirEntry = {
 };
 
 /** Espejo de `lenz_protocol::FileContent`. */
-export type FileContent = {
+type FileContent = {
   /** `null` si no se puede abrir como texto; ver `reason`. */
   text: string | null;
   reason: string | null;
@@ -202,7 +215,7 @@ export type FileContent = {
 };
 
 /** Resultado de guardar (`commands::SaveResult`). */
-export type SaveResult = { kind: "saved"; modified: number | null } | { kind: "conflict" };
+type SaveResult = { kind: "saved"; modified: number | null } | { kind: "conflict" };
 
 export const listDir = (path: string) => invoke<DirEntry[]>("list_dir", { path });
 

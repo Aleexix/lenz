@@ -6,9 +6,6 @@ export const MAX_BACKGROUND_BYTES = 12 * 1024 * 1024;
 /** Formatos aceptados, para el `accept` del selector de archivos. */
 export const BACKGROUND_ACCEPT = "image/png,image/jpeg,image/webp";
 
-/** Medida ideal: nítida en 4K y en pantallas Retina. */
-export const RECOMMENDED_SIZE = { width: 3840, height: 2160 };
-
 /** Por debajo de este ancho la imagen se ve borrosa en un monitor grande o Retina. */
 export const MIN_SHARP_WIDTH = 2560;
 
@@ -18,7 +15,7 @@ export const BACKGROUND_LIMITS = {
   blur: { min: 0, max: 12, step: 2 },
 } as const;
 
-export type BackgroundType = "image/png" | "image/jpeg" | "image/webp";
+type BackgroundType = "image/png" | "image/jpeg" | "image/webp";
 
 /** Formato según los primeros bytes (como lo reconoce el daemon), o `null` si no se acepta. */
 export function imageType(bytes: Uint8Array): BackgroundType | null {

@@ -4,8 +4,8 @@
 //! - lectura: lee el PTY, guarda en el scrollback y publica en un `broadcast`;
 //! - espera: espera a que el proceso termine, cierra el PTY y publica `Exited`.
 //!
-//! Fase 1: el scrollback son los bytes crudos (últimos 2 MB) y se reproducen al reconectar.
-//! En la fase 2 lo reemplaza el emulador (`emulator.rs`) para tener la pantalla exacta.
+//! El scrollback son los bytes crudos (últimos 2 MB) y se reproducen al reconectar. Para tener
+//! la pantalla exacta haría falta un emulador en el daemon (p. ej. `alacritty_terminal`).
 
 use std::{
     collections::{HashMap, VecDeque},

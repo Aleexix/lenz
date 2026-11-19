@@ -19,9 +19,9 @@ import {
 export type Language = "es" | "en";
 
 /** Vistas del espacio de trabajo donde se puede entrar (Ajustes no cuenta). */
-export type MainView = "terminal" | "canvas";
+type MainView = "terminal" | "canvas";
 
-export type StartView = MainView | "last";
+type StartView = MainView | "last";
 
 export type AppSettings = {
   v: 1;

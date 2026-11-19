@@ -2,7 +2,7 @@ import { createContext } from "react";
 import type { FlowEdge } from "./types";
 
 /** Nodos y conexiones del flujo del nodo seleccionado (lo que lo alimenta y lo que sigue). */
-export type FlowHighlight = { active: boolean; nodes: Set<string>; edges: Set<string> };
+type FlowHighlight = { active: boolean; nodes: Set<string>; edges: Set<string> };
 
 export const NO_HIGHLIGHT: FlowHighlight = { active: false, nodes: new Set(), edges: new Set() };
 

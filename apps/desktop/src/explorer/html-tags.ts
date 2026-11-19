@@ -14,7 +14,7 @@ import {
  * armada la página. Solo actúa donde hay etiquetas (HTML, Vue, Svelte, XML…).
  */
 
-export type TagKind = "structure" | "meta" | "section" | "text" | "form" | "custom" | "other";
+type TagKind = "structure" | "meta" | "section" | "text" | "form" | "custom" | "other";
 
 const KINDS: Record<Exclude<TagKind, "custom" | "other">, string[]> = {
   structure: ["html", "head", "body"],

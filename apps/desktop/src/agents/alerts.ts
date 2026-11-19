@@ -1,10 +1,5 @@
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from "@tauri-apps/plugin-notification";
 import { t } from "@/i18n/i18n";
-import { hasBackend } from "@/lib/ipc";
+import { hasBackend, systemNotification } from "@/lib/ipc";
 import { isWindowActive } from "@/lib/use-window-active";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -30,9 +25,7 @@ let permission: Promise<boolean> | null = null;
 export function ensureNotifyPermission(): Promise<boolean> {
   if (!hasBackend()) return Promise.resolve(false);
   if (permission) return permission;
-  const asking = isPermissionGranted()
-    .then(async (granted) => granted || (await requestPermission()) === "granted")
-    .catch(() => false);
+  const asking = systemNotification.ensurePermission().catch(() => false);
   permission = asking;
   void asking.then((granted) => {
     if (!granted && permission === asking) permission = null;
@@ -43,7 +36,7 @@ export function ensureNotifyPermission(): Promise<boolean> {
 function notify(title: string, body: string) {
   if (!useSettingsStore.getState().settings.notify || isWindowActive()) return;
   void ensureNotifyPermission().then((granted) => {
-    if (granted) sendNotification({ title, body });
+    if (granted) systemNotification.send(title, body);
   });
 }
 

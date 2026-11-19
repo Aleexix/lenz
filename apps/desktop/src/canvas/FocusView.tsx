@@ -5,11 +5,12 @@ import { CloseIcon } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
+import { showToast } from "@/stores/toast-store";
 import { TerminalView } from "@/terminal/TerminalView";
+import { attachTerminalExtras } from "@/terminal/terminal-extras";
 import { KindBadge } from "./nodes/NodeWindow";
 import { NoteBody } from "./nodes/NoteBody";
 import { TaskBody } from "./nodes/TaskBody";
-import { attachTerminalExtras } from "./terminal-extras";
 import { type ContentNode, isContent, isSquad, noteTitle } from "./types";
 
 const titleOf = (node: ContentNode) =>
@@ -45,7 +46,6 @@ export function FocusView() {
     }),
   );
   const markExited = useSessionsStore((s) => s.markExited);
-  const showToast = useCanvasStore((s) => s.showToast);
 
   useEffect(() => {
     if (!focusId) return;

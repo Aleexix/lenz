@@ -27,7 +27,7 @@ pnpm dev
 
 ```
 apps/desktop/          App Tauri: frontend React (src/) y backend Rust (src-tauri/)
-crates/lenz-daemon/    Sidecar: PTYs, estado de pantallas, SQLite, git, hooks
+crates/lenz-daemon/    Sidecar: PTYs y sesiones, archivos, ajustes y lienzo en SQLite
 crates/lenz-protocol/  Mensajes compartidos app ↔ daemon
 lenz-brand/            Assets de marca
 docs/adr/              Decisiones de arquitectura

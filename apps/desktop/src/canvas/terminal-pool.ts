@@ -34,7 +34,7 @@ export const inPool = (order: readonly string[], id: string, limit: number) => {
 };
 
 /** Margen (en píxeles de pantalla) para no desmontar una terminal que apenas sale del borde. */
-export const ON_SCREEN_MARGIN = 200;
+const ON_SCREEN_MARGIN = 200;
 
 /**
  * `true` si el rectángulo de un nodo (en coordenadas del lienzo) se ve, o casi, en el lienzo de

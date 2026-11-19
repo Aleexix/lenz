@@ -16,7 +16,7 @@ const COLORS = [
   { dot: "bg-orange-400", text: "text-orange-300", ring: "ring-orange-400/60" },
 ] as const;
 
-export type TabColor = (typeof COLORS)[number];
+type TabColor = (typeof COLORS)[number];
 
 /** Color estable de una sesión. */
 export function tabColor(sessionId: string): TabColor {

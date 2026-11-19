@@ -18,14 +18,14 @@ Mientras un agente trabaja hace falta ver y retocar los archivos del proyecto si
 
 ### Dependencias nuevas
 
-| Dependencia | Para qué |
-|---|---|
+| Dependencia                                                                                         | Para qué                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `codemirror`, `@codemirror/{state,view,commands,language,language-data,search}`, `@lezer/highlight` | El editor: resaltado por lenguaje (cargado a demanda), deshacer por archivo, buscar y reemplazar. CodeMirror 6 es modular y liviano frente a Monaco, y funciona igual en el webview de Windows y de macOS. |
-| `@replit/codemirror-indentation-markers` | Guías de indentación en el editor. |
-| `marked` | Vista previa de Markdown. |
-| `dompurify` | Limpia el HTML del Markdown antes de insertarlo (un README puede traer `<script>` o `onerror`). |
-| `@tauri-apps/plugin-dialog` / `tauri-plugin-dialog` | El diálogo del sistema para "Abrir carpeta". Permiso: solo `dialog:allow-open`. |
-| `@xterm/addon-search` | Búsqueda dentro de la terminal (fase 1 de la integración). |
+| `@replit/codemirror-indentation-markers`                                                            | Guías de indentación en el editor.                                                                                                                                                                         |
+| `marked`                                                                                            | Vista previa de Markdown.                                                                                                                                                                                  |
+| `dompurify`                                                                                         | Limpia el HTML del Markdown antes de insertarlo (un README puede traer `<script>` o `onerror`).                                                                                                            |
+| `@tauri-apps/plugin-dialog` / `tauri-plugin-dialog`                                                 | El diálogo del sistema para "Abrir carpeta". Permiso: solo `dialog:allow-open`.                                                                                                                            |
+| `@xterm/addon-search`                                                                               | Búsqueda dentro de la terminal (fase 1 de la integración).                                                                                                                                                 |
 
 ## Consecuencias
 

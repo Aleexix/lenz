@@ -5,8 +5,8 @@ export const TERMINAL_NODE_WIDTH = 640;
 export const TERMINAL_NODE_HEIGHT = 400;
 export const TASK_NODE_WIDTH = 300;
 export const NOTE_NODE_WIDTH = 280;
-export const GRID_GAP = 40;
-export const GRID_COLUMNS = 2;
+const GRID_GAP = 40;
+const GRID_COLUMNS = 2;
 export const SNAP = 20;
 
 /** Separación horizontal entre un nodo y el que se crea desde su "+". */

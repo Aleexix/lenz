@@ -1,9 +1,8 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { alertAttention } from "@/agents/alerts";
 import { EmptyState } from "@/app/EmptyState";
-import { CanvasToast } from "@/canvas/CanvasToast";
-import { attachTerminalExtras } from "@/canvas/terminal-extras";
 import { Button } from "@/components/ui/Button";
+import { Toast } from "@/components/ui/Toast";
 import { Explorer } from "@/explorer/Explorer";
 import { FileEditor } from "@/explorer/FileEditor";
 import { useT } from "@/i18n/i18n";
@@ -12,11 +11,11 @@ import type { ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
 import { Mascot } from "@/mascot/Mascot";
 import type { MascotAgent } from "@/mascot/mascot-mood";
-import { useCanvasStore } from "@/stores/canvas-store";
 import { useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
 import { useMascotStore } from "@/stores/mascot-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { showToast } from "@/stores/toast-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
   type DropZone,
@@ -35,6 +34,7 @@ import { DropPreview, pct, Splitters } from "./SplitOverlay";
 import { TerminalTabs } from "./TerminalTabs";
 import { TerminalView } from "./TerminalView";
 import { insertIndex, tabColor, tabLabel } from "./tab-identity";
+import { attachTerminalExtras } from "./terminal-extras";
 
 type Drag = {
   sessionId: string;
@@ -76,7 +76,6 @@ export function TerminalScreen() {
   const closeSession = useSessionsStore((s) => s.close);
   const renameSession = useSessionsStore((s) => s.rename);
   const markExited = useSessionsStore((s) => s.markExited);
-  const showToast = useCanvasStore((s) => s.showToast);
   const tabs = useWorkspaceStore((s) => s.tabs);
   const activeId = useWorkspaceStore((s) => s.activeSessionId);
   const layout = useWorkspaceStore((s) => s.layout);
@@ -485,7 +484,7 @@ export function TerminalScreen() {
               <Mascot agents={mascotAgents} onGoTo={select} onNewTerminal={() => void open()} />
             )}
 
-            <CanvasToast />
+            <Toast />
           </div>
         </div>
       </div>

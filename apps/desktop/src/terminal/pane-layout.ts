@@ -19,7 +19,7 @@ export type Rect = { x: number; y: number; w: number; h: number };
 /** Ruta de una división dentro del árbol: `a`/`b` por cada nivel. */
 export type SplitPath = ("a" | "b")[];
 
-export const MAX_PANES = 4;
+const MAX_PANES = 4;
 const MIN_RATIO = 0.15;
 
 export const leaf = (sessionId: string): PaneNode => ({ kind: "leaf", sessionId });

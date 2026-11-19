@@ -1,7 +1,8 @@
-//! Imágenes pegadas en una terminal: los agentes de CLI (Claude Code, Codex, Gemini…)
-//! aceptan la ruta de una imagen, así que la guardamos en un archivo temporal y la UI
-//! escribe esa ruta en la terminal. Es solo E/S local; no toca sesiones ni el daemon.
-//! Las imágenes de más de [`MAX_AGE`] se borran al arrancar la app y cada vez que se pega una.
+//! Imágenes pegadas en una terminal: los agentes de CLI (Claude Code, Codex, Gemini…) aceptan la
+//! ruta de una imagen, así que se guarda en un archivo temporal y la UI escribe esa ruta en la
+//! terminal. Las de más de [`MAX_AGE`] se borran al arrancar el daemon y cada vez que se pega una.
+//!
+//! Bloqueante: `ipc.rs` lo corre en `spawn_blocking`, igual que `files.rs`.
 
 use std::{
     fs,
@@ -10,14 +11,16 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use tauri::ipc::{InvokeBody, Request};
+use anyhow::Context;
+use lenz_protocol::frame::MAX_FRAME;
 
 /// Formatos que acepta; cualquier otro se guarda como `png`.
 const EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
-/// Tope de tamaño para no llenar el disco por un pegado accidental.
-const MAX_BYTES: usize = 25 * 1024 * 1024;
-/// Antigüedad a partir de la cual se borra una imagen pegada. Antes no: un agente
-/// puede volver a leerla durante la conversación.
+/// Tope de tamaño: tiene que caber en un frame del protocolo (16 MB) con margen.
+pub const MAX_BYTES: usize = 12 * 1024 * 1024;
+const _: () = assert!(MAX_BYTES < MAX_FRAME);
+/// Antigüedad a partir de la cual se borra una imagen pegada. Antes no: un agente puede volver a
+/// leerla durante la conversación.
 const MAX_AGE: Duration = Duration::from_secs(2 * 24 * 60 * 60);
 /// Solo se borran archivos con este prefijo (los que creó Lenz).
 const PREFIX: &str = "pegada-";
@@ -28,41 +31,34 @@ fn paste_dir() -> PathBuf {
     std::env::temp_dir().join("lenz-paste")
 }
 
-/// Guarda la imagen (cuerpo binario del `invoke`) y devuelve su ruta absoluta.
-/// La extensión llega en el encabezado `x-image-ext`.
-#[tauri::command]
-pub fn save_pasted_image(request: Request<'_>) -> Result<String, String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("se esperaba la imagen en binario".into());
+/// Guarda la imagen y devuelve su ruta absoluta.
+pub fn save(bytes: &[u8], extension: &str) -> anyhow::Result<String> {
+    anyhow::ensure!(!bytes.is_empty(), "la imagen está vacía");
+    anyhow::ensure!(
+        bytes.len() <= MAX_BYTES,
+        "la imagen pesa más de {} MB",
+        MAX_BYTES / (1024 * 1024)
+    );
+    let ext = if EXTENSIONS.contains(&extension) {
+        extension
+    } else {
+        "png"
     };
-    if bytes.is_empty() {
-        return Err("la imagen está vacía".into());
-    }
-    if bytes.len() > MAX_BYTES {
-        return Err("la imagen pesa más de 25 MB".into());
-    }
-    let ext = request
-        .headers()
-        .get("x-image-ext")
-        .and_then(|v| v.to_str().ok())
-        .filter(|e| EXTENSIONS.contains(e))
-        .unwrap_or("png");
-
     let dir = paste_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("no se pudo crear {}: {e}", dir.display()))?;
+    fs::create_dir_all(&dir).with_context(|| format!("no se pudo crear {}", dir.display()))?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or_default();
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let path = dir.join(format!("{PREFIX}{stamp}-{n}.{ext}"));
-    fs::write(&path, bytes).map_err(|e| format!("no se pudo guardar la imagen: {e}"))?;
+    fs::write(&path, bytes).context("no se pudo guardar la imagen")?;
     tracing::debug!(path = %path.display(), "imagen pegada guardada");
     remove_old_in(&dir, SystemTime::now());
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Borra las imágenes pegadas de más de [`MAX_AGE`]. Se llama al arrancar la app.
+/// Borra las imágenes pegadas de más de [`MAX_AGE`]. Se llama al arrancar el daemon.
 pub fn remove_old() {
     remove_old_in(&paste_dir(), SystemTime::now());
 }
@@ -95,6 +91,15 @@ fn remove_old_in(dir: &Path, now: SystemTime) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saves_with_a_known_extension() {
+        let path = save(b"PNG-bytes", "exe").unwrap();
+        assert!(path.ends_with(".png"));
+        assert_eq!(fs::read(&path).unwrap(), b"PNG-bytes");
+        let _ = fs::remove_file(path);
+        assert!(save(b"", "png").is_err());
+    }
 
     #[test]
     fn removes_only_old_pasted_images() {

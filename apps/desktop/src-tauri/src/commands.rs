@@ -289,6 +289,32 @@ pub async fn set_claude_statusline(
     }
 }
 
+/// Guarda una imagen pegada (cuerpo binario del `invoke`) y devuelve su ruta absoluta.
+/// La extensión llega en el encabezado `x-image-ext`. La guarda el daemon (`paste.rs`).
+#[tauri::command]
+pub async fn save_pasted_image(
+    client: State<'_, DaemonClient>,
+    request: tauri::ipc::Request<'_>,
+) -> CmdResult<String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("se esperaba la imagen en binario".into());
+    };
+    let extension = request
+        .headers()
+        .get("x-image-ext")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("png")
+        .to_string();
+    let request = Request::SavePastedImage {
+        bytes: bytes.clone(),
+        extension,
+    };
+    match client.request(request).await? {
+        Response::Path(path) => Ok(path),
+        other => Err(unexpected(other)),
+    }
+}
+
 /// Cambia el nombre visible de una sesión; devuelve la sesión con el nombre ya recortado.
 #[tauri::command]
 pub async fn rename_session(

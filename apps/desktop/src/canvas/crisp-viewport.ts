@@ -1,7 +1,7 @@
 import type { Viewport } from "@xyflow/react";
 
 /** Cerca de este margen del 100% el zoom se fija en 100%: ahí las terminales se ven nítidas. */
-export const SNAP_ZOOM_MARGIN = 0.06;
+const SNAP_ZOOM_MARGIN = 0.06;
 
 /**
  * Vista "nítida": el lienzo escala las terminales con CSS, así que un zoom de 0.97 o un

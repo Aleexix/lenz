@@ -13,7 +13,7 @@ export const KIND_ICON: Record<ContentKind, (props: { className?: string }) => R
 };
 
 /** Color de acento de cada tipo de nodo. */
-export const KIND_TONE: Record<ContentKind, string> = {
+const KIND_TONE: Record<ContentKind, string> = {
   terminal: "text-electric-400 bg-electric-400/15",
   task: "text-ok bg-ok/15",
   note: "text-warn bg-warn/15",

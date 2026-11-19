@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { useCanvasStore } from "@/stores/canvas-store";
+import { useToastStore } from "@/stores/toast-store";
 
 const VISIBLE_MS = 2200;
 
-/** Aviso corto arriba del lienzo. */
-export function CanvasToast() {
-  const toast = useCanvasStore((s) => s.toast);
+/** Aviso corto arriba y al centro de su contenedor (el lienzo, la vista Terminal). */
+export function Toast() {
+  const toast = useToastStore((s) => s.toast);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {

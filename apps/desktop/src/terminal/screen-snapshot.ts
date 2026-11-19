@@ -55,7 +55,7 @@ const ANSI_KEYS = [
 const hex = (n: number) => n.toString(16).padStart(2, "0");
 
 /** Paleta de 256 colores: los 16 del tema, el cubo de 6×6×6 y la escala de grises. */
-export function palette256(theme: ITheme = {}): string[] {
+function palette256(theme: ITheme = {}): string[] {
   const colors = ANSI_KEYS.map((key, i) => theme[key] ?? ANSI_DEFAULTS[i] ?? "#000000");
   const steps = [0, 95, 135, 175, 215, 255];
   for (let i = 0; i < 216; i++) {

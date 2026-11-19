@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 9;
+pub const PROTOCOL_VERSION: u32 = 10;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -212,6 +212,13 @@ pub enum Request {
     ReadImage {
         path: String,
     },
+    /// Guarda una imagen pegada en una terminal en un archivo temporal ([`Response::Path`]):
+    /// los agentes de CLI aceptan la ruta. `extension` sin punto (`png`, `jpg`, `gif`, `webp`).
+    SavePastedImage {
+        #[serde(with = "serde_bytes")]
+        bytes: Vec<u8>,
+        extension: String,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
 }
@@ -258,6 +265,8 @@ pub enum Response {
     Modified(Option<i64>),
     /// Respuesta a [`Request::WriteFile`] cuando el archivo cambió en disco: no se guardó.
     FileChanged,
+    /// Ruta absoluta de un archivo (p. ej. la imagen pegada que se guardó).
+    Path(String),
     /// Bytes crudos (p. ej. una imagen).
     Bytes(#[serde(with = "serde_bytes")] Vec<u8>),
     Ok,

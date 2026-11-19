@@ -4,7 +4,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 - Arquitectura completa y el porqué de cada decisión: [`ARQUITECTURA.md`](ARQUITECTURA.md). Léelo antes de cambios grandes.
 - Plataformas: **Windows y macOS**. Todo cambio debe funcionar en ambas.
-- Fase actual: **1 completada (daemon + terminal)**; sigue la **2 (lienzo)**. Ver la hoja de ruta en `ARQUITECTURA.md` §18.
+- Estado: **fases 1 (daemon + terminal) y 2 (lienzo) hechas**; la **3 (agentes)** va a medias: perfiles, lanzamiento de agentes y squads ya están, faltan los estados por hooks. La vista Terminal (pestañas, vista dividida, explorador, editor y mascota) se trajo de la rama `francis-terminal-chat`. Ver la hoja de ruta en `ARQUITECTURA.md` §18.
 
 ---
 
@@ -12,11 +12,12 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 | Si vas a tocar…                                            | Va en…                                                                |
 | ---------------------------------------------------------- | --------------------------------------------------------------------- |
-| Procesos, PTYs, sesiones de terminal, scrollback           | `crates/lenz-daemon/src/pty.rs`, `session.rs`                         |
-| Estado de pantalla exacto (emulador, fase 2)               | `crates/lenz-daemon/src/emulator.rs`                                  |
+| Procesos, PTYs, sesiones de terminal, scrollback, nombres  | `crates/lenz-daemon/src/pty.rs`, `session.rs`                         |
 | Base de datos, migraciones                                 | `crates/lenz-daemon/src/storage.rs`, `crates/lenz-daemon/migrations/` |
-| Git, worktrees, diffs                                      | `crates/lenz-daemon/src/git.rs`                                       |
-| Hooks / eventos de agentes (Claude Code, etc.)             | `crates/lenz-daemon/src/hooks.rs`                                     |
+| Archivos del explorador y editor (leer, guardar, imágenes) | `crates/lenz-daemon/src/files.rs`                                     |
+| Imágenes pegadas en una terminal                           | `crates/lenz-daemon/src/paste.rs`                                     |
+| Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                             |
+| Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                     |
 | Servidor del pipe/socket del daemon                        | `crates/lenz-daemon/src/ipc.rs`                                       |
 | **Mensajes app ↔ daemon** (`Request`, `Response`, `Event`) | `crates/lenz-protocol/src/lib.rs`                                     |
 | Frames, conexión cliente, rutas y nombre del pipe/socket   | `crates/lenz-protocol/src/frame.rs`, `transport.rs`, `paths.rs`       |
@@ -27,13 +28,15 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Conexión, arranque y reconexión al daemon                  | `apps/desktop/src-tauri/src/daemon_client.rs`                         |
 | Ventanas, permisos, bundle, íconos                         | `apps/desktop/src-tauri/tauri.conf.json`, `capabilities/`             |
 | Lienzo, tipos de nodo                                      | `apps/desktop/src/canvas/`                                            |
-| Wrapper de xterm.js, vista previa de terminal              | `apps/desktop/src/terminal/`                                          |
-| Explorador y editor de archivos                            | `apps/desktop/src/explorer/`, `crates/lenz-daemon/src/files.rs`       |
-| Agentes, estados, squads (UI)                              | `apps/desktop/src/agents/`                                            |
-| Revisión de cambios / diffs (UI)                           | `apps/desktop/src/review/`                                            |
-| Ajustes y proveedores (UI)                                 | `apps/desktop/src/settings/`                                          |
-| Arte ASCII                                                 | `apps/desktop/src/ascii/` (arte en `ascii/art/*.txt`)                 |
-| Componentes base (shadcn/ui)                               | `apps/desktop/src/components/ui/`                                     |
+| Vista Terminal: pestañas, vista dividida, búsqueda         | `apps/desktop/src/terminal/` (`TerminalScreen.tsx`, `pane-layout.ts`) |
+| Wrapper de xterm.js y sus extras (portapapeles, avisos)    | `apps/desktop/src/terminal/TerminalView.tsx`, `terminal-extras.ts`    |
+| Explorador y editor de archivos (UI)                       | `apps/desktop/src/explorer/`, `src/stores/explorer-store.ts`          |
+| Mascota (tiburón martillo)                                 | `apps/desktop/src/mascot/`, `src/stores/mascot-store.ts`              |
+| Perfiles de agentes, avisos del sistema y sonido           | `apps/desktop/src/agents/`                                            |
+| Ajustes y proveedores (UI)                                 | `apps/desktop/src/settings/` (formato en `settings/persistence.ts`)   |
+| Textos en español e inglés                                 | `apps/desktop/src/i18n/` (`es.ts` manda la forma, `en.ts` la sigue)   |
+| Atajos de teclado configurables                            | `apps/desktop/src/lib/shortcuts.ts`                                   |
+| Componentes base y avisos cortos (toast)                   | `apps/desktop/src/components/ui/`, `src/stores/toast-store.ts`        |
 | Stores Zustand                                             | `apps/desktop/src/stores/`                                            |
 | Llamadas a Tauri desde la UI                               | `apps/desktop/src/lib/ipc.ts`                                         |
 | Colores, fuentes, tokens de diseño                         | `apps/desktop/src/styles.css` (`@theme`)                              |
@@ -48,7 +51,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 1. **El daemon es la fuente de la verdad.** Procesos, pantallas, layout del lienzo y datos persistentes viven en `lenz-daemon`. La UI y el backend de Tauri **nunca** crean PTYs ni escriben en SQLite directamente.
 2. **El backend de Tauri es un traductor delgado.** Recibe comandos de la UI y los reenvía al daemon. No mete lógica de negocio.
-3. **La UI no llama `invoke` suelto.** Toda llamada pasa por `src/lib/ipc.ts` (y luego por `src/bindings.ts`, generado con tauri-specta).
+3. **La UI no llama a Tauri suelto.** Toda llamada (`invoke`, plugins, ventana) pasa por `src/lib/ipc.ts`.
 4. **Zustand es una copia.** Guarda estado de UI (selección, zoom, foco) y un reflejo del estado del daemon actualizado por eventos. Nunca lo trates como fuente de la verdad del dominio.
 5. **Salida de terminal = binario por `tauri::ipc::Channel`**, agrupada cada ~16 ms. Nunca uses eventos JSON genéricos para eso.
 6. **Estado de agentes por hooks o salida estructurada.** No parsees la salida de la terminal con regex salvo como último recurso documentado.
@@ -61,7 +64,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 - Si cambias un mensaje, **sube `PROTOCOL_VERSION`**.
 - Actualiza a la vez el daemon (`ipc.rs`) y el cliente (`daemon_client.rs`).
-- Regenera los bindings (`pnpm bindings`, cuando exista).
+- Actualiza a mano los tipos espejo en `src/lib/ipc.ts`.
 - Menciónalo explícitamente en el PR.
 
 ---
@@ -97,19 +100,22 @@ Requisitos locales: Rust estable, Node 22+, pnpm (vía `corepack enable`). En Wi
 - **Atajos de teclado:** usa `Mod` (Cmd en macOS, Ctrl en Windows), nunca `Ctrl` fijo.
 - **Rutas del sistema:** nada de rutas hardcodeadas con `/` o `\`. Usa `std::path` / `dirs` en Rust.
 - **Dependencias nuevas:** justifícalas en el PR. Si es una decisión de arquitectura, agrega un ADR en `docs/adr/`.
+- **Textos visibles:** siempre en `src/i18n/` (español e inglés), nunca escritos dentro del componente.
+- **Preferencias del usuario:** se guardan en los ajustes del daemon (`settings/persistence.ts`), no en `localStorage`.
+- **Animaciones:** respeta `prefers-reduced-motion`.
 
 ### Arte ASCII
 
-- Guárdalo en `apps/desktop/src/ascii/art/*.txt` e impórtalo con `?raw`. Nunca como strings dentro del código.
-- Renderízalo con el componente `AsciiArt` (`<pre>`, fuente Geist Mono, `aria-hidden`).
+Todavía no hay piezas propias (el océano del inicio es un componente vendorizado en `src/vendor/ascii-ocean/`). Cuando se agregue la primera:
+
+- Guárdala en `apps/desktop/src/ascii/art/*.txt` e impórtala con `?raw`. Nunca como strings dentro del código.
+- Renderízala en un `<pre>` con Geist Mono y `aria-hidden`.
 - Usa solo caracteres que Geist Mono soporte: caja `┌─┐│└┘╭╮╯╰`, bloques `░▒▓█▀▄`.
-- Respeta `prefers-reduced-motion` en animaciones.
 
 ---
 
 ## Archivos que NO se editan a mano
 
-- `apps/desktop/src/bindings.ts`: generado por tauri-specta.
 - `apps/desktop/src-tauri/gen/`: generado por Tauri.
 - `apps/desktop/src-tauri/binaries/`: binario del daemon copiado en el build.
 - `lenz-brand/`: assets de marca originales.
@@ -129,7 +135,8 @@ Requisitos locales: Rust estable, Node 22+, pnpm (vía `corepack enable`). En Wi
 
 ## Pendientes conocidos
 
-- Fase 1 reproduce el **scrollback crudo** (últimos 2 MB) al reconectar; el emulador (`emulator.rs`) dará la pantalla exacta en la fase 2.
+- Al reconectar se reproduce el **scrollback crudo** (últimos 2 MB). Para la pantalla exacta haría falta un emulador en el daemon (p. ej. `alacritty_terminal`).
 - El lienzo se guarda entero como un documento JSON en SQLite (`docs/adr/0002-lienzo-en-sqlite.md`); el formato lo define `apps/desktop/src/canvas/persistence.ts`. Cuando haga falta consultar nodos desde el daemon, se pasa a tablas por nodo.
-- `tauri-specta` aún no está integrado; por ahora `src/lib/ipc.ts` usa `invoke` tipado a mano.
-- shadcn/ui, Motion, cmdk y Sonner se agregan cuando se use la primera pieza de cada uno.
+- Los tipos de `src/lib/ipc.ts` se escriben a mano como espejo de `lenz-protocol` (no hay bindings generados).
+- **Estados de agentes por hooks** (trabajando, esperando, terminó): todavía no existen. Hoy los avisos salen de la campana / OSC 9 / OSC 777 de la terminal y del fin del proceso. Antes de editar `~/.claude/settings.json` del usuario para instalar hooks, hay que dejar la decisión en un ADR.
+- Git y worktrees (fase 4) y la revisión de diffs (fase 5) todavía no tienen código.

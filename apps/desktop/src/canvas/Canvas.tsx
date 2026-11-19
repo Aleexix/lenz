@@ -20,10 +20,10 @@ import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import { nodeSize, useCanvasStore } from "@/stores/canvas-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import "./canvas.css";
+import { Toast } from "@/components/ui/Toast";
 import { CanvasBackdrop } from "./CanvasBackdrop";
 import { CanvasDock } from "./CanvasDock";
 import { CanvasEmpty } from "./CanvasEmpty";
-import { CanvasToast } from "./CanvasToast";
 import { CanvasUsage } from "./CanvasUsage";
 import { crispViewport } from "./crisp-viewport";
 import { FocusView } from "./FocusView";
@@ -350,7 +350,7 @@ function FlowCanvas() {
       {nodes.length === 0 && <CanvasEmpty onCreate={createInCenter} />}
       <QuickMenu />
       <FocusView />
-      <CanvasToast />
+      <Toast />
     </div>
   );
 }

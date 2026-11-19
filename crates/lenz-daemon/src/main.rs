@@ -7,11 +7,9 @@
 
 mod canvas_background;
 mod claude_limits;
-mod emulator;
 mod files;
-mod git;
-mod hooks;
 mod ipc;
+mod paste;
 mod pty;
 mod session;
 mod storage;
@@ -52,6 +50,8 @@ fn main() -> anyhow::Result<()> {
         "lenz-daemon iniciado"
     );
 
+    // Limpia las imágenes pegadas viejas sin demorar el arranque.
+    std::thread::spawn(paste::remove_old);
     let daemon = ipc::Daemon::new(build_id);
     let result = runtime.block_on(ipc::serve(daemon.clone()));
     if let Err(e) = &result {

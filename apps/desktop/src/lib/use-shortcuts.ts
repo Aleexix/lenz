@@ -2,7 +2,7 @@ import { useSettingsStore } from "@/stores/settings-store";
 import { type Binding, bindingFor, bindingLabel, matches, type ShortcutAction } from "./shortcuts";
 
 /** Combinación actual de una acción (la del usuario o la de siempre). Se repinta si cambia. */
-export function useBinding(action: ShortcutAction): Binding {
+function useBinding(action: ShortcutAction): Binding {
   return useSettingsStore((s) => bindingFor(s.settings.shortcuts, action));
 }
 

@@ -18,7 +18,6 @@ tauri-build = { version = "2", features = [] }
 lenz-protocol.workspace = true
 tauri = { version = "2", features = [] }
 serde.workspace = true
-serde_json.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "io-util"] }
 tracing.workspace = true
 tauri-plugin-notification = "2"

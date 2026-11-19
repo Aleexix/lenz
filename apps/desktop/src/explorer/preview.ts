@@ -7,7 +7,7 @@ import { extension } from "./paths";
  * relativas que aparecen en un Markdown y cómo convertirlo a HTML seguro.
  */
 
-export type PreviewKind = "markdown" | "image";
+type PreviewKind = "markdown" | "image";
 
 const IMAGE_MIME: Record<string, string> = {
   png: "image/png",

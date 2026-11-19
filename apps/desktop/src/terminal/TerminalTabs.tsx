@@ -5,7 +5,7 @@ import { hasBackend } from "@/lib/ipc";
 import { useShortcutLabel } from "@/lib/use-shortcuts";
 import { tabColor, tabLabel } from "./tab-identity";
 
-export type TerminalTab = {
+type TerminalTab = {
   sessionId: string;
   title: string;
   cwd: string;

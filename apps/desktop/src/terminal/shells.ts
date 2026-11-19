@@ -22,7 +22,7 @@ export const platformShells = (): ShellId[] =>
   isMac ? ["system", "zsh", "bash"] : ["system", "powershell", "cmd", "gitbash"];
 
 /** Comandos que hay que buscar en el PATH para saber qué shells están instaladas. */
-export const SHELL_PROBES = isMac ? ["zsh", "bash"] : ["pwsh", "powershell", "cmd", "git"];
+const SHELL_PROBES = isMac ? ["zsh", "bash"] : ["pwsh", "powershell", "cmd", "git"];
 
 /**
  * Git Bash vive junto a Git: `…\Git\cmd\git.exe` → `…\Git\bin\bash.exe`.

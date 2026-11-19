@@ -32,17 +32,16 @@ import {
 import { t } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec, loadCanvas, type SessionInfo, saveCanvas } from "@/lib/ipc";
 import { useSessionsStore } from "./sessions-store";
+import { showToast } from "./toast-store";
 
 /** Cómo se engancha un nodo nuevo al resto: después de otro, o en medio de una conexión. */
-export type NodeLink = { from?: string; insertOn?: string };
+type NodeLink = { from?: string; insertOn?: string };
 
 /** Nodos que se están arrastrando y el grupo sobre el que caerían. */
 type DragPreview = { ids: string[]; target: string | null };
 
-type Toast = { id: number; text: string };
-
 /** Dónde va el nodo que se elija en el menú rápido. */
-export type MenuPlace =
+type MenuPlace =
   /** Centrado en un punto del lienzo (doble clic, dock). */
   | { kind: "point"; x: number; y: number }
   /** A la derecha de un nodo, conectado a él (el "+" de su salida). */
@@ -62,7 +61,6 @@ type CanvasState = {
   dragPreview: DragPreview | null;
   /** Último viewport, para volver al mismo lugar al cambiar de vista. */
   viewport: Viewport | null;
-  toast: Toast | null;
   menu: Menu | null;
   /** Ya se leyó el lienzo guardado: desde aquí cada cambio se guarda en el daemon. */
   restored: boolean;
@@ -122,7 +120,6 @@ type CanvasState = {
   ) => void;
   setFocus: (id: string | null) => void;
   setViewport: (viewport: Viewport) => void;
-  showToast: (text: string) => void;
   /** Refleja las sesiones del daemon como nodos terminal. */
   syncSessions: (sessions: SessionInfo[]) => void;
 };
@@ -279,7 +276,6 @@ const closing = new Set<string>();
 // Terminales que el lienzo está abriendo. Mientras haya alguna, la sincronización no agrega
 // sesiones nuevas: la que se está abriendo la pone `createTerminal` en su lugar, con su conexión.
 let creatingTerminals = 0;
-let toastSeq = 0;
 
 /** Cierra la sesión de una terminal que sale del lienzo, sin que la sincronización la reviva. */
 function closeTerminal(id: string) {
@@ -314,7 +310,6 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   focusId: null,
   dragPreview: null,
   viewport: null,
-  toast: null,
   menu: null,
   restored: false,
   canUndo: false,
@@ -504,7 +499,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (added.length === 0) return;
     s.record();
     set({ edges: [...s.edges, ...added] });
-    if (added.length > 1) s.showToast(t().canvas.toasts.connectionsCreated(added.length));
+    if (added.length > 1) showToast(t().canvas.toasts.connectionsCreated(added.length));
   },
 
   addNode: async (kind, position, link, launch) => {
@@ -558,7 +553,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const s = get();
     const ids = s.nodes.filter((n) => n.selected && isContent(n)).map((n) => n.id);
     if (ids.length === 0) {
-      s.showToast(t().canvas.toasts.pickToGroup);
+      showToast(t().canvas.toasts.pickToGroup);
       return;
     }
     s.record();
@@ -596,8 +591,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     get().record();
     const squad = get().nodes.find((n) => n.id === squadId);
     set((s) => ({ nodes: s.nodes.filter((n) => n.id !== squadId) }));
-    if (squad && isSquad(squad))
-      get().showToast(t().canvas.toasts.squadUngrouped(squad.data.title));
+    if (squad && isSquad(squad)) showToast(t().canvas.toasts.squadUngrouped(squad.data.title));
   },
 
   removeFromSquads: (ids) => {
@@ -615,7 +609,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         s.dragPreview,
       ),
     }));
-    get().showToast(t().canvas.toasts.ungrouped);
+    showToast(t().canvas.toasts.ungrouped);
   },
 
   setDragPreview: (preview) =>
@@ -644,13 +638,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
     set({ dragPreview: null, nodes: fitSquads(nodes, null) });
     const into = nodes.find((n) => n.id === target);
-    if (into && isSquad(into) && before?.id !== target) s.showToast(`→ ${into.data.title}`);
-    else if (!target && before) s.showToast(t().canvas.toasts.outOf(before.data.title));
+    if (into && isSquad(into) && before?.id !== target) showToast(`→ ${into.data.title}`);
+    else if (!target && before) showToast(t().canvas.toasts.outOf(before.data.title));
   },
 
   setFocus: (id) => set({ focusId: id }),
   setViewport: (viewport) => set({ viewport }),
-  showToast: (text) => set({ toast: { id: ++toastSeq, text } }),
 
   syncSessions: (sessions) => {
     const s = get();
@@ -737,7 +730,7 @@ async function createTerminal(
   }
   const store = useCanvasStore.getState();
   if (!session) {
-    store.showToast(t().canvas.terminal.openFailed);
+    showToast(t().canvas.terminal.openFailed);
   } else if (!store.nodes.some((n) => n.id === session.id) && !closing.has(session.id)) {
     if (recordHistory) store.record();
     const node = terminalNode(session, position);
@@ -779,7 +772,7 @@ function applySnapshot(snapshot: Snapshot, label: string) {
   if (focusId && !useCanvasStore.getState().nodes.some((n) => n.id === focusId)) {
     useCanvasStore.setState({ focusId: null });
   }
-  store.showToast(lost ? t().canvas.toasts.terminalLost(label) : label);
+  showToast(lost ? t().canvas.toasts.terminalLost(label) : label);
 }
 
 // Guardado automático: un momento después del último cambio, el lienzo va al daemon.

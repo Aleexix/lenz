@@ -41,7 +41,7 @@ export function resolveAppearance(settings: AppSettings, dark = systemDark()): A
 }
 
 /** Vuelca la apariencia sobre los tokens de `styles.css`: toda la app cambia sin recargar. */
-export function applyAppearance(appearance: Appearance) {
+function applyAppearance(appearance: Appearance) {
   const { palette: p, terminal: term, accent, mode, terminalAccent } = appearance;
   const root = document.documentElement;
   const vars: Record<string, string> = {

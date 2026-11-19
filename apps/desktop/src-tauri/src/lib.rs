@@ -3,7 +3,6 @@
 
 mod commands;
 mod daemon_client;
-mod paste;
 
 use tauri::Manager;
 
@@ -15,8 +14,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(DaemonClient::new(app.handle().clone()));
-            // Limpia las imágenes pegadas viejas sin demorar el arranque.
-            std::thread::spawn(paste::remove_old);
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = handle.state::<DaemonClient>().warm_up().await {
@@ -53,7 +50,7 @@ pub fn run() {
             commands::agent_usage,
             commands::claude_limits,
             commands::set_claude_statusline,
-            paste::save_pasted_image,
+            commands::save_pasted_image,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Lenz");

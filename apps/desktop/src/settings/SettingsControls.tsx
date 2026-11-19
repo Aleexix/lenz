@@ -151,7 +151,7 @@ export function Stepper({ value, min, max, step = 1, format, onChange, label }: 
   );
 }
 
-export type SelectOption = {
+type SelectOption = {
   value: string;
   label: string;
   /** Texto corto a la derecha, p. ej. el código del idioma. */

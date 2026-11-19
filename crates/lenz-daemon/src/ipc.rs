@@ -380,7 +380,8 @@ fn handle_request(
         | Request::ReadFile { .. }
         | Request::WriteFile { .. }
         | Request::FileModified { .. }
-        | Request::ReadImage { .. }) => file_request(request),
+        | Request::ReadImage { .. }
+        | Request::SavePastedImage { .. }) => file_request(request),
         Request::Shutdown => Response::Ok,
     }
 }
@@ -393,10 +394,11 @@ fn is_file_request(request: &Request) -> bool {
             | Request::WriteFile { .. }
             | Request::FileModified { .. }
             | Request::ReadImage { .. }
+            | Request::SavePastedImage { .. }
     )
 }
 
-/// Explorador y editor (`files.rs`). Bloqueante: se llama desde `spawn_blocking`.
+/// Explorador, editor e imágenes pegadas (`files.rs`, `paste.rs`). Bloqueante: se llama desde `spawn_blocking`.
 fn file_request(request: Request) -> Response {
     let result = match request {
         Request::ListDir { path } => files::list_dir(&path).map(Response::DirEntries),
@@ -412,6 +414,9 @@ fn file_request(request: Request) -> Response {
         },
         Request::FileModified { path } => files::modified(&path).map(Response::Modified),
         Request::ReadImage { path } => files::read_image(&path).map(Response::Bytes),
+        Request::SavePastedImage { bytes, extension } => {
+            crate::paste::save(&bytes, &extension).map(Response::Path)
+        }
         other => Err(anyhow::anyhow!("no es una petición de archivos: {other:?}")),
     };
     result.unwrap_or_else(error)

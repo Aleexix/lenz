@@ -13,7 +13,7 @@ import { t } from "@/i18n/i18n";
 import { isMac } from "@/lib/platform";
 
 /** Cuántas coincidencias hay y en cuál está el cursor (`3 de 12`). */
-export function countMatches(
+function countMatches(
   view: EditorView,
   limit = 10_000,
 ): { current: number; total: number; capped: boolean } | null {

@@ -1,7 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import { t } from "@/i18n/i18n";
 
-export type TerminalNodeData = {
+type TerminalNodeData = {
   title: string;
   /** Id de la sesión en el daemon. */
   sessionId: string;
@@ -9,7 +9,7 @@ export type TerminalNodeData = {
   exitCode: number | null;
 };
 
-export type TaskItem = { id: string; text: string; done: boolean };
+type TaskItem = { id: string; text: string; done: boolean };
 
 export type TaskPriority = "high" | "medium" | "low";
 
@@ -68,7 +68,7 @@ export type ContentKind = ContentNode["type"];
 /** Unión de todos los nodos del lienzo. */
 export type LenzNode = ContentNode | SquadNodeType;
 
-export type FlowEdgeData = {
+type FlowEdgeData = {
   /** Texto propio de la conexión. Sin él se muestra el nombre de la relación según los tipos. */
   label?: string;
 };

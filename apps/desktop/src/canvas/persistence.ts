@@ -37,7 +37,7 @@ type SavedCanvas = {
   viewport: Viewport | null;
 };
 
-export type CanvasSnapshot = { nodes: LenzNode[]; edges: FlowEdge[]; viewport: Viewport | null };
+type CanvasSnapshot = { nodes: LenzNode[]; edges: FlowEdge[]; viewport: Viewport | null };
 
 /** Lo que vale la pena guardar: sin selección, arrastre ni estados de la interfaz. */
 export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): string {

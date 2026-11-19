@@ -30,7 +30,7 @@ export type Reaction = {
   at: number;
 };
 
-export type MascotView = {
+type MascotView = {
   mood: Mood;
   /** Texto del globo. */
   message: string;
