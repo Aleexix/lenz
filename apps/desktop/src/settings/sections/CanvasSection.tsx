@@ -3,7 +3,8 @@ import {
   BACKGROUND_ACCEPT,
   BACKGROUND_LIMITS,
   type BackgroundProblem,
-  MIN_SHARP_WIDTH,
+  backgroundSharpness,
+  screenPixels,
 } from "@/canvas/background-image";
 import { CanvasBackdrop } from "@/canvas/CanvasBackdrop";
 import { useT } from "@/i18n/i18n";
@@ -92,14 +93,7 @@ export function CanvasSection() {
               )}
             </div>
             <p className="m-0 text-[12.5px] text-ice/60">{c.recommended}</p>
-            {background.size && (
-              <p className="m-0 text-[12.5px] text-ice/60">
-                {c.imageSize(background.size.width, background.size.height)}
-                {background.size.width < MIN_SHARP_WIDTH && (
-                  <span className="text-warn"> · {c.lowRes}</span>
-                )}
-              </p>
-            )}
+            {background.size && <SharpnessNote size={background.size} />}
             {problem && (
               <p role="alert" className="m-0 text-[12.5px] text-err">
                 {c.imageErrors[problem]}
@@ -188,5 +182,22 @@ export function CanvasSection() {
         />
       </SettingRow>
     </section>
+  );
+}
+
+const SHARPNESS_TONE = { sharp: "text-ok", soft: "text-warn", blurry: "text-err" } as const;
+
+/** Cuánto mide la imagen, cuánto mide la pantalla y qué tan nítida se verá. */
+function SharpnessNote({ size }: { size: { width: number; height: number } }) {
+  const c = useT().settings.canvas;
+  const screen = screenPixels();
+  const { stretch, level } = backgroundSharpness(size, screen);
+  return (
+    <div className="flex flex-col gap-1 text-[12.5px]">
+      <p className="m-0 text-ice/60">
+        {c.imageSize(size.width, size.height)} · {c.screenSize(screen.width, screen.height)}
+      </p>
+      <p className={`m-0 ${SHARPNESS_TONE[level]}`}>{c.sharpness[level](stretch, screen.width)}</p>
+    </div>
   );
 }

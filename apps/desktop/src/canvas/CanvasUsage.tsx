@@ -1,13 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useT } from "@/i18n/i18n";
-import {
-  agentUsage,
-  type ClaudeLimits,
-  claudeLimits,
-  hasBackend,
-  type LimitWindow,
-  setClaudeStatusline,
-} from "@/lib/ipc";
+import { type ClaudeLimits, type LimitWindow, setClaudeStatusline } from "@/lib/ipc";
+import { useUsagePolling, useUsageStore } from "@/stores/usage-store";
 import { PROVIDERS, ProviderLogo } from "./ProviderLogo";
 import {
   formatTokens,
@@ -15,52 +9,26 @@ import {
   modelName,
   type ProviderUsage,
   resetsIn,
-  startOfToday,
-  summarizeByProvider,
   type Tokens,
   timeAgo,
-  WINDOW_MS,
 } from "./usage-summary";
 
-/** Cada cuánto se vuelve a preguntar al daemon (lee los registros de forma incremental). */
-const REFRESH_MS = 60 * 1000;
-
 /**
- * Uso de los agentes en una esquina del lienzo: una píldora discreta con el logo de cada
- * agente usado, el último modelo y los tokens de las últimas 5 horas. Al pasar el mouse
- * (o con el teclado) muestra el detalle por agente.
+ * Uso de los agentes: una píldora discreta con el logo de cada agente usado, el último modelo y
+ * los tokens de las últimas 5 horas. Al pasar el mouse (o con el teclado) muestra el detalle.
+ *
+ * `canvas`: en la esquina de arriba del lienzo, con el detalle hacia abajo.
+ * `sidebar`: al pie del explorador de la vista Terminal, a todo el ancho y con el detalle hacia arriba.
  */
-export function CanvasUsage() {
+export function CanvasUsage({ placement = "canvas" }: { placement?: "canvas" | "sidebar" }) {
+  const sidebar = placement === "sidebar";
   const t = useT();
-  const [usage, setUsage] = useState<ProviderUsage[]>([]);
-  const [limits, setLimits] = useState<ClaudeLimits | null>(null);
-  const [now, setNow] = useState(Date.now());
-
-  useEffect(() => {
-    if (!hasBackend()) return;
-    let alive = true;
-    const refresh = () => {
-      const at = Date.now();
-      claudeLimits()
-        .then((l) => alive && setLimits(l))
-        .catch(() => alive && setLimits(null));
-      agentUsage(Math.min(startOfToday(at), at - WINDOW_MS))
-        .then((buckets) => {
-          if (!alive) return;
-          setUsage(summarizeByProvider(buckets, at));
-          setNow(at);
-        })
-        .catch(() => alive && setUsage([]));
-    };
-    refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    window.addEventListener("focus", refresh);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
+  const usage = useUsageStore((s) => s.usage);
+  const limits = useUsageStore((s) => s.limits);
+  const now = useUsageStore((s) => s.now);
+  const setLimits = useUsageStore((s) => s.setLimits);
+  const refresh = useUsageStore((s) => s.refresh);
+  useUsagePolling();
 
   // Sin daemon o sin ningún uso registrado, no se muestra nada.
   const latest = usage[0];
@@ -70,11 +38,14 @@ export function CanvasUsage() {
   const names = usage.map((u) => PROVIDERS[u.provider]?.name ?? u.provider).join(", ");
 
   return (
-    <div className="group/usage absolute top-3 left-3 z-[6]">
+    <div className={`group/usage ${sidebar ? "relative" : "absolute top-3 left-3 z-[6]"}`}>
       <button
         type="button"
         aria-label={t.canvas.usage.pillLabel(names, formatTokens(windowTokens))}
-        className="flex items-center gap-2 rounded-full border border-electric-400/15 bg-navy-950/70 py-1 pr-3 pl-1.5 font-mono text-[11px] text-ice/45 backdrop-blur-sm transition-colors hover:border-electric-400/35 hover:text-ice/75 focus-visible:outline-2 focus-visible:outline-electric-400"
+        // Al abrir el detalle se pide lo último, sin esperar a la próxima vuelta.
+        onMouseEnter={refresh}
+        onFocus={refresh}
+        className={`flex items-center gap-2 rounded-full border border-electric-400/15 bg-navy-950/70 py-1 pr-3 pl-1.5 font-mono text-[11px] text-ice/45 backdrop-blur-sm transition-colors hover:border-electric-400/35 hover:text-ice/75 focus-visible:outline-2 focus-visible:outline-electric-400 ${sidebar ? "w-full" : ""}`}
       >
         {/* Un logo por agente usado, superpuestos como avatares. */}
         <span className="flex items-center">
@@ -88,7 +59,9 @@ export function CanvasUsage() {
             </span>
           ))}
         </span>
-        <span className="text-ice/70">{modelName(latest.summary.lastModel)}</span>
+        <span className={`text-ice/70 ${sidebar ? "min-w-0 truncate" : ""}`}>
+          {modelName(latest.summary.lastModel)}
+        </span>
         <span aria-hidden className="text-ice/20">
           ·
         </span>
@@ -99,13 +72,24 @@ export function CanvasUsage() {
             <span aria-hidden className="text-ice/20">
               ·
             </span>
-            <span style={{ color: levelColor(sessionPercent) }}>{Math.round(sessionPercent)}%</span>
+            <span
+              className={sidebar ? "ml-auto" : ""}
+              style={{ color: levelColor(sessionPercent) }}
+            >
+              {Math.round(sessionPercent)}%
+            </span>
           </>
         )}
       </button>
 
       {/* Detalle: aparece al pasar el mouse o al enfocar la píldora. */}
-      <div className="lenz-scroll pointer-events-none invisible absolute top-[calc(100%+8px)] left-0 max-h-[70vh] w-[270px] translate-y-1 overflow-y-auto rounded-xl border border-electric-400/25 bg-navy-900/95 p-3.5 opacity-0 shadow-[0_18px_44px_rgba(0,0,0,0.5)] backdrop-blur-sm transition-[opacity,translate,visibility] group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:translate-y-0 group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:translate-y-0 group-hover/usage:opacity-100 motion-reduce:transition-none">
+      <div
+        className={`lenz-scroll pointer-events-none invisible absolute left-0 max-h-[70vh] w-[270px] overflow-y-auto ${
+          sidebar
+            ? "bottom-[calc(100%+8px)] z-30 -translate-y-1"
+            : "top-[calc(100%+8px)] translate-y-1"
+        } rounded-xl border border-electric-400/25 bg-navy-900/95 p-3.5 opacity-0 shadow-[0_18px_44px_rgba(0,0,0,0.5)] backdrop-blur-sm transition-[opacity,translate,visibility] group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:translate-y-0 group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:translate-y-0 group-hover/usage:opacity-100 motion-reduce:transition-none`}
+      >
         {usage.map((u, i) => (
           <ProviderSection
             key={u.provider}

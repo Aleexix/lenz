@@ -2,8 +2,8 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, DirEntry, FileContent, Request, Response, SessionId, SessionInfo, UsageBucket,
-    PROTOCOL_VERSION,
+    ClaudeLimits, DirEntry, FileContent, GitStatus, Request, Response, SessionId, SessionInfo,
+    UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -174,18 +174,25 @@ pub async fn close_session(client: State<'_, DaemonClient>, session_id: String) 
     client.request(request).await.map(|_| ())
 }
 
-/// Último lienzo guardado en el daemon (JSON), o `None` si no hay.
+/// Último lienzo `canvas` guardado en el daemon (JSON), o `None` si no hay.
 #[tauri::command]
-pub async fn load_canvas(client: State<'_, DaemonClient>) -> CmdResult<Option<String>> {
-    match client.request(Request::LoadCanvas).await? {
+pub async fn load_canvas(
+    client: State<'_, DaemonClient>,
+    canvas: String,
+) -> CmdResult<Option<String>> {
+    match client.request(Request::LoadCanvas { canvas }).await? {
         Response::Canvas { document } => Ok(document),
         other => Err(unexpected(other)),
     }
 }
 
 #[tauri::command]
-pub async fn save_canvas(client: State<'_, DaemonClient>, document: String) -> CmdResult<()> {
-    let request = Request::SaveCanvas { document };
+pub async fn save_canvas(
+    client: State<'_, DaemonClient>,
+    canvas: String,
+    document: String,
+) -> CmdResult<()> {
+    let request = Request::SaveCanvas { canvas, document };
     match client.request(request).await? {
         Response::Ok => Ok(()),
         other => Err(unexpected(other)),
@@ -382,6 +389,18 @@ pub async fn file_modified(
 ) -> CmdResult<Option<i64>> {
     match client.request(Request::FileModified { path }).await? {
         Response::Modified(modified) => Ok(modified),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Estado de git del repositorio de la carpeta del explorador; `None` si no es un repositorio.
+#[tauri::command]
+pub async fn git_status(
+    client: State<'_, DaemonClient>,
+    path: String,
+) -> CmdResult<Option<GitStatus>> {
+    match client.request(Request::GitStatus { path }).await? {
+        Response::GitStatus(status) => Ok(status),
         other => Err(unexpected(other)),
     }
 }

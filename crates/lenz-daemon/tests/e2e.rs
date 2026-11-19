@@ -195,7 +195,14 @@ async fn sessions_survive_client_disconnect() {
     // El lienzo se guarda en SQLite y vuelve igual.
     let mut events = Vec::new();
     assert_eq!(
-        client.call(Request::LoadCanvas, &mut events).await,
+        client
+            .call(
+                Request::LoadCanvas {
+                    canvas: "p-1".into()
+                },
+                &mut events
+            )
+            .await,
         Response::Canvas { document: None }
     );
     let document = r#"{"version":1,"nodes":[]}"#.to_string();
@@ -203,6 +210,7 @@ async fn sessions_survive_client_disconnect() {
         client
             .call(
                 Request::SaveCanvas {
+                    canvas: "p-1".into(),
                     document: document.clone()
                 },
                 &mut events
@@ -211,7 +219,14 @@ async fn sessions_survive_client_disconnect() {
         Response::Ok
     );
     assert_eq!(
-        client.call(Request::LoadCanvas, &mut events).await,
+        client
+            .call(
+                Request::LoadCanvas {
+                    canvas: "p-1".into()
+                },
+                &mut events
+            )
+            .await,
         Response::Canvas {
             document: Some(document)
         }

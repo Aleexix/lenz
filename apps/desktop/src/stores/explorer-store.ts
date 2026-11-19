@@ -1,7 +1,17 @@
 import { create } from "zustand";
+import { buildGitIndex, type GitIndex } from "@/explorer/git-index";
 import { baseName } from "@/explorer/paths";
 import { t } from "@/i18n/i18n";
-import { type DirEntry, fileModified, listDir, pickFolder, readFile, writeFile } from "@/lib/ipc";
+import {
+  type DirEntry,
+  fileModified,
+  gitStatus,
+  listDir,
+  pickFolder,
+  readFile,
+  writeFile,
+} from "@/lib/ipc";
+import { addProject } from "@/projects/project-actions";
 import { EDITOR_FONT } from "@/settings/persistence";
 import { useSettingsStore } from "./settings-store";
 
@@ -27,6 +37,19 @@ export type OpenFile = {
 
 type DirState = DirEntry[] | "loading" | { error: string };
 
+/** Lo que cada proyecto recuerda del explorador y del editor. */
+type ProjectView = {
+  files: OpenFile[];
+  activePath: string | null;
+  expanded: Record<string, boolean>;
+};
+
+const pick = (s: ProjectView): ProjectView => ({
+  files: s.files,
+  activePath: s.activePath,
+  expanded: s.expanded,
+});
+
 type ExplorerState = {
   explorerOpen: boolean;
   /** Contenido de cada carpeta desplegada (por ruta). */
@@ -34,12 +57,20 @@ type ExplorerState = {
   expanded: Record<string, boolean>;
   files: OpenFile[];
   activePath: string | null;
+  /** Archivos abiertos y árbol de los otros proyectos, para volver a ellos como estaban. */
+  byProject: Record<string, ProjectView>;
   /** Fracción del ancho para el editor cuando se ve junto a las terminales. */
   editorRatio: number;
   error: string | null;
+  /** Cambios de git de la carpeta abierta (letras M, U, A… del explorador); `null` si no es un repo. */
+  git: GitIndex | null;
 
   chooseRoot: () => Promise<void>;
-  setRoot: (root: string | null) => void;
+  /**
+   * Cambia al proyecto `to` (carpeta `root`): guarda los archivos abiertos y el árbol del
+   * proyecto `from`, y trae los de `to` como quedaron (con sus cambios sin guardar).
+   */
+  openProject: (from: string, to: string, root: string | null) => void;
   toggleExplorer: () => void;
   toggleDir: (path: string) => Promise<void>;
   refreshDir: (path: string) => Promise<void>;
@@ -59,6 +90,8 @@ type ExplorerState = {
   toggleWrap: () => void;
   /** Vuelve a leer las carpetas abiertas (para ver archivos nuevos o borrados). */
   refreshExpanded: () => Promise<void>;
+  /** Vuelve a preguntar a git qué archivos cambiaron. */
+  refreshGit: () => Promise<void>;
 };
 
 /** Carpeta abierta en el explorador (se guarda en los ajustes del daemon). */
@@ -88,22 +121,45 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   expanded: {},
   files: [],
   activePath: null,
+  byProject: {},
   editorRatio: 0.5,
   error: null,
+  git: null,
 
   chooseRoot: async () => {
     try {
       const picked = await pickFolder(t().explorer.openFolder);
-      if (picked) get().setRoot(picked);
+      if (!picked) return;
+      // Cada carpeta que se abre es un proyecto (o vuelve al que ya la tiene).
+      addProject(picked);
     } catch (error) {
       set({ error: message(error) });
     }
   },
 
-  setRoot: (root) => {
+  openProject: (from, to, root) => {
     useSettingsStore.getState().update({ explorerRoot: root });
-    set({ dirs: {}, expanded: root ? { [root]: true } : {}, explorerOpen: root !== null });
-    if (root) void get().refreshDir(root);
+    set((s) => {
+      const saved = { ...s.byProject, [from]: pick(s) };
+      const next = saved[to] ?? { files: [], activePath: null, expanded: {} };
+      return {
+        byProject: saved,
+        files: next.files,
+        activePath: next.activePath,
+        // La raíz siempre abierta; lo demás, como lo dejó el usuario.
+        expanded: root ? { ...next.expanded, [root]: true } : {},
+        dirs: {},
+        git: null,
+        explorerOpen: root !== null || s.explorerOpen,
+      };
+    });
+    if (root) {
+      // Las carpetas abiertas se vuelven a leer (pudieron cambiar mientras no se veían).
+      for (const [path, open] of Object.entries(get().expanded)) {
+        if (open) void get().refreshDir(path);
+      }
+      void get().refreshGit();
+    }
   },
 
   toggleExplorer: () => set((s) => ({ explorerOpen: !s.explorerOpen })),
@@ -188,6 +244,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
           saveError: null,
         }),
       }));
+      void get().refreshGit();
     } catch (error) {
       // Permisos, disco lleno…: no es un conflicto, y los cambios siguen en el editor.
       set((s) => ({ files: patchFile(s.files, path, { saveError: message(error) }) }));
@@ -271,15 +328,29 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
     const open = Object.entries(expanded)
       .filter(([path, isOpen]) => isOpen && Array.isArray(dirs[path]))
       .map(([path]) => path);
-    await Promise.all(open.map((path) => get().refreshDir(path)));
+    await Promise.all([...open.map((path) => get().refreshDir(path)), get().refreshGit()]);
+  },
+
+  refreshGit: async () => {
+    const root = currentRoot();
+    if (!root) return;
+    try {
+      const status = await gitStatus(root);
+      // Si mientras tanto se eligió otra carpeta, esta respuesta ya no sirve.
+      if (currentRoot() !== root) return;
+      set({ git: status ? buildGitIndex(status) : null });
+    } catch {
+      // Sin daemon o git falló: se reintenta en la próxima actualización.
+    }
   },
 }));
 
 /** Abre el explorador en la carpeta guardada (al cargar los ajustes, o si cambia). */
 export function restoreExplorerRoot() {
   const root = currentRoot();
-  const { dirs, refreshDir } = useExplorerStore.getState();
+  const { dirs, refreshDir, refreshGit } = useExplorerStore.getState();
   if (!root || dirs[root]) return;
   useExplorerStore.setState((s) => ({ expanded: { ...s.expanded, [root]: true } }));
   void refreshDir(root);
+  void refreshGit();
 }

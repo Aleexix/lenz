@@ -1,4 +1,4 @@
-//! Persistencia en SQLite (`rusqlite`). Por ahora guarda el lienzo y los ajustes como documentos JSON
+//! Persistencia en SQLite (`rusqlite`). Guarda los lienzos (uno por proyecto) y los ajustes como documentos JSON
 //! (ver `docs/adr/0002-lienzo-en-sqlite.md`). Migraciones en `crates/lenz-daemon/migrations/`.
 
 use std::{
@@ -18,9 +18,6 @@ const MIGRATIONS: &[&str] = &[
 
 /// Por ahora hay un solo documento de ajustes.
 const APP_SETTINGS: &str = "app";
-
-/// Por ahora hay un solo lienzo.
-const MAIN_CANVAS: &str = "main";
 
 pub struct Storage {
     conn: Mutex<Connection>,
@@ -58,23 +55,24 @@ impl Storage {
         })
     }
 
-    pub fn load_canvas(&self) -> anyhow::Result<Option<String>> {
+    /// Lienzo `id` (el id del proyecto; `"main"` es el de antes de los proyectos).
+    pub fn load_canvas(&self, id: &str) -> anyhow::Result<Option<String>> {
         let conn = self.conn.lock().unwrap();
         Ok(conn
             .query_row(
                 "SELECT document FROM canvas WHERE id = ?1",
-                params![MAIN_CANVAS],
+                params![id],
                 |r| r.get(0),
             )
             .optional()?)
     }
 
-    pub fn save_canvas(&self, document: &str) -> anyhow::Result<()> {
+    pub fn save_canvas(&self, id: &str, document: &str) -> anyhow::Result<()> {
         let now = now_ms();
         self.conn.lock().unwrap().execute(
             "INSERT INTO canvas (id, document, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at",
-            params![MAIN_CANVAS, document, now],
+            params![id, document, now],
         )?;
         Ok(())
     }
@@ -114,11 +112,22 @@ mod tests {
     #[test]
     fn canvas_roundtrip() {
         let storage = Storage::in_memory().unwrap();
-        assert_eq!(storage.load_canvas().unwrap(), None);
-        storage.save_canvas(r#"{"v":1}"#).unwrap();
-        storage.save_canvas(r#"{"v":2}"#).unwrap();
+        assert_eq!(storage.load_canvas("main").unwrap(), None);
+        storage.save_canvas("main", r#"{"v":1}"#).unwrap();
+        storage.save_canvas("main", r#"{"v":2}"#).unwrap();
         assert_eq!(
-            storage.load_canvas().unwrap().as_deref(),
+            storage.load_canvas("main").unwrap().as_deref(),
+            Some(r#"{"v":2}"#)
+        );
+        // Cada proyecto tiene el suyo.
+        storage.save_canvas("p-1", r#"{"v":9}"#).unwrap();
+        assert_eq!(
+            storage.load_canvas("p-1").unwrap().as_deref(),
+            Some(r#"{"v":9}"#)
+        );
+        assert_eq!(storage.load_canvas("p-2").unwrap(), None);
+        assert_eq!(
+            storage.load_canvas("main").unwrap().as_deref(),
             Some(r#"{"v":2}"#)
         );
     }

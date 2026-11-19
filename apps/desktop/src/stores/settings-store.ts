@@ -12,6 +12,8 @@ type SettingsState = {
   settings: AppSettings;
   /** Lo que el usuario cambió antes de que llegaran los ajustes del daemon: no se pisa. */
   changed: Partial<AppSettings>;
+  /** Ya se intentó traer los ajustes del daemon (con o sin éxito). */
+  loaded: boolean;
   /** Trae los ajustes guardados en el daemon. */
   restore: () => Promise<void>;
   /** Cambia uno o más ajustes y los guarda en el daemon. */
@@ -21,15 +23,17 @@ type SettingsState = {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   changed: {},
+  loaded: false,
 
   restore: async () => {
     if (!hasBackend()) return;
     try {
       const document = await loadSettings();
-      if (!document) return;
-      set({ settings: { ...parseSettings(document), ...get().changed } });
+      if (document) set({ settings: { ...parseSettings(document), ...get().changed } });
     } catch (error) {
       console.warn("load_settings", error);
+    } finally {
+      set({ loaded: true });
     }
   },
 

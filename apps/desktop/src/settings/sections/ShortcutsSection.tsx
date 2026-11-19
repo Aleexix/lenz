@@ -43,7 +43,6 @@ export function ShortcutsSection() {
     terminalClose: s.terminalClose,
     terminalNext: s.terminalNext,
     terminalPrevious: s.terminalPrevious,
-    terminalSearch: s.terminalSearch,
     terminalExplorer: s.terminalExplorer,
   };
 

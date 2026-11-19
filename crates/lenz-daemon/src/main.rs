@@ -8,6 +8,7 @@
 mod canvas_background;
 mod claude_limits;
 mod files;
+mod git;
 mod ipc;
 mod paste;
 mod pty;

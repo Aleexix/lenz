@@ -319,12 +319,14 @@ fn handle_request(
                 not_found(&session)
             }
         }
-        Request::LoadCanvas => match storage(daemon).and_then(Storage::load_canvas) {
-            Ok(document) => Response::Canvas { document },
-            Err(e) => error(e),
-        },
-        Request::SaveCanvas { document } => {
-            match storage(daemon).and_then(|s| s.save_canvas(&document)) {
+        Request::LoadCanvas { canvas } => {
+            match storage(daemon).and_then(|s| s.load_canvas(&canvas)) {
+                Ok(document) => Response::Canvas { document },
+                Err(e) => error(e),
+            }
+        }
+        Request::SaveCanvas { canvas, document } => {
+            match storage(daemon).and_then(|s| s.save_canvas(&canvas, &document)) {
                 Ok(()) => Response::Ok,
                 Err(e) => error(e),
             }
@@ -380,6 +382,7 @@ fn handle_request(
         | Request::ReadFile { .. }
         | Request::WriteFile { .. }
         | Request::FileModified { .. }
+        | Request::GitStatus { .. }
         | Request::ReadImage { .. }
         | Request::SavePastedImage { .. }) => file_request(request),
         Request::Shutdown => Response::Ok,
@@ -393,12 +396,13 @@ fn is_file_request(request: &Request) -> bool {
             | Request::ReadFile { .. }
             | Request::WriteFile { .. }
             | Request::FileModified { .. }
+            | Request::GitStatus { .. }
             | Request::ReadImage { .. }
             | Request::SavePastedImage { .. }
     )
 }
 
-/// Explorador, editor e imágenes pegadas (`files.rs`, `paste.rs`). Bloqueante: se llama desde `spawn_blocking`.
+/// Explorador, editor, git e imágenes pegadas (`files.rs`, `git.rs`, `paste.rs`). Bloqueante: se llama desde `spawn_blocking`.
 fn file_request(request: Request) -> Response {
     let result = match request {
         Request::ListDir { path } => files::list_dir(&path).map(Response::DirEntries),
@@ -413,6 +417,7 @@ fn file_request(request: Request) -> Response {
             Err(e) => Err(e),
         },
         Request::FileModified { path } => files::modified(&path).map(Response::Modified),
+        Request::GitStatus { path } => crate::git::status(&path).map(Response::GitStatus),
         Request::ReadImage { path } => files::read_image(&path).map(Response::Bytes),
         Request::SavePastedImage { bytes, extension } => {
             crate::paste::save(&bytes, &extension).map(Response::Path)

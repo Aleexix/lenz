@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useT } from "@/i18n/i18n";
 import { type DropZone, type Rect, type SplitPath, zoneRect } from "./pane-layout";
 
@@ -75,9 +75,10 @@ export function Splitters({
                 : { left: `${at.x * 100}%`, top: `${at.y * 100}%`, width: `${at.w * 100}%` }
             }
           >
+            {/* Siempre visible (como en Orca): se nota dónde termina cada panel. */}
             <span
-              className={`rounded-full bg-navy-800 transition-colors group-hover:bg-electric-400 motion-reduce:transition-none ${
-                s.dir === "row" ? "h-full w-px" : "h-px w-full"
+              className={`bg-electric-400/25 transition-colors group-hover:bg-electric-400 motion-reduce:transition-none ${
+                s.dir === "row" ? "h-full w-px group-hover:w-0.5" : "h-px w-full group-hover:h-0.5"
               }`}
             />
           </div>
@@ -92,25 +93,23 @@ export function DropPreview({
   target,
   zone,
   reorder,
-  number,
-  dot,
+  icon,
   title,
   x,
   y,
 }: {
   target: Rect | null;
   zone: DropZone | null;
-  /** Está sobre la barra de pestañas (reordenar). */
+  /** Está sobre una barra de pestañas (mover ahí). */
   reorder: boolean;
-  number: number;
-  /** Clase del color de la sesión. */
-  dot: string;
+  /** Ícono de la pestaña (shell o agente). */
+  icon: ReactNode;
   title: string;
   x: number;
   y: number;
 }) {
   const t = useT().terminal.split;
-  const label = reorder ? t.moveHere : zone === "center" ? t.replace : zone ? t.split : t.dropHint;
+  const label = reorder || zone === "center" ? t.moveHere : zone ? t.split : t.dropHint;
   return (
     <>
       {target && zone && (
@@ -125,11 +124,7 @@ export function DropPreview({
         className="pointer-events-none fixed z-50 flex -rotate-2 items-center gap-2 rounded-md border border-electric-400/60 bg-navy-900/95 px-2 py-1 font-mono text-ice text-xs shadow-electric-400/20 shadow-xl"
         style={{ left: x + 14, top: y + 14 }}
       >
-        <span
-          className={`flex h-4 min-w-4 items-center justify-center rounded px-0.5 font-semibold text-[10px] text-navy-975 ${dot}`}
-        >
-          {number}
-        </span>
+        {icon}
         <span className="max-w-48 truncate">{title}</span>
         <span className="text-ice/45">· {label}</span>
       </div>

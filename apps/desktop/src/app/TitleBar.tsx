@@ -14,7 +14,7 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region
-      className="absolute inset-x-0 top-0 z-20 flex h-11 select-none items-start justify-end"
+      className="absolute inset-x-0 top-0 z-20 flex h-11 select-none items-center justify-end"
     >
       {!isMac && <WindowControls />}
     </header>

@@ -1,57 +1,104 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { dropOnPane, leaf, leaves } from "@/terminal/pane-layout";
+import { leaves } from "@/terminal/pane-layout";
+import { activeSession, emptyGroups } from "@/terminal/tab-groups";
 import { useWorkspaceStore } from "./workspace-store";
 
 const state = () => useWorkspaceStore.getState();
+const tabsOf = (groupId: string) => state().groups[groupId]?.tabs;
 
 describe("pestañas de la vista Terminal", () => {
   beforeEach(() => {
-    useWorkspaceStore.setState({ tabs: [], activeSessionId: null, layout: null });
+    useWorkspaceStore.setState({
+      ...emptyGroups(),
+      providers: {},
+      project: "",
+      byProject: {},
+      assigned: {},
+    });
   });
 
-  it("suma las sesiones nuevas al final sin cambiar el orden elegido", () => {
+  it("suma las sesiones nuevas al final del grupo con el foco, sin cambiar el orden elegido", () => {
     state().syncTabs(["a", "b", "c"]);
-    state().moveTab("c", 0);
-    expect(state().tabs).toEqual(["c", "a", "b"]);
+    state().moveTab("c", "g0", 0);
+    expect(tabsOf("g0")).toEqual(["c", "a", "b"]);
     state().syncTabs(["a", "b", "c", "d"]);
-    expect(state().tabs).toEqual(["c", "a", "b", "d"]);
-  });
-
-  it("sin pestaña activa elige la última", () => {
-    state().syncTabs(["a", "b"]);
-    expect(state().activeSessionId).toBe("b");
+    expect(tabsOf("g0")).toEqual(["c", "a", "b", "d"]);
   });
 
   it("al cerrarse la activa pasa a la vecina", () => {
     state().syncTabs(["a", "b", "c"]);
-    state().setActiveSession("b");
+    state().selectTab("b");
     state().syncTabs(["a", "c"]);
-    expect(state().activeSessionId).toBe("c");
+    expect(activeSession(state())).toBe("c");
     state().syncTabs(["a"]);
-    expect(state().activeSessionId).toBe("a");
+    expect(activeSession(state())).toBe("a");
     state().syncTabs([]);
-    expect(state().activeSessionId).toBeNull();
+    expect(activeSession(state())).toBeNull();
   });
 
   it("mueve una pestaña hacia adelante y hacia atrás", () => {
     state().syncTabs(["a", "b", "c", "d"]);
-    state().moveTab("a", 3);
-    expect(state().tabs).toEqual(["b", "c", "a", "d"]);
-    state().moveTab("d", 0);
-    expect(state().tabs).toEqual(["d", "b", "c", "a"]);
-    state().moveTab("b", 4);
-    expect(state().tabs).toEqual(["d", "c", "a", "b"]);
+    state().moveTab("a", "g0", 3);
+    expect(tabsOf("g0")).toEqual(["b", "c", "a", "d"]);
+    state().moveTab("d", "g0", 0);
+    expect(tabsOf("g0")).toEqual(["d", "b", "c", "a"]);
+    state().moveTab("b", "g0", 4);
+    expect(tabsOf("g0")).toEqual(["d", "c", "a", "b"]);
   });
 
-  it("saca de la vista dividida las sesiones que terminan", () => {
-    state().syncTabs(["a", "b", "c"]);
-    const two = dropOnPane(leaf("a"), "a", "b", "right");
-    state().setLayout(dropOnPane(two, "b", "c", "bottom"));
+  it("dividir crea un grupo con la pestaña, y las nuevas se abren en el grupo con el foco", () => {
     state().syncTabs(["a", "b"]);
-    const layout = state().layout;
-    expect(layout && leaves(layout)).toEqual(["a", "b"]);
-    // Con un solo panel ya no es vista dividida.
+    state().splitWithTab("b", "g0", "right");
+    expect(leaves(state().layout)).toEqual(["g0", "g1"]);
+    expect(tabsOf("g0")).toEqual(["a"]);
+    expect(tabsOf("g1")).toEqual(["b"]);
+    expect(state().focus).toBe("g1");
+    state().syncTabs(["a", "b", "c"]);
+    expect(tabsOf("g1")).toEqual(["b", "c"]);
+  });
+
+  it("no divide un grupo con una sola pestaña sobre sí mismo", () => {
     state().syncTabs(["a"]);
-    expect(state().layout).toBeNull();
+    state().splitWithTab("a", "g0", "right");
+    expect(leaves(state().layout)).toEqual(["g0"]);
+  });
+
+  it("un grupo que se queda sin pestañas sale de la vista dividida", () => {
+    state().syncTabs(["a", "b"]);
+    state().splitWithTab("b", "g0", "bottom");
+    state().syncTabs(["a"]);
+    expect(leaves(state().layout)).toEqual(["g0"]);
+    expect(state().focus).toBe("g0");
+  });
+
+  it("unir un grupo pasa sus pestañas al vecino sin cerrarlas", () => {
+    state().syncTabs(["a", "b", "c"]);
+    state().splitWithTab("c", "g0", "right");
+    state().mergeGroup("g1");
+    expect(leaves(state().layout)).toEqual(["g0"]);
+    expect(tabsOf("g0")).toEqual(["a", "b", "c"]);
+    expect(activeSession(state())).toBe("c");
+  });
+
+  it("recorre las pestañas del grupo con el foco", () => {
+    state().syncTabs(["a", "b", "c"]);
+    state().selectTab("c");
+    state().cycleTab(1);
+    expect(activeSession(state())).toBe("a");
+    state().cycleTab(-1);
+    expect(activeSession(state())).toBe("c");
+  });
+
+  it("cambiar de proyecto no olvida el agente de las sesiones de los otros proyectos", () => {
+    state().syncTabs(["a"]);
+    state().setProvider("a", "claude");
+    state().switchProject("p-2");
+    state().syncTabs(["b"]);
+    expect(state().providers.a).toBe("claude");
+    state().switchProject("");
+    expect(state().groups.g0?.tabs).toEqual(["a"]);
+    // Solo cuando la sesión deja de existir.
+    state().forget(["b"]);
+    expect(state().providers.a).toBeUndefined();
   });
 });

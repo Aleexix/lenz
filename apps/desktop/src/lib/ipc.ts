@@ -117,10 +117,11 @@ export const setClaudeStatusline = (enabled: boolean) =>
   invoke<ClaudeLimits>("set_claude_statusline", { enabled });
 
 /** Último lienzo guardado en el daemon (JSON), o `null` si nunca se guardó. */
-export const loadCanvas = () => invoke<string | null>("load_canvas");
+export const loadCanvas = (canvas: string) => invoke<string | null>("load_canvas", { canvas });
 
 /** Guarda el lienzo completo en el daemon (SQLite). */
-export const saveCanvas = (document: string) => invoke<void>("save_canvas", { document });
+export const saveCanvas = (canvas: string, document: string) =>
+  invoke<void>("save_canvas", { canvas, document });
 
 /** Ajustes guardados en el daemon (JSON), o `null` si nunca se guardaron. */
 /** Imagen de fondo del lienzo guardada en el daemon, o `null` si no hay. */
@@ -227,6 +228,18 @@ export const writeFile = (path: string, text: string, expectedModified: number |
 
 /** Fecha de modificación en disco, o `null` si el archivo ya no existe. */
 export const fileModified = (path: string) => invoke<number | null>("file_modified", { path });
+
+/** Espejo de `lenz_protocol::GitChange`. */
+export type GitChange = "modified" | "added" | "untracked" | "deleted" | "conflict";
+
+/** Espejo de `lenz_protocol::GitStatus`: rutas relativas a `root`, con `/`. */
+export type GitStatus = {
+  root: string;
+  files: { path: string; change: GitChange }[];
+};
+
+/** Estado de git del repositorio de la carpeta, o `null` si no es un repositorio. */
+export const gitStatus = (path: string) => invoke<GitStatus | null>("git_status", { path });
 
 /** Bytes de una imagen para la vista previa (llegan como `ArrayBuffer`, sin pasar por JSON). */
 export const readImage = (path: string) => invoke<ArrayBuffer>("read_image", { path });

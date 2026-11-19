@@ -35,7 +35,6 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
   const [spin, setSpin] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const keys = {
-    search: useShortcutLabel("terminalSearch"),
     next: useShortcutLabel("terminalNext"),
     settings: useShortcutLabel("openSettings"),
     paste: modLabel("V"),

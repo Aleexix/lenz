@@ -9,6 +9,7 @@ import { hasBackend } from "@/lib/ipc";
 import { isMac } from "@/lib/platform";
 import type { ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
+import { ProjectRail } from "@/projects/ProjectRail";
 import { SettingsScreen } from "@/settings/SettingsScreen";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore, type WorkspaceView } from "@/stores/workspace-store";
@@ -92,6 +93,8 @@ export function Workspace() {
           <RailButton item={SETTINGS_VIEW} on={view === "settings"} onSelect={setView} iconOnly />
         </nav>
 
+        {/* El rail de proyectos es el mismo en Terminal y en Lienzo: un proyecto, sus dos vistas. */}
+        {view !== "settings" && <ProjectRail />}
         <main className="relative min-w-0 flex-1">
           {view === "terminal" && <TerminalScreen />}
           {view === "canvas" && <Canvas />}

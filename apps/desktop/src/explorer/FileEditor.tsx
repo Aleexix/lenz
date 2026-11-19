@@ -9,6 +9,8 @@ import { EDITOR_FONT, type MarkdownView } from "@/settings/persistence";
 import { isDirty, type OpenFile, useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { languageFor, lenzEditorExtensions, wrapCompartment, wrapExtension } from "./editor-setup";
+import { FileIcon, FolderIcon } from "./file-icons";
+import { markdownLivePreview } from "./markdown-live";
 import { ImagePreview, MarkdownPreview } from "./PreviewPanes";
 import { extension, relativePath } from "./paths";
 import { previewKind } from "./preview";
@@ -16,17 +18,10 @@ import { previewKind } from "./preview";
 /** Cada cuánto se mira si el archivo abierto cambió en disco (p. ej. lo editó un agente). */
 const DISK_CHECK_MS = 2000;
 
-const MD_MODES: MarkdownView[] = ["code", "split", "preview"];
-
-type FileEditorProps = {
-  /** Escribe `@ruta` en la terminal activa (sin enviarlo). */
-  onMention: (relative: string) => void;
-  /** Nombre de la terminal que recibiría la mención (para mostrarlo), o `null` si no hay. */
-  sessionTitle: string | null;
-};
+const MD_MODES: MarkdownView[] = ["code", "preview"];
 
 /** Pestañas de archivos abiertos y el editor (CodeMirror 6) del activo. */
-export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
+export function FileEditor() {
   const t = useT().explorer;
   const files = useExplorerStore((s) => s.files);
   const activePath = useExplorerStore((s) => s.activePath);
@@ -81,28 +76,30 @@ export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
       className="flex h-full min-w-0 flex-col"
       onKeyDownCapture={onKeyDownCapture}
     >
+      {/* Pestañas de archivos, como las de las terminales (estilo Orca). */}
       <div
         role="tablist"
         aria-label={t.openFiles}
-        className="flex h-8 flex-none items-end gap-0.5 overflow-x-auto border-navy-800 border-b px-1 [scrollbar-width:none]"
+        className="flex h-[34px] flex-none items-stretch overflow-x-auto border-navy-800 border-b bg-navy-975 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {files.map((f) => (
+        {files.map((f, i) => (
           <FileTab
             key={f.path}
             file={f}
+            last={i === files.length - 1}
             selected={f.path === activePath}
+            single={files.length === 1}
             onSelect={() => setActive(f.path)}
             onClose={() => closeFile(f.path)}
           />
         ))}
       </div>
 
-      <div className="flex h-7 flex-none items-center gap-1.5 border-navy-800 border-b px-2.5 font-mono text-[11px] text-ice/50">
-        <span className="min-w-0 flex-1 truncate" title={active.path}>
-          {relative}
-        </span>
+      {/* Ruta del archivo (carpetas › archivo) y las herramientas del tipo de archivo. */}
+      <div className="flex h-8 flex-none items-center gap-1.5 border-navy-800 border-b bg-navy-950 pr-2 pl-3 text-[12px] text-ice/55">
+        <Breadcrumb relative={relative} title={active.path} />
         {kind === "markdown" && active.text !== null && (
-          <fieldset className="m-0 mr-1 flex flex-none items-center rounded-md border border-navy-800 p-px">
+          <fieldset className="m-0 mr-1 flex flex-none items-center gap-px rounded-md border border-navy-800 bg-navy-975 p-0.5">
             <legend className="sr-only">{t.mdView(toggleKeys)}</legend>
             {MD_MODES.map((id) => (
               <button
@@ -111,9 +108,9 @@ export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
                 aria-pressed={mdMode === id}
                 title={`${t.mdModes[id].title} (${t.toggles(toggleKeys)})`}
                 onClick={() => setMdMode(id)}
-                className={`cursor-pointer rounded border-0 px-1.5 py-px text-[10.5px] ${
+                className={`cursor-pointer rounded border-0 px-2 py-0.5 text-[11px] ${
                   mdMode === id
-                    ? "bg-electric-600/30 text-ice"
+                    ? "bg-navy-800 text-ice"
                     : "bg-transparent text-inherit hover:text-ice"
                 }`}
               >
@@ -144,7 +141,7 @@ export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
               type="button"
               title={`${t.fontSize(EDITOR_FONT.normal)} (${mod}0)`}
               onClick={() => zoom(0)}
-              className="w-7 cursor-pointer rounded border-0 bg-transparent text-center text-inherit tabular-nums hover:bg-navy-800 hover:text-ice"
+              className="w-7 cursor-pointer rounded border-0 bg-transparent text-center font-mono text-[11px] text-inherit tabular-nums hover:bg-navy-800 hover:text-ice"
             >
               {fontSize}
             </button>
@@ -160,15 +157,6 @@ export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
             </ToolButton>
           </>
         )}
-        <button
-          type="button"
-          disabled={!sessionTitle}
-          onClick={() => onMention(relative)}
-          title={sessionTitle ? t.mentionHint(relative, sessionTitle) : t.mentionNoSession}
-          className="ml-1 flex flex-none cursor-pointer items-center gap-1 rounded-md border border-electric-400/30 bg-electric-600/10 px-2 py-0.5 text-electric-400 transition-colors hover:border-electric-400 hover:bg-electric-600/25 disabled:cursor-default disabled:opacity-40 motion-reduce:transition-none"
-        >
-          {t.mention}
-        </button>
       </div>
 
       {active.conflict && (
@@ -192,7 +180,7 @@ export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
         </p>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 bg-navy-950">
         {showImage ? (
           <div className="min-w-0 flex-1">
             {/* `key`: otra imagen empieza de cero (sin el tamaño ni el zoom de la anterior). */}
@@ -209,9 +197,7 @@ export function FileEditor({ onMention, sessionTitle }: FileEditorProps) {
               <CodeView file={active} fontSize={fontSize} wrap={wrap} />
             </div>
             {showMd && (
-              <div
-                className={`min-w-0 flex-1 bg-navy-950/60 ${showCode ? "border-navy-800 border-l" : ""}`}
-              >
+              <div className="min-w-0 flex-1 bg-navy-950/60">
                 <MarkdownPreview
                   text={active.text}
                   path={active.path}
@@ -248,7 +234,7 @@ function ToolButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-5 min-w-6 cursor-pointer items-center justify-center rounded border-0 px-1 hover:bg-navy-800 hover:text-ice disabled:cursor-default disabled:opacity-30 ${
+      className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded border-0 px-1 font-mono text-[11px] hover:bg-navy-800 hover:text-ice disabled:cursor-default disabled:opacity-30 ${
         pressed ? "bg-electric-600/25 text-ice" : "bg-transparent text-inherit"
       }`}
     >
@@ -257,14 +243,54 @@ function ToolButton({
   );
 }
 
+/** Carpetas › archivo, con sus íconos (como la barra de ruta de VS Code y Orca). */
+function Breadcrumb({ relative, title }: { relative: string; title: string }) {
+  const parts = relative.split("/").filter(Boolean);
+  const file = parts.pop() ?? relative;
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" title={title}>
+      {parts.map((part, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: la ruta no cambia de orden.
+        <span key={i} className="flex flex-none items-center gap-1">
+          <FolderIcon name={part} open={false} />
+          <span className="whitespace-nowrap">{part}</span>
+          <svg
+            width="10"
+            height="10"
+            viewBox="0 0 10 10"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="text-ice/35"
+          >
+            <path d="M3.5 2l3 3-3 3" />
+          </svg>
+        </span>
+      ))}
+      <span className="flex min-w-0 items-center gap-1.5 text-ice">
+        <FileIcon name={file} />
+        <span className="truncate">{file}</span>
+      </span>
+    </span>
+  );
+}
+
 function FileTab({
   file,
+  last,
   selected,
+  single,
   onSelect,
   onClose,
 }: {
   file: OpenFile;
+  last: boolean;
   selected: boolean;
+  /** Con un solo archivo no hace falta la línea de la pestaña activa. */
+  single: boolean;
   onSelect: () => void;
   onClose: () => void;
 }) {
@@ -272,11 +298,9 @@ function FileTab({
   const dirty = isDirty(file);
   return (
     <div
-      className={`group flex h-7 max-w-48 flex-none items-center rounded-t-md border border-b-0 font-mono text-[11.5px] ${
-        selected
-          ? "border-navy-800 bg-navy-900/80 text-ice"
-          : "border-transparent text-ice/50 hover:text-ice"
-      }`}
+      className={`group relative flex w-[200px] min-w-[120px] max-w-[200px] flex-[0_1_200px] items-center text-[12.5px] ${
+        last ? "" : "border-navy-800 border-r"
+      } ${selected ? "bg-navy-900/70 text-ice" : "text-ice/60 hover:bg-ice/[0.03] hover:text-ice"}`}
     >
       <button
         type="button"
@@ -284,20 +308,41 @@ function FileTab({
         aria-selected={selected}
         title={file.path}
         onClick={onSelect}
-        className="h-full min-w-0 cursor-pointer truncate border-0 bg-transparent pr-1 pl-2.5 text-inherit"
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent pr-1 pl-3 text-left text-inherit focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-electric-400"
       >
-        {file.name}
+        <FileIcon name={file.name} />
+        <span className="truncate">{file.name}</span>
       </button>
       <button
         type="button"
         aria-label={dirty ? t.closeDirty(file.name) : t.close(file.name)}
         title={dirty ? t.closeDirtyHint : t.closeHint}
         onClick={onClose}
-        className="flex size-5 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/40 hover:text-ice"
+        className={`mr-2 flex size-[18px] flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/55 hover:bg-ice/10 hover:text-ice focus-visible:opacity-100 ${
+          selected || dirty ? "" : "opacity-0 group-hover:opacity-100"
+        }`}
       >
-        {dirty ? <span className="size-2 rounded-full bg-amber-400 group-hover:hidden" /> : null}
-        <span className={dirty ? "hidden group-hover:inline" : ""}>×</span>
+        {dirty ? <span className="size-2 rounded-full bg-warn group-hover:hidden" /> : null}
+        <svg
+          width="9"
+          height="9"
+          viewBox="0 0 10 10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          aria-hidden="true"
+          className={dirty ? "hidden group-hover:block" : ""}
+        >
+          <path d="M2 2l6 6M8 2L2 8" />
+        </svg>
       </button>
+      {selected && !single && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-electric-400"
+        />
+      )}
     </div>
   );
 }
@@ -314,6 +359,8 @@ function CodeView({ file, fontSize, wrap }: { file: OpenFile; fontSize: number; 
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const states = useRef(new Map<string, EditorState>());
+  /** Archivos cuyo estado ya tiene su lenguaje (resaltado) aplicado. */
+  const withLanguage = useRef(new Set<string>());
   const pathRef = useRef(file.path);
   const wrapRef = useRef(wrap);
   wrapRef.current = wrap;
@@ -359,6 +406,8 @@ function CodeView({ file, fontSize, wrap }: { file: OpenFile; fontSize: number; 
             },
             wrapRef.current,
           ),
+          // Un Markdown se edita con formato, como en Obsidian.
+          previewKind(file.path) === "markdown" ? markdownLivePreview() : [],
           EditorView.updateListener.of((update) => {
             if (update.docChanged) editText(pathRef.current, update.state.doc.toString());
           }),
@@ -369,11 +418,14 @@ function CodeView({ file, fontSize, wrap }: { file: OpenFile; fontSize: number; 
     view.dispatch({ effects: wrapCompartment.reconfigure(wrapExtension(wrapRef.current)) });
     view.focus();
 
-    if (known) return;
+    // Por el estado guardado, no por `known`: en desarrollo React monta dos veces y la primera
+    // carga se cancela antes de aplicar el lenguaje.
+    if (withLanguage.current.has(file.path)) return;
     let cancelled = false;
     void languageFor(file.name).then((ext) => {
       if (cancelled || !ext || pathRef.current !== file.path) return;
       viewRef.current?.dispatch({ effects: language.reconfigure(ext) });
+      withLanguage.current.add(file.path);
     });
     return () => {
       cancelled = true;

@@ -20,7 +20,6 @@ export type ShortcutAction =
   | "terminalClose"
   | "terminalNext"
   | "terminalPrevious"
-  | "terminalSearch"
   | "terminalExplorer";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
@@ -39,7 +38,7 @@ const bind = (key: string, mods: Partial<Omit<Binding, "key">> = {}): Binding =>
  * Acciones en el orden de Ajustes. `global` funciona en toda la app y `terminal` en la vista
  * Terminal: las dos exigen Mod o Alt, porque sin modificador la tecla es de lo que se escribe.
  *
- * En la vista Terminal, Windows suma Shift: `Ctrl+T/W/F` son teclas que usan los programas de la
+ * En la vista Terminal, Windows suma Shift: `Ctrl+T/W` son teclas que usan los programas de la
  * terminal (borrar palabra, avanzar un carácter…). En macOS Cmd nunca llega a la terminal.
  * Para cambiar de pestaña, `Ctrl+Tab` en Windows y `Cmd+Alt+←/→` en macOS (Cmd+Tab es del sistema).
  */
@@ -65,7 +64,6 @@ export const SHORTCUTS: readonly {
       ? bind("ArrowLeft", { mod: true, alt: true })
       : bind("Tab", { mod: true, shift: true }),
   },
-  { action: "terminalSearch", scope: "terminal", binding: bind("f", { mod: true, shift: !isMac }) },
   { action: "terminalExplorer", scope: "terminal", binding: bind("e", { mod: true, shift: true }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },

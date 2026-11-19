@@ -1,4 +1,4 @@
-# Lenz — Tecnologías y arquitectura
+# Lenz — Tecnologías y arquitectura.
 
 > Documento base para la reescritura de Lenz desde cero.
 > Plataformas objetivo: **Windows y macOS**.

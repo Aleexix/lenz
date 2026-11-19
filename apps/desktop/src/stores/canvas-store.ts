@@ -31,7 +31,14 @@ import {
 } from "@/canvas/types";
 import { t } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec, loadCanvas, type SessionInfo, saveCanvas } from "@/lib/ipc";
+import {
+  activeProjectPath,
+  canvasIdOf,
+  LEGACY_CANVAS,
+  sessionsOfActiveProject,
+} from "@/projects/project-sessions";
 import { useSessionsStore } from "./sessions-store";
+import { useSettingsStore } from "./settings-store";
 import { showToast } from "./toast-store";
 
 /** Cómo se engancha un nodo nuevo al resto: después de otro, o en medio de una conexión. */
@@ -64,6 +71,10 @@ type CanvasState = {
   menu: Menu | null;
   /** Ya se leyó el lienzo guardado: desde aquí cada cambio se guarda en el daemon. */
   restored: boolean;
+  /** Lienzo que se está viendo: el id del proyecto activo (`"main"` sin proyectos). */
+  canvasId: string;
+  /** Sube cada vez que se termina de cargar un lienzo (la vista se vuelve a montar con él). */
+  version: number;
   canUndo: boolean;
   canRedo: boolean;
 
@@ -77,8 +88,10 @@ type CanvasState = {
   /** Olvida el historial (al cargar un lienzo guardado). */
   clearHistory: () => void;
 
-  /** Trae el lienzo guardado en el daemon. Se llama una vez al arrancar. */
+  /** Trae el lienzo del proyecto activo. Se llama al arrancar. */
   restore: () => Promise<void>;
+  /** Cambia al lienzo `id` (al cambiar de proyecto): guarda el actual y carga ese. */
+  openCanvas: (id: string) => Promise<void>;
   openMenu: (menu: Menu) => void;
   closeMenu: () => void;
   /** Crea el nodo elegido en el menú rápido, en su lugar y conectado según `place`. */
@@ -312,6 +325,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   viewport: null,
   menu: null,
   restored: false,
+  canvasId: LEGACY_CANVAS,
+  version: 0,
   canUndo: false,
   canRedo: false,
 
@@ -353,25 +368,50 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     applySnapshot(snapshot, t().canvas.toasts.redone);
   },
 
-  restore: async () => {
-    if (!hasBackend() || get().restored) return;
+  restore: () => get().openCanvas(canvasIdOf(useSettingsStore.getState().settings.activeProject)),
+
+  openCanvas: async (id) => {
+    if (!hasBackend()) return;
+    const current = get();
+    if (current.restored && current.canvasId === id) return;
+    // Lo pendiente del lienzo que se deja va al daemon antes de cambiar.
+    flushSave();
+    const token = ++loadToken;
+    set({
+      canvasId: id,
+      restored: false,
+      nodes: [],
+      edges: [],
+      viewport: null,
+      focusId: null,
+      menu: null,
+      dragPreview: null,
+    });
+    get().clearHistory();
+    let saved: ReturnType<typeof parseCanvas> = null;
     try {
-      const json = await loadCanvas();
-      const saved = json ? parseCanvas(json) : null;
-      if (saved) {
-        set((s) => ({
-          nodes: fitSquads(saved.nodes, null),
-          edges: saved.edges,
-          viewport: saved.viewport ?? s.viewport,
-        }));
+      let json = await loadCanvas(id);
+      // El lienzo de antes de los proyectos pasa al primer proyecto que se abre.
+      const settings = useSettingsStore.getState();
+      if (json === null && id !== LEGACY_CANVAS && !settings.settings.legacyCanvasMoved) {
+        json = await loadCanvas(LEGACY_CANVAS);
+        if (json !== null) settings.update({ legacyCanvasMoved: true });
       }
+      saved = json ? parseCanvas(json) : null;
     } catch (error) {
       // Sin lienzo guardado no se guarda nada: así no se pisa uno bueno con uno vacío.
       console.warn("load_canvas", error);
       return;
     }
-    get().clearHistory();
-    set({ restored: true });
+    // Mientras tanto se pidió otro lienzo: este ya no se muestra.
+    if (token !== loadToken) return;
+    set((s) => ({
+      nodes: saved ? fitSquads(saved.nodes, null) : [],
+      edges: saved?.edges ?? [],
+      viewport: saved?.viewport ?? null,
+      restored: true,
+      version: s.version + 1,
+    }));
     // Ajusta las terminales guardadas a las sesiones vivas (si ya llegaron del daemon).
     const sessions = useSessionsStore.getState();
     if (sessions.status === "ready") get().syncSessions(sessions.sessions);
@@ -645,8 +685,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   setFocus: (id) => set({ focusId: id }),
   setViewport: (viewport) => set({ viewport }),
 
-  syncSessions: (sessions) => {
+  syncSessions: (all) => {
     const s = get();
+    // Solo las terminales del proyecto de este lienzo.
+    const sessions = sessionsOfActiveProject(all);
     const alive = new Map(sessions.map((x) => [x.id, x]));
     const known = new Set(s.nodes.map((n) => n.id));
     let nodes = s.nodes.map((n): LenzNode => {
@@ -724,7 +766,8 @@ async function createTerminal(
   creatingTerminals++;
   let session: SessionInfo | null;
   try {
-    session = await useSessionsStore.getState().create(launch);
+    // En la carpeta del proyecto (como las de la vista Terminal).
+    session = await useSessionsStore.getState().create(launch, activeProjectPath());
   } finally {
     creatingTerminals--;
   }
@@ -778,19 +821,45 @@ function applySnapshot(snapshot: Snapshot, label: string) {
 // Guardado automático: un momento después del último cambio, el lienzo va al daemon.
 const SAVE_DELAY_MS = 600;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** Cuenta las cargas: una que termina tarde (ya se cambió de lienzo) no se aplica. */
+let loadToken = 0;
+
+function saveNow() {
+  const { nodes, edges, viewport, canvasId, restored } = useCanvasStore.getState();
+  if (!restored) return;
+  saveCanvas(canvasId, serializeCanvas({ nodes, edges, viewport })).catch((error: unknown) =>
+    console.warn("save_canvas", error),
+  );
+}
+
+/** Guarda ya lo que estaba esperando (antes de cambiar de lienzo). */
+function flushSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  saveNow();
+}
+
 useCanvasStore.subscribe((state, prev) => {
-  if (!state.restored) return;
+  if (!state.restored || state.canvasId !== prev.canvasId) return;
   const changed =
     state.nodes !== prev.nodes || state.edges !== prev.edges || state.viewport !== prev.viewport;
   if (!changed) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    const { nodes, edges, viewport } = useCanvasStore.getState();
-    saveCanvas(serializeCanvas({ nodes, edges, viewport })).catch((error: unknown) =>
-      console.warn("save_canvas", error),
-    );
+    saveNow();
   }, SAVE_DELAY_MS);
+});
+
+// Al cambiar de proyecto (en cualquier vista), el lienzo pasa al de ese proyecto.
+useSettingsStore.subscribe((state, prev) => {
+  if (state.settings.activeProject === prev.settings.activeProject) return;
+  if (!useCanvasStore.getState().restored && useCanvasStore.getState().canvasId === LEGACY_CANVAS) {
+    // Todavía no se cargó nada (los ajustes llegaron antes que el lienzo): lo hace `restore`.
+    if (loadToken === 0) return;
+  }
+  void useCanvasStore.getState().openCanvas(canvasIdOf(state.settings.activeProject));
 });
 
 // Las sesiones del daemon se reflejan en el lienzo apenas cambian.

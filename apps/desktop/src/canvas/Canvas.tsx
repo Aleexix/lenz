@@ -36,8 +36,10 @@ import { type ContentKind, isContent, isSquad, type LenzNode } from "./types";
 
 /** Lienzo de flujo: terminales, tareas y notas conectadas, agrupables en squads. */
 export function Canvas() {
+  // Cada lienzo cargado (uno por proyecto) monta su propia vista, con su viewport guardado.
+  const version = useCanvasStore((s) => s.version);
   return (
-    <ReactFlowProvider>
+    <ReactFlowProvider key={version}>
       <FlowCanvas />
     </ReactFlowProvider>
   );
@@ -347,7 +349,14 @@ function FlowCanvas() {
 
       {showUsage && <CanvasUsage />}
       <CanvasDock onCreate={createInCenter} onGroup={groupSelection} />
-      {nodes.length === 0 && <CanvasEmpty onCreate={createInCenter} />}
+      {nodes.length === 0 && (
+        <CanvasEmpty
+          onMenu={(clientX, clientY) => {
+            const p = screenToFlowPosition({ x: clientX, y: clientY });
+            openMenu({ clientX, clientY, place: { kind: "point", ...p } });
+          }}
+        />
+      )}
       <QuickMenu />
       <FocusView />
       <Toast />

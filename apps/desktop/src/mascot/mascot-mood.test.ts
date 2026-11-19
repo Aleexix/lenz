@@ -13,7 +13,6 @@ const NOW = 1_800_000_000_000;
 const texts: MascotTexts = {
   ...es.mascot,
   tips: es.mascot.tips({
-    search: "Ctrl Shift F",
     next: "Ctrl Tab",
     settings: "Ctrl ,",
     paste: "Ctrl V",

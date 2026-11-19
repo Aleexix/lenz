@@ -6,6 +6,7 @@
 import { type AgentProfile, BUILTIN_PROFILES, MAX_PROFILES, parseProfile } from "@/agents/profiles";
 import { BACKGROUND_LIMITS } from "@/canvas/background-image";
 import { parseShortcuts, type ShortcutMap } from "@/lib/shortcuts";
+import { MAX_PROJECTS, newProject, type Project, parseProject } from "@/projects/projects";
 import { SHELL_IDS, type ShellId } from "@/terminal/shells";
 import {
   ACCENTS,
@@ -56,8 +57,14 @@ export type AppSettings = {
   mascot: boolean;
   /** Esquina de abajo donde flota la mascota. */
   mascotCorner: MascotCorner;
-  /** Carpeta abierta en el explorador de la vista Terminal. */
+  /** Carpeta abierta en el explorador de la vista Terminal (la del proyecto activo). */
   explorerRoot: string | null;
+  /** Proyectos de la vista Terminal (carpetas abiertas a la vez, con su ícono y color). */
+  projects: Project[];
+  /** Proyecto que se está viendo, o `null` si todavía no hay ninguno. */
+  activeProject: string | null;
+  /** El lienzo de antes de los proyectos (`"main"`) ya pasó al primer proyecto que lo abrió. */
+  legacyCanvasMoved: boolean;
   /** Tamaño de letra del editor de archivos, en px. */
   editorFontSize: number;
   /** Ajuste de línea en el editor (sin desplazamiento horizontal). */
@@ -89,7 +96,7 @@ export type CursorStyle = "block" | "bar" | "underline";
 
 export type MascotCorner = "left" | "right";
 
-export type MarkdownView = "code" | "split" | "preview";
+export type MarkdownView = "code" | "preview";
 
 /** Tamaños de letra del editor de archivos (zoom con Mod+ y Mod−). */
 export const EDITOR_FONT = { min: 9, max: 24, normal: 13 } as const;
@@ -121,6 +128,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mascot: true,
   mascotCorner: "right",
   explorerRoot: null,
+  projects: [],
+  activeProject: null,
+  legacyCanvasMoved: false,
   editorFontSize: EDITOR_FONT.normal,
   editorWrap: true,
   markdownView: "code",
@@ -214,6 +224,8 @@ export function parseSettings(document: string): AppSettings {
       typeof data.explorerRoot === "string" && data.explorerRoot.length <= 4096
         ? data.explorerRoot
         : d.explorerRoot,
+    ...parseProjects(data),
+    legacyCanvasMoved: bool(data.legacyCanvasMoved, d.legacyCanvasMoved),
     editorFontSize: clampInt(
       data.editorFontSize,
       EDITOR_FONT.min,
@@ -221,7 +233,8 @@ export function parseSettings(document: string): AppSettings {
       d.editorFontSize,
     ),
     editorWrap: bool(data.editorWrap, d.editorWrap),
-    markdownView: pick(data.markdownView, ["code", "split", "preview"], d.markdownView),
+    // "split" (la vista dividida que ya no existe) vuelve al valor por defecto.
+    markdownView: pick(data.markdownView, ["code", "preview"], d.markdownView),
     liveTerminals: clampInt(
       data.liveTerminals,
       TERMINAL_LIMITS.liveTerminals.min,
@@ -239,6 +252,28 @@ export function parseSettings(document: string): AppSettings {
     canvasDots: bool(data.canvasDots, d.canvasDots),
     shortcuts: parseShortcuts(data.shortcuts),
   };
+}
+
+/**
+ * Proyectos guardados. Los ajustes de antes de los proyectos tenían una sola carpeta
+ * (`explorerRoot`): se convierte en el primer proyecto.
+ */
+function parseProjects(data: Record<string, unknown>): {
+  projects: Project[];
+  activeProject: string | null;
+} {
+  let projects = Array.isArray(data.projects)
+    ? uniqueById(data.projects.map(parseProject).filter((x): x is Project => x !== null)).slice(
+        0,
+        MAX_PROJECTS,
+      )
+    : [];
+  if (!Array.isArray(data.projects) && typeof data.explorerRoot === "string" && data.explorerRoot) {
+    projects = [newProject(data.explorerRoot, [], "p-1")];
+  }
+  const wanted = typeof data.activeProject === "string" ? data.activeProject : null;
+  const activeProject = projects.some((p) => p.id === wanted) ? wanted : (projects[0]?.id ?? null);
+  return { projects, activeProject };
 }
 
 function uniqueById<T extends { id: string }>(items: T[]): T[] {

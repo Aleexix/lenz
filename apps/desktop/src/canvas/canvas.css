@@ -138,38 +138,6 @@
   cursor: pointer;
 }
 
-/* ---------- Lienzo vacío: boceto animado ---------- */
-.lenz-sketch-flow {
-  stroke-dasharray: 10 190;
-  animation: lenz-flow 2.6s linear infinite;
-}
-.lenz-sketch-window {
-  animation: lenz-float 5.2s ease-in-out infinite;
-}
-@keyframes lenz-flow {
-  from {
-    stroke-dashoffset: 200;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes lenz-float {
-  50% {
-    translate: 0 -6px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lenz-sketch-flow,
-  .lenz-sketch-window {
-    animation: none;
-  }
-  .lenz-sketch-flow {
-    stroke-dasharray: none;
-    opacity: 0.4;
-  }
-}
-
 /* ---------- Zona de terminal: siempre con la paleta oscura del tema, también en modo claro ---------- */
 .lenz-term {
   --color-navy-975: var(--term-rail, #050b22);

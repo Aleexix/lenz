@@ -6,8 +6,30 @@ export const MAX_BACKGROUND_BYTES = 12 * 1024 * 1024;
 /** Formatos aceptados, para el `accept` del selector de archivos. */
 export const BACKGROUND_ACCEPT = "image/png,image/jpeg,image/webp";
 
-/** Por debajo de este ancho la imagen se ve borrosa en un monitor grande o Retina. */
-export const MIN_SHARP_WIDTH = 2560;
+export type Sharpness = "sharp" | "soft" | "blurry";
+
+/** Medidas en píxeles. */
+type Size = { width: number; height: number };
+
+/**
+ * Qué tan nítida se verá la imagen como fondo en una pantalla de `screen` píxeles reales
+ * (ancho y alto ya multiplicados por `devicePixelRatio`). El fondo cubre la pantalla entera,
+ * así que se estira lo que haga falta para tapar el lado más corto.
+ */
+export function backgroundSharpness(image: Size, screen: Size) {
+  const stretch = Math.max(screen.width / image.width, screen.height / image.height);
+  const level: Sharpness = stretch <= 1.1 ? "sharp" : stretch <= 1.6 ? "soft" : "blurry";
+  return { stretch, level };
+}
+
+/** Píxeles reales de la pantalla donde está la ventana. */
+export function screenPixels(): Size {
+  const dpr = window.devicePixelRatio || 1;
+  return {
+    width: Math.round(window.screen.width * dpr),
+    height: Math.round(window.screen.height * dpr),
+  };
+}
 
 /** Atenuar (en %) y desenfocar (en px) que se pueden elegir. */
 export const BACKGROUND_LIMITS = {

@@ -28,7 +28,7 @@ export function WindowControls() {
   }, []);
 
   return (
-    <div className="mt-2.5 mr-3 flex h-8 items-center gap-0.5 rounded-[10px] border border-electric-400/20 bg-navy-900/60 p-0.5 backdrop-blur-sm">
+    <div className="mr-2.5 flex h-[30px] items-center gap-0.5 rounded-[10px] border border-electric-400/20 bg-navy-900/60 p-0.5 backdrop-blur-sm">
       <ControlButton label={t.window.minimize} onClick={() => void appWindow.minimize()}>
         <path d="M3 8h10" />
       </ControlButton>
@@ -75,7 +75,7 @@ function ControlButton({ label, title, onClick, danger = false, children }: Cont
       aria-label={label}
       title={title ?? label}
       onClick={onClick}
-      className={`flex size-7 items-center justify-center rounded-lg text-ice/65 transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${hover}`}
+      className={`flex size-[26px] items-center justify-center rounded-[7px] text-ice/65 transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${hover}`}
     >
       <svg
         width="14"

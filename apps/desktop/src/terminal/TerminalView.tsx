@@ -1,12 +1,10 @@
 import { FitAddon } from "@xterm/addon-fit";
-import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { t } from "@/i18n/i18n";
 import { attachSession, resizeSession, writeInput } from "@/lib/ipc";
 import { snapOffset } from "./pixel-snap";
-import { TerminalSearch } from "./TerminalSearch";
 import { terminalTheme } from "./theme";
 
 type TerminalViewProps = {
@@ -22,13 +20,12 @@ type TerminalViewProps = {
    * lienzo o el nodo), para volver a alinearla a los píxeles físicos. Devuelve cómo dejar de avisar.
    */
   onMove?: (moved: () => void) => () => void;
+  /** Avisa la primera vez que el usuario escribe en la terminal. */
+  onUserInput?: () => void;
   /** Es la terminal con el foco: lo recibe al montarse, al activarse y con cada `focusSignal`. */
   active?: boolean;
   /** Cambia para pedir que la terminal activa vuelva a tomar el foco. */
   focusSignal?: number;
-  /** Muestra la caja de búsqueda sobre la terminal. */
-  searchOpen?: boolean;
-  onSearchClose?: () => void;
   /**
    * Dibuja con WebGL. Cada terminal con WebGL ocupa un contexto de GPU y el webview tiene pocos:
    * las que no se ven lo apagan y usan el renderer DOM, que no gasta nada mientras están ocultas.
@@ -44,16 +41,14 @@ export function TerminalView({
   sessionId,
   onExit,
   onReady,
+  onUserInput,
   onMove,
   active = false,
   focusSignal = 0,
-  searchOpen = false,
-  onSearchClose,
   gpu = true,
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
-  const [search, setSearch] = useState<SearchAddon | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const onMoveRef = useRef(onMove);
@@ -62,6 +57,8 @@ export function TerminalView({
   onExitRef.current = onExit;
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const onUserInputRef = useRef(onUserInput);
+  onUserInputRef.current = onUserInput;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -77,13 +74,9 @@ export function TerminalView({
       // `light`) que pintan fondos claros con el texto por defecto: sin esto queda blanco sobre blanco.
       // xterm aclara u oscurece el texto lo justo para que se lea (4.5 = contraste AA).
       minimumContrastRatio: 4.5,
-      // Lo necesita el resaltado de coincidencias de la búsqueda.
-      allowProposedApi: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    const searchAddon = new SearchAddon();
-    term.loadAddon(searchAddon);
     term.open(container);
     // Oculta (`display: none`) mide 0: no se ajusta hasta que vuelva a verse.
     const fitNow = () => {
@@ -116,6 +109,11 @@ export function TerminalView({
     const report = () => void resizeSession(sessionId, term.cols, term.rows).catch(() => {});
     report();
     const dataSub = term.onData((data) => void writeInput(sessionId, data).catch(() => {}));
+    // Solo teclas: las respuestas de xterm a consultas de la shell también pasan por `onData`.
+    const keySub = term.onKey(() => {
+      keySub.dispose();
+      onUserInputRef.current?.();
+    });
     const resizeSub = term.onResize(report);
     // Alinea la terminal a píxeles físicos enteros: corrida medio píxel se ve borrosa (pixel-snap.ts).
     let shift = { x: 0, y: 0 };
@@ -145,19 +143,18 @@ export function TerminalView({
     const stopMove = onMoveRef.current?.(snap);
     const cleanupExtras = onReadyRef.current?.(term);
     termRef.current = term;
-    setSearch(searchAddon);
     if (activeRef.current) term.focus();
 
     return () => {
       disposed = true;
       termRef.current = null;
-      setSearch(null);
       cancelAnimationFrame(frame);
       stopMove?.();
       window.removeEventListener("resize", snap);
       cleanupExtras?.();
       observer.disconnect();
       dataSub.dispose();
+      keySub.dispose();
       resizeSub.dispose();
       void detach?.();
       term.dispose();
@@ -187,16 +184,11 @@ export function TerminalView({
     };
   }, [gpu, sessionId]);
 
-  // El foco vuelve a la terminal al activarla, al cerrar la búsqueda o cuando se pide.
+  // El foco vuelve a la terminal al activarla o cuando se pide.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `focusSignal` solo dispara el efecto.
   useEffect(() => {
-    if (active && !searchOpen) termRef.current?.focus();
-  }, [active, searchOpen, focusSignal]);
+    if (active) termRef.current?.focus();
+  }, [active, focusSignal]);
 
-  return (
-    <div className="relative h-full w-full">
-      <div ref={containerRef} className="h-full w-full" />
-      {searchOpen && search && <TerminalSearch addon={search} onClose={() => onSearchClose?.()} />}
-    </div>
-  );
+  return <div ref={containerRef} className="h-full w-full" />;
 }

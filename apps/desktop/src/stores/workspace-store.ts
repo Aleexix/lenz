@@ -1,80 +1,122 @@
 import { create } from "zustand";
-import { leaves, type PaneNode, removePane } from "@/terminal/pane-layout";
+import type { DropZone, PaneNode, SplitPath } from "@/terminal/pane-layout";
+import { setRatio } from "@/terminal/pane-layout";
+import {
+  cycleTab,
+  emptyGroups,
+  focusGroup,
+  mergeGroup,
+  moveTab,
+  selectTab,
+  splitWithTab,
+  syncSessions,
+  type TabGroups,
+} from "@/terminal/tab-groups";
 
 export type WorkspaceView = "terminal" | "canvas" | "settings";
 
-type WorkspaceState = {
+type WorkspaceState = TabGroups & {
   /** Vista elegida en la barra lateral. */
   view: WorkspaceView;
-  /** Orden de las pestañas de la vista Terminal: una por sesión viva del daemon. */
-  tabs: string[];
-  /** Pestaña activa. En la vista dividida, el panel con el foco. */
-  activeSessionId: string | null;
-  /** Vista dividida (2 a 4 paneles), o `null` para ver una sola terminal. */
-  layout: PaneNode | null;
-  setView: (view: WorkspaceView) => void;
-  setActiveSession: (sessionId: string | null) => void;
-  setLayout: (layout: PaneNode | null) => void;
   /**
-   * Ajusta las pestañas a las sesiones vivas: quita las que ya no existen (también de la vista
-   * dividida) y suma al final las nuevas, sin cambiar el orden que eligió el usuario.
+   * Agente de cada sesión abierta desde la vista Terminal (`claude`, `codex`…), para el ícono de
+   * su pestaña. Las que no están aquí se reconocen por el nombre del perfil, o son una shell.
    */
+  providers: Record<string, string>;
+  /** Proyecto cuyas pestañas se están viendo (`""`: ninguno todavía). */
+  project: string;
+  /** Pestañas guardadas de los demás proyectos, para volver a ellas como estaban. */
+  byProject: Record<string, TabGroups>;
+  /**
+   * Proyecto de las sesiones que no están dentro de la carpeta de ningún proyecto (p. ej. un
+   * agente con carpeta fija): el que se estaba viendo cuando aparecieron.
+   */
+  assigned: Record<string, string>;
+  setView: (view: WorkspaceView) => void;
+  /** Ajusta las pestañas a las sesiones vivas del proyecto a la vista (ver `syncSessions`). */
   syncTabs: (aliveIds: string[]) => void;
-  /** Mueve una pestaña a la posición `index` (antes de la pestaña que hoy está ahí). */
-  moveTab: (sessionId: string, index: number) => void;
+  /** Olvida lo que se recordaba de las sesiones que ya no existen (todas, de todos los proyectos). */
+  forget: (aliveIds: string[]) => void;
+  selectTab: (sessionId: string) => void;
+  focusGroup: (groupId: string) => void;
+  moveTab: (sessionId: string, groupId: string, index: number) => void;
+  splitWithTab: (sessionId: string, groupId: string, zone: DropZone) => void;
+  mergeGroup: (groupId: string) => void;
+  cycleTab: (step: 1 | -1) => void;
+  setRatio: (path: SplitPath, ratio: number) => void;
+  setProvider: (sessionId: string, provider: string) => void;
+  /** Cambia las pestañas a las del proyecto `key` (guarda las del actual). */
+  switchProject: (key: string) => void;
+  assign: (sessionIds: string[], key: string) => void;
 };
 
 /** Estado de UI de la pantalla de trabajo (no es estado del dominio). */
-export const useWorkspaceStore = create<WorkspaceState>((set) => ({
-  view: "terminal",
-  tabs: [],
-  activeSessionId: null,
-  layout: null,
-
-  setView: (view) => set({ view }),
-
-  setActiveSession: (activeSessionId) => set({ activeSessionId }),
-
-  // Un árbol de un solo panel no es una vista dividida.
-  setLayout: (layout) => set({ layout: layout?.kind === "split" ? layout : null }),
-
-  syncTabs: (aliveIds) =>
+export const useWorkspaceStore = create<WorkspaceState>((set) => {
+  /** Aplica una función pura de `tab-groups.ts`; no notifica si no cambió nada. */
+  const apply = (f: (s: TabGroups) => TabGroups) =>
     set((s) => {
-      const alive = new Set(aliveIds);
-      const kept = s.tabs.filter((id) => alive.has(id));
-      const known = new Set(kept);
-      const tabs = [...kept, ...aliveIds.filter((id) => !known.has(id))];
+      const next = f(s);
+      return next === s
+        ? s
+        : { groups: next.groups, layout: next.layout, focus: next.focus, seq: next.seq };
+    });
 
-      let layout = s.layout;
-      for (const id of layout ? leaves(layout) : []) {
-        if (!alive.has(id) && layout) layout = removePane(layout, id);
-      }
-      if (layout?.kind !== "split") layout = null;
+  return {
+    ...emptyGroups(),
+    view: "terminal",
+    providers: {},
+    project: "",
+    byProject: {},
+    assigned: {},
 
-      let active = s.activeSessionId;
-      if (!active || !alive.has(active)) {
-        // La vecina de la que se cerró, o la última.
-        const gone = active ? s.tabs.indexOf(active) : -1;
-        active =
-          (gone === -1 ? tabs[tabs.length - 1] : tabs[Math.min(gone, tabs.length - 1)]) ?? null;
-      }
-
-      const same =
-        tabs.length === s.tabs.length &&
-        tabs.every((id, i) => id === s.tabs[i]) &&
-        layout === s.layout &&
-        active === s.activeSessionId;
-      return same ? s : { tabs, layout, activeSessionId: active };
-    }),
-
-  moveTab: (sessionId, index) =>
-    set((s) => {
-      const from = s.tabs.indexOf(sessionId);
-      if (from === -1) return s;
-      const tabs = s.tabs.filter((id) => id !== sessionId);
-      // Al sacarla, las de después se corren un lugar.
-      const to = Math.max(0, Math.min(from < index ? index - 1 : index, tabs.length));
-      tabs.splice(to, 0, sessionId);
-      return tabs.every((id, i) => id === s.tabs[i]) ? s : { tabs };
-    }),
-}));
+    setView: (view) => set({ view }),
+    // Solo las pestañas del proyecto a la vista: lo que se recuerda de las sesiones (agente,
+    // proyecto) se limpia aparte, con todas las sesiones vivas (`forget`).
+    syncTabs: (aliveIds) => apply((s) => syncSessions(s, aliveIds)),
+    forget: (aliveIds) =>
+      set((s) => {
+        const alive = new Set(aliveIds);
+        const keep = <T>(map: Record<string, T>) =>
+          Object.fromEntries(Object.entries(map).filter(([id]) => alive.has(id)));
+        const stale = [...Object.keys(s.providers), ...Object.keys(s.assigned)].some(
+          (id) => !alive.has(id),
+        );
+        return stale ? { providers: keep(s.providers), assigned: keep(s.assigned) } : s;
+      }),
+    selectTab: (sessionId) => apply((s) => selectTab(s, sessionId)),
+    focusGroup: (groupId) => apply((s) => focusGroup(s, groupId)),
+    moveTab: (sessionId, groupId, index) => apply((s) => moveTab(s, sessionId, groupId, index)),
+    splitWithTab: (sessionId, groupId, zone) =>
+      apply((s) => splitWithTab(s, sessionId, groupId, zone)),
+    mergeGroup: (groupId) => apply((s) => mergeGroup(s, groupId)),
+    cycleTab: (step) => apply((s) => cycleTab(s, step)),
+    setRatio: (path, ratio) =>
+      set((s) => {
+        const layout: PaneNode = setRatio(s.layout, path, ratio);
+        return layout === s.layout ? s : { layout };
+      }),
+    setProvider: (sessionId, provider) =>
+      set((s) => ({ providers: { ...s.providers, [sessionId]: provider } })),
+    switchProject: (key) =>
+      set((s) => {
+        if (key === s.project) return s;
+        const current: TabGroups = {
+          groups: s.groups,
+          layout: s.layout,
+          focus: s.focus,
+          seq: s.seq,
+        };
+        const byProject = { ...s.byProject, [s.project]: current };
+        const next = byProject[key] ?? emptyGroups();
+        return { ...next, byProject, project: key };
+      }),
+    assign: (sessionIds, key) =>
+      set((s) => {
+        const fresh = sessionIds.filter((id) => s.assigned[id] !== key);
+        if (fresh.length === 0) return s;
+        const assigned = { ...s.assigned };
+        for (const id of fresh) assigned[id] = key;
+        return { assigned };
+      }),
+  };
+});

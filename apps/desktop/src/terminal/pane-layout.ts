@@ -1,16 +1,17 @@
 /**
- * Vista dividida: un árbol binario de paneles. Cada hoja muestra una sesión; cada división
- * reparte su espacio entre dos hijos, en fila (lado a lado) o en columna (arriba/abajo).
+ * Vista dividida: un árbol binario de paneles. Cada hoja es un panel (en la vista Terminal, un
+ * grupo de pestañas); cada división reparte su espacio entre dos hijos, en fila (lado a lado) o
+ * en columna (arriba/abajo).
  *
  * Las terminales nunca se mueven en el DOM (eso las reiniciaría): la vista calcula un
  * rectángulo por hoja con `paneRects` y posiciona cada terminal ahí.
  */
 
 export type PaneNode =
-  | { kind: "leaf"; sessionId: string }
+  | { kind: "leaf"; id: string }
   | { kind: "split"; dir: "row" | "col"; ratio: number; a: PaneNode; b: PaneNode };
 
-/** Dónde se suelta una pestaña sobre un panel. `center` reemplaza la sesión de ese panel. */
+/** Dónde se suelta una pestaña sobre un panel. `center` la mueve a ese panel. */
 export type DropZone = "left" | "right" | "top" | "bottom" | "center";
 
 /** Rectángulo en fracciones (0–1) del área de terminales. */
@@ -19,18 +20,19 @@ export type Rect = { x: number; y: number; w: number; h: number };
 /** Ruta de una división dentro del árbol: `a`/`b` por cada nivel. */
 export type SplitPath = ("a" | "b")[];
 
-const MAX_PANES = 4;
+export const MAX_PANES = 4;
 const MIN_RATIO = 0.15;
 
-export const leaf = (sessionId: string): PaneNode => ({ kind: "leaf", sessionId });
+export const leaf = (id: string): PaneNode => ({ kind: "leaf", id });
 
 export function leaves(node: PaneNode): string[] {
-  return node.kind === "leaf" ? [node.sessionId] : [...leaves(node.a), ...leaves(node.b)];
+  return node.kind === "leaf" ? [node.id] : [...leaves(node.a), ...leaves(node.b)];
 }
 
 /**
- * Suelta `dragged` sobre el panel de `target`. Si `dragged` ya estaba en otro panel, se mueve.
- * Devuelve el mismo árbol si no se puede (el mismo panel, o ya hay 4 paneles).
+ * Suelta el panel `dragged` sobre el panel `target`: en un borde lo divide; en el centro
+ * intercambia los dos. Si `dragged` ya estaba en el árbol, se mueve. Devuelve el mismo árbol si
+ * no se puede (el mismo panel, o ya hay 4 paneles).
  */
 export function dropOnPane(
   tree: PaneNode,
@@ -60,19 +62,14 @@ export function dropOnPane(
   }));
 }
 
-/** Quita el panel de una sesión; su hermano ocupa el lugar. `null` si era el único. */
-export function removePane(tree: PaneNode, sessionId: string): PaneNode | null {
-  if (tree.kind === "leaf") return tree.sessionId === sessionId ? null : tree;
-  const a = removePane(tree.a, sessionId);
-  const b = removePane(tree.b, sessionId);
+/** Quita un panel; su hermano ocupa el lugar. `null` si era el único. */
+export function removePane(tree: PaneNode, id: string): PaneNode | null {
+  if (tree.kind === "leaf") return tree.id === id ? null : tree;
+  const a = removePane(tree.a, id);
+  const b = removePane(tree.b, id);
   if (!a) return b;
   if (!b) return a;
   return a === tree.a && b === tree.b ? tree : { ...tree, a, b };
-}
-
-/** Cambia la sesión que muestra un panel (`from` → `to`). */
-export function replaceSession(tree: PaneNode, from: string, to: string): PaneNode {
-  return mapLeaves(tree, (id) => (id === from ? to : id));
 }
 
 /** Rectángulo de cada panel. */
@@ -83,7 +80,7 @@ export function paneRects(
   const out = new Map<string, Rect>();
   const walk = (node: PaneNode, r: Rect) => {
     if (node.kind === "leaf") {
-      out.set(node.sessionId, r);
+      out.set(node.id, r);
       return;
     }
     const [ra, rb] = splitRect(r, node.dir, node.ratio);
@@ -162,13 +159,13 @@ function splitRect(r: Rect, dir: "row" | "col", ratio: number): [Rect, Rect] {
 
 function mapLeaves(node: PaneNode, f: (id: string) => string): PaneNode {
   if (node.kind === "leaf") {
-    const id = f(node.sessionId);
-    return id === node.sessionId ? node : leaf(id);
+    const id = f(node.id);
+    return id === node.id ? node : leaf(id);
   }
   return { ...node, a: mapLeaves(node.a, f), b: mapLeaves(node.b, f) };
 }
 
 function replaceLeaf(node: PaneNode, id: string, f: (old: PaneNode) => PaneNode): PaneNode {
-  if (node.kind === "leaf") return node.sessionId === id ? f(node) : node;
+  if (node.kind === "leaf") return node.id === id ? f(node) : node;
   return { ...node, a: replaceLeaf(node.a, id, f), b: replaceLeaf(node.b, id, f) };
 }

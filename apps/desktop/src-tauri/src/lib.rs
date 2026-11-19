@@ -41,6 +41,7 @@ pub fn run() {
             commands::read_file,
             commands::write_file,
             commands::file_modified,
+            commands::git_status,
             commands::read_image,
             commands::load_canvas_background,
             commands::save_canvas_background,

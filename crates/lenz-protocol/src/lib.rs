@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 10;
+pub const PROTOCOL_VERSION: u32 = 12;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -89,6 +89,35 @@ pub struct DirEntry {
     pub heavy: bool,
 }
 
+/// Estado de git del repositorio que contiene una carpeta. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitStatus {
+    /// Raíz del repositorio, como la devuelve `git rev-parse --show-toplevel` (con `/`).
+    pub root: String,
+    /// Solo los archivos con cambios.
+    pub files: Vec<GitFileStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFileStatus {
+    /// Ruta relativa a la raíz, con `/`. Una carpeta nueva entera termina en `/`.
+    pub path: String,
+    pub change: GitChange,
+}
+
+/// Qué le pasó a un archivo, como las letras del explorador de VS Code (M, A, U, D, !).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GitChange {
+    Modified,
+    Added,
+    Untracked,
+    Deleted,
+    Conflict,
+}
+
 /// Un archivo leído para el editor. También va a la UI (JSON camelCase).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -154,11 +183,15 @@ pub enum Request {
     CloseSession {
         session: SessionId,
     },
-    /// Devuelve el último lienzo guardado ([`Response::Canvas`]).
-    LoadCanvas,
-    /// Guarda el lienzo completo (nodos, conexiones, grupos, viewport).
+    /// Devuelve el último lienzo guardado con ese id ([`Response::Canvas`]). Hay uno por proyecto;
+    /// `"main"` es el de antes de los proyectos.
+    LoadCanvas {
+        canvas: String,
+    },
+    /// Guarda un lienzo completo (nodos, conexiones, grupos, viewport).
     /// `document` es JSON opaco para el daemon: el esquema lo define la UI.
     SaveCanvas {
+        canvas: String,
         document: String,
     },
     /// Devuelve la imagen de fondo del lienzo ([`Response::CanvasBackground`]).
@@ -206,6 +239,10 @@ pub enum Request {
     },
     /// Fecha de modificación de un archivo ([`Response::Modified`]); `None` si ya no existe.
     FileModified {
+        path: String,
+    },
+    /// Estado de git del repositorio que contiene `path` ([`Response::GitStatus`]).
+    GitStatus {
         path: String,
     },
     /// Bytes de una imagen (ruta absoluta) para la vista previa del editor ([`Response::Bytes`]).
@@ -265,6 +302,8 @@ pub enum Response {
     Modified(Option<i64>),
     /// Respuesta a [`Request::WriteFile`] cuando el archivo cambió en disco: no se guardó.
     FileChanged,
+    /// Respuesta a [`Request::GitStatus`]; `None` si la carpeta no está en un repositorio.
+    GitStatus(Option<GitStatus>),
     /// Ruta absoluta de un archivo (p. ej. la imagen pegada que se guardó).
     Path(String),
     /// Bytes crudos (p. ej. una imagen).
