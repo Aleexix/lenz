@@ -4,6 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
 import { t } from "@/i18n/i18n";
 import { attachSession, resizeSession, writeInput } from "@/lib/ipc";
+import { useSessionsStore } from "@/stores/sessions-store";
 import { snapOffset } from "./pixel-snap";
 import { terminalTheme } from "./theme";
 
@@ -115,6 +116,10 @@ export function TerminalView({
       onUserInputRef.current?.();
     });
     const resizeSub = term.onResize(report);
+    // Título que pone el programa (p. ej. `claude --name …`): lo usa la pestaña si no se renombró.
+    const titleSub = term.onTitleChange((title) =>
+      useSessionsStore.getState().setProgramTitle(sessionId, title),
+    );
     // Alinea la terminal a píxeles físicos enteros: corrida medio píxel se ve borrosa (pixel-snap.ts).
     let shift = { x: 0, y: 0 };
     let frame = 0;
@@ -156,6 +161,7 @@ export function TerminalView({
       dataSub.dispose();
       keySub.dispose();
       resizeSub.dispose();
+      titleSub.dispose();
       void detach?.();
       term.dispose();
     };

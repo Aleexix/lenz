@@ -14,6 +14,7 @@ import { CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec } from "@/lib/ipc";
 import { useShortcutLabel } from "@/lib/use-shortcuts";
+import type { TabStatus } from "./tab-status";
 
 export type StripTab = {
   sessionId: string;
@@ -26,6 +27,7 @@ export type StripTab = {
   exitCode: number | null;
   /** Agente (`claude`, `codex`…) o `null` si es una shell. */
   provider: string | null;
+  status: TabStatus | null;
 };
 
 type TerminalTabsProps = {
@@ -231,6 +233,50 @@ export function TerminalTabs({
         )}
       </div>
     </div>
+  );
+}
+
+const STATUS_COLOR: Record<Exclude<TabStatus, "working">, string> = {
+  needsInput: "bg-electric-400",
+  done: "bg-ok",
+  failed: "bg-err",
+};
+
+/** Junto al nombre: el cargando amarillo mientras trabaja; si no, un círculo de color. */
+function StatusMark({ status, label }: { status: TabStatus; label: string }) {
+  if (status === "working") {
+    return (
+      <svg
+        role="img"
+        aria-label={label}
+        viewBox="0 0 16 16"
+        className="size-3 flex-none animate-spin text-warn motion-reduce:animate-none"
+      >
+        <circle
+          cx="8"
+          cy="8"
+          r="6"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.25"
+          strokeWidth="2"
+        />
+        <path
+          d="M8 2a6 6 0 0 1 6 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className={`size-2 flex-none rounded-full ${STATUS_COLOR[status]}`}
+    />
   );
 }
 
@@ -478,7 +524,11 @@ function Tab({
 }: TabProps) {
   const t = useT().terminal;
   const closeKeys = useShortcutLabel("terminalClose");
-  const status = tab.exited ? `\n${t.exitedWithCode(tab.exitCode)}` : "";
+  const status = tab.exited
+    ? `\n${t.exitedWithCode(tab.exitCode)}`
+    : tab.status
+      ? `\n${t.status[tab.status]}`
+      : "";
 
   const commit = (value: string) => {
     const title = value.trim();
@@ -543,6 +593,7 @@ function Tab({
         >
           <TabIcon provider={tab.provider} dim={!selected} />
           <span className={`truncate ${tab.exited ? "text-ice/40" : ""}`}>{tab.label}</span>
+          {tab.status && <StatusMark status={tab.status} label={t.status[tab.status]} />}
         </button>
       )}
       <button

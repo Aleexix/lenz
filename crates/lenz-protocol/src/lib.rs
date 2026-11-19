@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 12;
+pub const PROTOCOL_VERSION: u32 = 13;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -29,11 +29,32 @@ impl std::fmt::Display for SessionId {
 pub struct SessionInfo {
     pub id: SessionId,
     pub title: String,
+    /// El usuario le puso nombre en Lenz (si no, la UI muestra el título que ponga el programa).
+    #[serde(default)]
+    pub renamed: bool,
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
     pub exited: bool,
     pub exit_code: Option<i32>,
+    /// Qué está haciendo el agente, según sus hooks; `None` si no informó nada (p. ej. una shell).
+    #[serde(default)]
+    pub agent_state: Option<AgentState>,
+    /// Agente que corre en la sesión según sus hooks (`claude`), aunque se haya escrito a mano.
+    #[serde(default)]
+    pub agent: Option<String>,
+}
+
+/// Estado de un agente, informado por sus hooks (ver `crates/lenz-daemon/src/hooks.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentState {
+    /// Procesando un pedido.
+    Working,
+    /// Espera al usuario (un permiso o una pregunta).
+    NeedsInput,
+    /// Terminó su turno.
+    Done,
 }
 
 /// Tokens usados por un agente en una hora, con un modelo. También va a la UI (JSON camelCase).
@@ -256,6 +277,15 @@ pub enum Request {
         bytes: Vec<u8>,
         extension: String,
     },
+    /// Lo manda un hook del agente que corre en la sesión (`lenz-daemon --hook …`).
+    /// `None` borra el estado (sesión nueva del agente). Se reenvía a todos como [`Event::AgentState`].
+    SetAgentState {
+        session: SessionId,
+        state: Option<AgentState>,
+        /// El agente que corre (`claude`); `None` cuando terminó y queda la shell.
+        #[serde(default)]
+        agent: Option<String>,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
 }
@@ -332,6 +362,12 @@ pub enum Event {
     Exited {
         session: SessionId,
         exit_code: Option<i32>,
+    },
+    /// Cambió el estado del agente de una sesión. Va a todos los clientes, suscritos o no.
+    AgentState {
+        session: SessionId,
+        state: Option<AgentState>,
+        agent: Option<String>,
     },
 }
 

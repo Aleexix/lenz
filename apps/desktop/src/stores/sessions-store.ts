@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+  type AgentState,
   closeSession,
   createSession,
   type LaunchSpec,
@@ -29,6 +30,10 @@ type SessionsState = {
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
   markExited: (sessionId: string, code: number | null) => void;
+  setAgentState: (sessionId: string, state: AgentState | null, agent: string | null) => void;
+  /** Título que puso el programa de cada sesión (OSC 0/2), tal cual llegó. */
+  programTitles: Record<string, string>;
+  setProgramTitle: (sessionId: string, title: string) => void;
 };
 
 // Tamaño inicial del PTY; la terminal lo ajusta al tamaño real de su vista al montarse.
@@ -40,6 +45,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** Sesiones de terminal: una copia del daemon, nunca la fuente de la verdad. */
 export const useSessionsStore = create<SessionsState>((set, get) => ({
   sessions: [],
+  programTitles: {},
   status: "idle",
   error: null,
 
@@ -72,7 +78,9 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     try {
       const info = await renameSession(sessionId, title);
       set((s) => ({
-        sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, title: info.title } : x)),
+        sessions: s.sessions.map((x) =>
+          x.id === sessionId ? { ...x, title: info.title, renamed: true } : x,
+        ),
         error: null,
       }));
     } catch (error) {
@@ -94,6 +102,20 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     set((s) => ({
       sessions: s.sessions.map((x) =>
         x.id === sessionId ? { ...x, exited: true, exitCode: code } : x,
+      ),
+    })),
+
+  setProgramTitle: (sessionId, title) =>
+    set((s) =>
+      s.programTitles[sessionId] === title
+        ? s
+        : { programTitles: { ...s.programTitles, [sessionId]: title } },
+    ),
+
+  setAgentState: (sessionId, state, agent) =>
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === sessionId ? { ...x, agentState: state, agent } : x,
       ),
     })),
 }));

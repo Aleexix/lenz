@@ -12,18 +12,18 @@ use std::{
     io::{Read, Write},
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::Duration,
 };
 
 use anyhow::{anyhow, Context};
-use lenz_protocol::{SessionId, SessionInfo};
+use lenz_protocol::{AgentState, SessionId, SessionInfo};
 use portable_pty::{ChildKiller, MasterPty};
 use tokio::sync::broadcast;
 
-use crate::pty;
+use crate::{hooks, pty};
 
 const SCROLLBACK_BYTES: usize = 2 * 1024 * 1024;
 /// Consulta de posición del cursor (DSR). ConPTY la envía al arrancar y bloquea hasta recibir respuesta.
@@ -65,6 +65,8 @@ pub struct Session {
     pub id: SessionId,
     seq: u64,
     title: Mutex<String>,
+    /// El usuario le puso nombre en Lenz: pesa más que el título que ponga el programa.
+    renamed: AtomicBool,
     cwd: String,
     size: Mutex<(u16, u16)>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
@@ -72,27 +74,43 @@ pub struct Session {
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     output: Mutex<OutputState>,
     tx: broadcast::Sender<SessionOutput>,
+    agent_state: Mutex<(Option<AgentState>, Option<String>)>,
 }
 
 impl Session {
     pub fn info(&self) -> SessionInfo {
         let (cols, rows) = *self.size.lock().unwrap();
         let exit = self.output.lock().unwrap().exit;
+        // Un solo bloqueo: dos en la misma expresión se traban (el primero sigue tomado).
+        let (agent_state, agent) = self.agent_state.lock().unwrap().clone();
         SessionInfo {
             id: self.id.clone(),
             title: self.title.lock().unwrap().clone(),
+            renamed: self.renamed.load(Ordering::SeqCst),
             cwd: self.cwd.clone(),
             cols,
             rows,
             exited: exit.is_some(),
             exit_code: exit.flatten(),
+            agent_state,
+            agent,
         }
+    }
+
+    /// Guarda lo que informó el hook del agente. Devuelve `true` si cambió.
+    pub fn set_agent_state(&self, state: Option<AgentState>, agent: Option<String>) -> bool {
+        let mut current = self.agent_state.lock().unwrap();
+        let next = (state, agent);
+        let changed = *current != next;
+        *current = next;
+        changed
     }
 
     /// Cambia el nombre visible. Se recortan los espacios y se limita a [`MAX_TITLE_CHARS`].
     pub fn rename(&self, title: &str) -> anyhow::Result<()> {
         let title = clean_title(title).context("el nombre no puede quedar vacío")?;
         *self.title.lock().unwrap() = title;
+        self.renamed.store(true, Ordering::SeqCst);
         Ok(())
     }
 
@@ -243,6 +261,8 @@ impl SessionManager {
             cmd.env(key, value);
         }
         cmd.env("LENZ_SESSION_ID", &id.0);
+        // Los hooks de los agentes le avisan a este daemon (ver `hooks.rs`).
+        cmd.env(hooks::ENDPOINT_ENV, lenz_protocol::paths::endpoint());
 
         let pair = pty::open(cols, rows)?;
         let mut child = pair
@@ -259,6 +279,7 @@ impl SessionManager {
             id: id.clone(),
             seq,
             title: Mutex::new(title),
+            renamed: AtomicBool::new(false),
             cwd: cwd.to_string_lossy().into_owned(),
             size: Mutex::new((cols, rows)),
             master: Mutex::new(Some(pair.master)),
@@ -270,6 +291,7 @@ impl SessionManager {
                 exit: None,
             }),
             tx,
+            agent_state: Mutex::new((None, None)),
         });
 
         let reader_thread = {

@@ -16,7 +16,10 @@ use lenz_protocol::{
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::{
-        broadcast::error::{RecvError, TryRecvError},
+        broadcast::{
+            self,
+            error::{RecvError, TryRecvError},
+        },
         mpsc, watch,
     },
     task::JoinHandle,
@@ -43,6 +46,8 @@ pub struct Daemon {
     clients: AtomicUsize,
     idle_since: Mutex<Instant>,
     shutdown: watch::Sender<bool>,
+    /// Eventos para todos los clientes (no solo los suscritos a una sesión).
+    events: broadcast::Sender<Event>,
 }
 
 impl Daemon {
@@ -59,6 +64,7 @@ impl Daemon {
             clients: AtomicUsize::new(0),
             idle_since: Mutex::new(Instant::now()),
             shutdown: watch::Sender::new(false),
+            events: broadcast::channel(256).0,
         })
     }
 
@@ -182,6 +188,25 @@ where
         }
     });
 
+    // Eventos globales (estado de los agentes) hacia este cliente.
+    let global = {
+        let mut rx = daemon.events.subscribe();
+        let out = out_tx.clone();
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(event) => {
+                        if send(&out, event).await.is_err() {
+                            return;
+                        }
+                    }
+                    Err(RecvError::Lagged(_)) => continue,
+                    Err(RecvError::Closed) => return,
+                }
+            }
+        })
+    };
+
     daemon.client_connected();
     tracing::debug!("cliente conectado");
     let mut subs: HashMap<SessionId, JoinHandle<()>> = HashMap::new();
@@ -230,6 +255,7 @@ where
     for (_, task) in subs.drain() {
         task.abort();
     }
+    global.abort();
     writer.abort();
     daemon.client_disconnected();
     tracing::debug!("cliente desconectado");
@@ -307,6 +333,24 @@ fn handle_request(
                 Ok(()) => Response::Session(s.info()),
                 Err(e) => error(e),
             },
+            None => not_found(&session),
+        },
+        Request::SetAgentState {
+            session,
+            state,
+            agent,
+        } => match daemon.sessions.get(&session) {
+            Some(s) => {
+                if s.set_agent_state(state, agent.clone()) {
+                    tracing::debug!(%session, ?state, ?agent, "estado del agente");
+                    let _ = daemon.events.send(Event::AgentState {
+                        session,
+                        state,
+                        agent,
+                    });
+                }
+                Response::Ok
+            }
             None => not_found(&session),
         },
         Request::CloseSession { session } => {

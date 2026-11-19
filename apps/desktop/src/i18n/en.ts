@@ -170,6 +170,12 @@ export const en: Messages = {
     closeHint: "Closes the terminal and ends its process",
     exitedWithCode: (code) => (code === null ? "exited" : `exited · code ${code}`),
     dragHint: "Drag to another pane, or to its edge to split",
+    status: {
+      working: "Working",
+      needsInput: "Needs you",
+      done: "Done",
+      failed: "Failed",
+    },
     renameHint: "Double-click to rename",
     renameLabel: "Terminal name",
     splitRight: "Split right",

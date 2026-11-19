@@ -173,6 +173,13 @@ export const es = {
     exitedWithCode: (code: number | null) =>
       code === null ? "terminó" : `terminó · código ${code}`,
     dragHint: "Arrastra a otro panel, o a su borde para dividir",
+    /** Solo para el tooltip y lectores de pantalla: en la pestaña se ve un círculo o el cargando. */
+    status: {
+      working: "Trabajando",
+      needsInput: "Te necesita",
+      done: "Terminó",
+      failed: "Falló",
+    },
     renameHint: "Doble clic para cambiar el nombre",
     renameLabel: "Nombre de la terminal",
     splitRight: "Dividir a la derecha",
