@@ -23,7 +23,8 @@ import { DropPreview, pct, Splitters } from "./SplitOverlay";
 import { type StripTab, TabIcon, TerminalTabs } from "./TerminalTabs";
 import { TerminalView } from "./TerminalView";
 import { activeSession, visibleSessions } from "./tab-groups";
-import { insertIndex, tabLabel } from "./tab-identity";
+import { insertIndex, sessionTitle, tabLabel } from "./tab-identity";
+import { tabStatus } from "./tab-status";
 import { attachTerminalExtras } from "./terminal-extras";
 
 /** Alto de la barra de pestañas de cada panel (px); la terminal va debajo. */
@@ -77,6 +78,7 @@ export function TerminalScreen() {
   const closeSession = useSessionsStore((s) => s.close);
   const renameSession = useSessionsStore((s) => s.rename);
   const markExited = useSessionsStore((s) => s.markExited);
+  const programTitles = useSessionsStore((s) => s.programTitles);
   const groups = useWorkspaceStore((s) => s.groups);
   const layout = useWorkspaceStore((s) => s.layout);
   const focus = useWorkspaceStore((s) => s.focus);
@@ -159,10 +161,15 @@ export function TerminalScreen() {
   }, [sessions]);
 
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  const label = (s: SessionInfo) => tabLabel(s.title, sessions.indexOf(s), t.untitled);
+  const label = (s: SessionInfo) =>
+    tabLabel(sessionTitle(s, programTitles[s.id]), sessions.indexOf(s), t.untitled);
   /** Agente de la sesión: el que se eligió al abrirla, o el perfil con ese nombre. */
   const providerOf = (s: SessionInfo) =>
-    providers[s.id] ?? profiles.find((p) => p.name.trim() === s.title.trim())?.provider ?? null;
+    providers[s.id] ??
+    // Escrito a mano en la shell: lo dicen los hooks del agente.
+    s.agent ??
+    profiles.find((p) => p.name.trim() === s.title.trim())?.provider ??
+    null;
 
   const rects = paneRects(layout);
   const split = leaves(layout).length > 1;
@@ -393,6 +400,7 @@ export function TerminalScreen() {
               exited: s.exited,
               exitCode: s.exitCode,
               provider: providerOf(s),
+              status: tabStatus(s),
             },
           ]
         : [];

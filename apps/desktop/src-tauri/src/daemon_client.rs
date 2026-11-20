@@ -18,8 +18,8 @@ use std::{
 };
 
 use lenz_protocol::{
-    frame, paths, transport, ClientMessage, Event, Request, Response, ServerMessage, SessionId,
-    PROTOCOL_VERSION,
+    frame, paths, transport, AgentState, ClientMessage, Event, Request, Response, ServerMessage,
+    SessionId, PROTOCOL_VERSION,
 };
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
@@ -29,6 +29,8 @@ use tokio::sync::{mpsc, oneshot};
 
 /// Evento global que recibe la UI cuando se pierde la conexión con el daemon.
 pub const DISCONNECTED_EVENT: &str = "daemon-disconnected";
+/// Evento global con el estado del agente de una sesión (lo informan sus hooks).
+pub const AGENT_STATE_EVENT: &str = "agent-state";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const TAG_OUTPUT: u8 = 0;
@@ -243,7 +245,7 @@ impl DaemonClient {
                             let _ = tx.send(response);
                         }
                     }
-                    Ok(Some(ServerMessage::Event(event))) => dispatch(&subscribers, event),
+                    Ok(Some(ServerMessage::Event(event))) => dispatch(&app, &subscribers, event),
                     Ok(None) | Err(_) => break,
                 }
             }
@@ -259,8 +261,30 @@ impl DaemonClient {
     }
 }
 
-fn dispatch(subscribers: &Subscribers, event: Event) {
+#[derive(Clone, serde::Serialize)]
+struct AgentStatePayload {
+    session: SessionId,
+    state: Option<AgentState>,
+    agent: Option<String>,
+}
+
+fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
     let (session, payload) = match event {
+        Event::AgentState {
+            session,
+            state,
+            agent,
+        } => {
+            let _ = app.emit(
+                AGENT_STATE_EVENT,
+                AgentStatePayload {
+                    session,
+                    state,
+                    agent,
+                },
+            );
+            return;
+        }
         Event::Output { session, bytes } => (session, tagged(TAG_OUTPUT, &bytes)),
         Event::Snapshot { session, bytes } => (session, tagged(TAG_SNAPSHOT, &bytes)),
         Event::Exited { session, exit_code } => {

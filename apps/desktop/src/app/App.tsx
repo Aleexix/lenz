@@ -3,7 +3,7 @@ import { watchSessionExits } from "@/agents/alerts";
 import { Button } from "@/components/ui/Button";
 import { HomeScreen } from "@/home/HomeScreen";
 import { useT } from "@/i18n/i18n";
-import { getAppVersion, hasBackend, onDaemonDisconnected } from "@/lib/ipc";
+import { getAppVersion, hasBackend, onAgentState, onDaemonDisconnected } from "@/lib/ipc";
 import { syncAppearance } from "@/settings/apply-appearance";
 import { resolveStartView } from "@/settings/persistence";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
@@ -39,9 +39,13 @@ export function App() {
     void detectShells();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));
+    const unlistenAgents = onAgentState((session, state, agent) =>
+      useSessionsStore.getState().setAgentState(session, state, agent),
+    );
     const stopExitAlerts = watchSessionExits();
     return () => {
       void unlisten.then((fn) => fn());
+      void unlistenAgents.then((fn) => fn());
       stopExitAlerts();
     };
   }, [backend, loadSessions]);

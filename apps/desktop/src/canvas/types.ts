@@ -45,6 +45,33 @@ export const noteTitle = (data: NoteNodeData): string =>
     .find((line) => line.trim())
     ?.trim() ?? t().canvas.note.defaultTitle;
 
+export type TimerNodeData = {
+  /** Para qué es (opcional): "Foco en el login". */
+  label: string;
+  /** Duración de la cuenta regresiva. */
+  durationMs: number;
+  /** Cuándo arrancó la vuelta actual, o `null` si está en pausa. Sobrevive a cerrar la app. */
+  startedAt: number | null;
+  /** Tiempo acumulado de las vueltas anteriores (antes de la última pausa). */
+  elapsedMs: number;
+};
+
+export const DEFAULT_TIMER_MS = 25 * 60 * 1000;
+
+export const emptyTimer = (): TimerNodeData => ({
+  label: "",
+  durationMs: DEFAULT_TIMER_MS,
+  startedAt: null,
+  elapsedMs: 0,
+});
+
+/** Tiempo transcurrido de un temporizador en `now`. */
+export const timerElapsed = (data: TimerNodeData, now = Date.now()) =>
+  data.elapsedMs + (data.startedAt === null ? 0 : Math.max(0, now - data.startedAt));
+
+/** `null` = todos los agentes. */
+export type MetricsNodeData = { provider: string | null };
+
 export type SquadNodeData = {
   title: string;
   color: string;
@@ -60,9 +87,16 @@ export type TerminalNodeType = Node<TerminalNodeData, "terminal">;
 export type TaskNodeType = Node<TaskNodeData, "task">;
 export type NoteNodeType = Node<NoteNodeData, "note">;
 export type SquadNodeType = Node<SquadNodeData, "squad">;
+export type TimerNodeType = Node<TimerNodeData, "timer">;
+export type MetricsNodeType = Node<MetricsNodeData, "metrics">;
 
 /** Nodos que se conectan entre sí (los grupos solo los envuelven). */
-export type ContentNode = TerminalNodeType | TaskNodeType | NoteNodeType;
+export type ContentNode =
+  | TerminalNodeType
+  | TaskNodeType
+  | NoteNodeType
+  | TimerNodeType
+  | MetricsNodeType;
 export type ContentKind = ContentNode["type"];
 
 /** Unión de todos los nodos del lienzo. */
@@ -74,6 +108,15 @@ type FlowEdgeData = {
 };
 
 export type FlowEdge = Edge<FlowEdgeData, "flow">;
+
+/** Título visible de cualquier nodo de contenido. */
+export function nodeTitle(node: ContentNode): string {
+  const m = t().canvas;
+  if (node.type === "note") return noteTitle(node.data);
+  if (node.type === "timer") return node.data.label.trim() || m.kinds.timer;
+  if (node.type === "metrics") return m.metrics.title;
+  return node.data.title;
+}
 
 export const isContent = (node: LenzNode): node is ContentNode => node.type !== "squad";
 export const isSquad = (node: LenzNode): node is SquadNodeType => node.type === "squad";

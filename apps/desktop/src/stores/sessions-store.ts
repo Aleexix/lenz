@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+  type AgentState,
   closeSession,
   createSession,
   type LaunchSpec,
@@ -21,14 +22,23 @@ type SessionsState = {
   load: () => Promise<void>;
   /**
    * Abre una sesión nueva en el daemon (la shell, o el agente de `launch`) y la agrega a la copia
-   * local. `cwd` es la carpeta donde arranca si `launch` no trae la suya.
+   * local. `cwd` es la carpeta donde arranca si `launch` no trae la suya. `size`: columnas y
+   * filas con que nace el PTY, si ya se sabe dónde se va a ver (p. ej. un nodo del lienzo).
    */
-  create: (launch?: LaunchSpec, cwd?: string | null) => Promise<SessionInfo | null>;
+  create: (
+    launch?: LaunchSpec,
+    cwd?: string | null,
+    size?: { cols: number; rows: number },
+  ) => Promise<SessionInfo | null>;
   /** Cambia el nombre visible (lo guarda el daemon). */
   rename: (sessionId: string, title: string) => Promise<void>;
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
   markExited: (sessionId: string, code: number | null) => void;
+  setAgentState: (sessionId: string, state: AgentState | null, agent: string | null) => void;
+  /** Título que puso el programa de cada sesión (OSC 0/2), tal cual llegó. */
+  programTitles: Record<string, string>;
+  setProgramTitle: (sessionId: string, title: string) => void;
 };
 
 // Tamaño inicial del PTY; la terminal lo ajusta al tamaño real de su vista al montarse.
@@ -40,6 +50,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** Sesiones de terminal: una copia del daemon, nunca la fuente de la verdad. */
 export const useSessionsStore = create<SessionsState>((set, get) => ({
   sessions: [],
+  programTitles: {},
   status: "idle",
   error: null,
 
@@ -52,14 +63,18 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     }
   },
 
-  create: async (launch, cwd) => {
+  create: async (launch, cwd, size) => {
     try {
       // Sin agente, la shell elegida en Ajustes > Terminal (si está instalada).
       const base =
         launch ??
         shellLaunch(useSettingsStore.getState().settings.shell, useCommandsStore.getState().paths);
       const spec = cwd && !base?.cwd ? { ...base, cwd } : (base ?? undefined);
-      const session = await createSession(INITIAL_COLS, INITIAL_ROWS, spec);
+      const session = await createSession(
+        size?.cols ?? INITIAL_COLS,
+        size?.rows ?? INITIAL_ROWS,
+        spec,
+      );
       set((s) => ({ sessions: [...s.sessions, session], error: null }));
       return session;
     } catch (error) {
@@ -72,7 +87,9 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     try {
       const info = await renameSession(sessionId, title);
       set((s) => ({
-        sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, title: info.title } : x)),
+        sessions: s.sessions.map((x) =>
+          x.id === sessionId ? { ...x, title: info.title, renamed: true } : x,
+        ),
         error: null,
       }));
     } catch (error) {
@@ -94,6 +111,20 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     set((s) => ({
       sessions: s.sessions.map((x) =>
         x.id === sessionId ? { ...x, exited: true, exitCode: code } : x,
+      ),
+    })),
+
+  setProgramTitle: (sessionId, title) =>
+    set((s) =>
+      s.programTitles[sessionId] === title
+        ? s
+        : { programTitles: { ...s.programTitles, [sessionId]: title } },
+    ),
+
+  setAgentState: (sessionId, state, agent) =>
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === sessionId ? { ...x, agentState: state, agent } : x,
       ),
     })),
 }));

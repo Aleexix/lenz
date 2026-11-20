@@ -18,12 +18,21 @@ import { decodeTerminalEvent, type TerminalEvent } from "@/terminal/terminal-eve
 export type SessionInfo = {
   id: string;
   title: string;
+  /** El usuario le puso nombre en Lenz: pesa más que el título que ponga el programa. */
+  renamed?: boolean;
   cwd: string;
   cols: number;
   rows: number;
   exited: boolean;
   exitCode: number | null;
+  /** Lo que informan los hooks del agente; `null` o ausente si no informó nada. */
+  agentState?: AgentState | null;
+  /** Agente que corre según sus hooks (`claude`), aunque se haya escrito a mano en la shell. */
+  agent?: string | null;
 };
+
+/** Espejo de `lenz_protocol::AgentState`. */
+export type AgentState = "working" | "needsInput" | "done";
 
 /** `false` en `pnpm dev:web` (navegador sin Tauri). */
 export const hasBackend = (): boolean => isTauri();
@@ -191,6 +200,14 @@ export const systemNotification = {
 /** Se dispara cuando se pierde la conexión con lenz-daemon. */
 export const onDaemonDisconnected = (callback: () => void): Promise<UnlistenFn> =>
   listen("daemon-disconnected", callback);
+
+/** Cambió el estado del agente de una sesión (sus hooks se lo avisaron al daemon). */
+export const onAgentState = (
+  callback: (session: string, state: AgentState | null, agent: string | null) => void,
+): Promise<UnlistenFn> =>
+  listen<{ session: string; state: AgentState | null; agent: string | null }>("agent-state", (e) =>
+    callback(e.payload.session, e.payload.state, e.payload.agent),
+  );
 
 // ---------------------------------------------------------------------------------------------
 // Explorador y editor: el disco lo maneja el daemon (`crates/lenz-daemon/src/files.rs`).

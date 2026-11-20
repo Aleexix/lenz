@@ -8,13 +8,12 @@ import { useSessionsStore } from "@/stores/sessions-store";
 import { showToast } from "@/stores/toast-store";
 import { TerminalView } from "@/terminal/TerminalView";
 import { attachTerminalExtras } from "@/terminal/terminal-extras";
+import { MetricsBody } from "./nodes/MetricsNode";
 import { KindBadge } from "./nodes/NodeWindow";
 import { NoteBody } from "./nodes/NoteBody";
 import { TaskBody } from "./nodes/TaskBody";
-import { type ContentNode, isContent, isSquad, noteTitle } from "./types";
-
-const titleOf = (node: ContentNode) =>
-  node.type === "note" ? noteTitle(node.data) : node.data.title;
+import { TimerBody } from "./nodes/TimerNode";
+import { type ContentNode, isContent, isSquad, nodeTitle as titleOf } from "./types";
 
 /** Estado resumido de un nodo para la lista lateral. */
 function dotOf(node: ContentNode) {
@@ -23,6 +22,8 @@ function dotOf(node: ContentNode) {
     const { items } = node.data;
     return items.length > 0 && items.every((i) => i.done) ? "bg-ok" : "bg-ice/35";
   }
+  if (node.type === "timer") return node.data.startedAt !== null ? "bg-[#7fe0f0]" : "bg-ice/35";
+  if (node.type === "metrics") return "bg-[#c792ff]";
   return "bg-warn";
 }
 
@@ -139,6 +140,14 @@ export function FocusView() {
         ) : node.type === "task" ? (
           <div className="min-h-0 flex-1 overflow-auto">
             <TaskBody id={node.id} data={node.data} size="big" />
+          </div>
+        ) : node.type === "timer" ? (
+          <div className="grid min-h-0 flex-1 place-items-center overflow-auto">
+            <TimerBody id={node.id} data={node.data} size="big" />
+          </div>
+        ) : node.type === "metrics" ? (
+          <div className="mx-auto min-h-0 w-full max-w-[560px] flex-1 overflow-auto">
+            <MetricsBody id={node.id} data={node.data} />
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">

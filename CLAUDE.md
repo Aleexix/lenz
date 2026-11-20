@@ -4,7 +4,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 - Arquitectura completa y el porqué de cada decisión: [`ARQUITECTURA.md`](ARQUITECTURA.md). Léelo antes de cambios grandes.
 - Plataformas: **Windows y macOS**. Todo cambio debe funcionar en ambas.
-- Estado: **fases 1 (daemon + terminal) y 2 (lienzo) hechas**; la **3 (agentes)** va a medias: perfiles, lanzamiento de agentes y squads ya están, faltan los estados por hooks. La vista Terminal (grupos de pestañas, vista dividida, explorador, editor y mascota) se trajo de la rama `francis-terminal-chat`. Ver la hoja de ruta en `ARQUITECTURA.md` §18.
+- Estado: **fases 1 (daemon + terminal) y 2 (lienzo) hechas**; la **3 (agentes)** va a medias: perfiles, lanzamiento de agentes y squads ya están, los estados por hooks ya están para Claude Code (ver `docs/adr/0004-estado-de-agentes-por-hooks.md`). La vista Terminal (grupos de pestañas, vista dividida, explorador, editor y mascota) se trajo de la rama `francis-terminal-chat`. Ver la hoja de ruta en `ARQUITECTURA.md` §18.
 
 ---
 
@@ -18,6 +18,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Imágenes pegadas en una terminal                           | `crates/lenz-daemon/src/paste.rs`                                     |
 | Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                             |
 | Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                     |
+| Estado de los agentes por hooks (pestañas de Terminal)     | `crates/lenz-daemon/src/hooks.rs`, `src/terminal/tab-status.ts`       |
 | Servidor del pipe/socket del daemon                        | `crates/lenz-daemon/src/ipc.rs`                                       |
 | **Mensajes app ↔ daemon** (`Request`, `Response`, `Event`) | `crates/lenz-protocol/src/lib.rs`                                     |
 | Frames, conexión cliente, rutas y nombre del pipe/socket   | `crates/lenz-protocol/src/frame.rs`, `transport.rs`, `paths.rs`       |
@@ -140,5 +141,5 @@ Todavía no hay piezas propias (el océano del inicio es un componente vendoriza
 - Al reconectar se reproduce el **scrollback crudo** (últimos 2 MB). Para la pantalla exacta haría falta un emulador en el daemon (p. ej. `alacritty_terminal`).
 - Cada proyecto tiene su lienzo, guardado entero como un documento JSON en SQLite (tabla `canvas`, `id` = id del proyecto; `"main"` es el de antes de los proyectos, que pasa al primero que se abre). Ver `docs/adr/0002-lienzo-en-sqlite.md`; el formato lo define `apps/desktop/src/canvas/persistence.ts`.
 - Los tipos de `src/lib/ipc.ts` se escriben a mano como espejo de `lenz-protocol` (no hay bindings generados).
-- **Estados de agentes por hooks** (trabajando, esperando, terminó): todavía no existen. Hoy los avisos salen de la campana / OSC 9 / OSC 777 de la terminal y del fin del proceso. Antes de editar `~/.claude/settings.json` del usuario para instalar hooks, hay que dejar la decisión en un ADR.
+- **Estados de agentes por hooks**: solo Claude Code. El daemon registra sus hooks en `~/.claude/settings.json` al arrancar (ver ADR 0004). Las notificaciones del sistema siguen saliendo de la campana / OSC 9 / OSC 777 y del fin del proceso.
 - Git y worktrees (fase 4) y la revisión de diffs (fase 5) todavía no tienen código.

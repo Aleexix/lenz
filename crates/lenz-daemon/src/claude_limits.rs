@@ -137,14 +137,14 @@ fn statusline_command() -> anyhow::Result<String> {
     Ok(format!("\"{exe}\" {FLAG}"))
 }
 
-fn settings_path() -> Option<PathBuf> {
+pub(crate) fn settings_path() -> Option<PathBuf> {
     let base = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .or_else(|| dirs::home_dir().map(|h| h.join(".claude")))?;
     Some(base.join("settings.json"))
 }
 
-fn read_settings() -> anyhow::Result<Value> {
+pub(crate) fn read_settings() -> anyhow::Result<Value> {
     let path = settings_path().context("sin carpeta de usuario")?;
     if !path.exists() {
         return Ok(Value::Object(Map::new()));
@@ -175,7 +175,7 @@ fn window_json(w: &LimitWindow) -> Value {
 }
 
 /// Escribe en un archivo temporal y lo renombra: nunca queda un archivo a medias.
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

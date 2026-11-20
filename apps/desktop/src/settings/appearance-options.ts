@@ -38,6 +38,7 @@ export const ACCENTS = [
   { id: "amber", color: "#a5620c", soft: "#f5b94a" },
   { id: "violet", color: "#6a4ae0", soft: "#9b85ff" },
   { id: "orange", color: "#ff6307", soft: "#ff8f4d" },
+  { id: "ruby", color: "#d42a48", soft: "#ff8597" },
 ] as const;
 
 export const BUILTIN_THEMES: readonly ThemeDef[] = [
@@ -77,6 +78,27 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
       surface: "#ffffff",
       raised: "#d6d6d6",
       text: "#1c1c1c",
+    },
+  },
+  {
+    // Rojo vino: capas oscuras con un tinte cálido apenas visible, para que el acento rubí
+    // destaque sin que la pantalla entera se vea roja (y sin confundirse con los errores).
+    id: "ruby",
+    name: "Rubí",
+    accent: "ruby",
+    dark: {
+      rail: "#12060a",
+      bg: "#190a0e",
+      surface: "#261117",
+      raised: "#3f1b25",
+      text: "#fbeef0",
+    },
+    light: {
+      rail: "#f6e3e6",
+      bg: "#fdf3f4",
+      surface: "#ffffff",
+      raised: "#efd0d6",
+      text: "#2a0a12",
     },
   },
 ];

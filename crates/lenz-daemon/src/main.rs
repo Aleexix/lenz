@@ -4,11 +4,13 @@
 //! Uso:
 //! - `lenz-daemon --build-id <id>`: lo lanza la app.
 //! - `lenz-daemon --stop`: apaga el daemon que esté corriendo (útil en desarrollo).
+//! - `lenz-daemon --hook <evento>`: lo ejecuta Claude Code en sus hooks (ver `hooks.rs`).
 
 mod canvas_background;
 mod claude_limits;
 mod files;
 mod git;
+mod hooks;
 mod ipc;
 mod paste;
 mod pty;
@@ -27,6 +29,10 @@ fn main() -> anyhow::Result<()> {
     // Lo ejecuta Claude Code como su línea de estado: sin runtime ni logs, debe ser instantáneo.
     if args.iter().any(|a| a == "--statusline") {
         claude_limits::run_statusline();
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--hook") {
+        hooks::run_hook(&args);
         return Ok(());
     }
     let runtime = tokio::runtime::Runtime::new()?;
@@ -53,6 +59,8 @@ fn main() -> anyhow::Result<()> {
 
     // Limpia las imágenes pegadas viejas sin demorar el arranque.
     std::thread::spawn(paste::remove_old);
+    // Hooks de Claude Code para el estado de los agentes en las pestañas.
+    std::thread::spawn(hooks::install);
     let daemon = ipc::Daemon::new(build_id);
     let result = runtime.block_on(ipc::serve(daemon.clone()));
     if let Err(e) = &result {

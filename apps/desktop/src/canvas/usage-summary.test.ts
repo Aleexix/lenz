@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { UsageBucket } from "@/lib/ipc";
-import { formatTokens, fresh, modelName, summarize, summarizeByProvider } from "./usage-summary";
+import {
+  formatTokens,
+  fresh,
+  limitPace,
+  modelName,
+  SESSION_SPAN_MS,
+  summarize,
+  summarizeByProvider,
+} from "./usage-summary";
 
 const HOUR = 60 * 60 * 1000;
 const bucket = (hourMs: number, model: string, tokens: number): UsageBucket => ({
@@ -53,5 +61,40 @@ describe("resumen de uso", () => {
     expect(
       fresh(list[1]?.summary.window ?? { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }),
     ).toBe(100);
+  });
+
+  it("compara con ayer a la misma hora", () => {
+    const now = new Date(2026, 10, 15, 12, 30).getTime();
+    const hour = now - (now % HOUR);
+    const s = summarize(
+      [
+        bucket(hour, "m", 300),
+        bucket(hour - 24 * HOUR, "m", 100),
+        bucket(hour - 20 * HOUR, "m", 50),
+      ],
+      now,
+    );
+    expect(s.hourly[12]).toBe(300);
+    expect(s.yesterdayHourly[12]).toBe(100);
+    expect(s.yesterdayHourly[16]).toBe(50);
+    // Ayer a las 16 h todavía no "pasó" a esta hora.
+    expect(s.yesterdaySoFar).toBe(100);
+  });
+
+  it("proyecta el ritmo del plan", () => {
+    const now = 10 * HOUR;
+    // Pasó 1 h de 5 y va en 40 %: a ese ritmo llega al 100 % en 1,5 h más.
+    const hits = limitPace({ usedPercent: 40, resetsAtMs: now + 4 * HOUR }, SESSION_SPAN_MS, now);
+    expect(hits).toEqual({ kind: "hits", at: now + 1.5 * HOUR });
+    // Pasaron 4 h y va en 40 %: terminaría en 50 %.
+    const ok = limitPace({ usedPercent: 40, resetsAtMs: now + HOUR }, SESSION_SPAN_MS, now);
+    expect(ok?.kind === "ok" && Math.round(ok.percent)).toBe(50);
+    expect(limitPace({ usedPercent: 100, resetsAtMs: now + HOUR }, SESSION_SPAN_MS, now)).toEqual({
+      kind: "full",
+    });
+    // Recién empezada la ventana no se proyecta.
+    expect(
+      limitPace({ usedPercent: 5, resetsAtMs: now + 5 * HOUR - 60_000 }, SESSION_SPAN_MS, now),
+    ).toBeNull();
   });
 });

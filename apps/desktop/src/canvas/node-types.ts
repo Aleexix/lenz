@@ -1,9 +1,11 @@
 import type { EdgeTypes, NodeTypes } from "@xyflow/react";
 import { FlowEdgeView } from "./edges/FlowEdgeView";
+import { MetricsNode } from "./nodes/MetricsNode";
 import { NoteNode } from "./nodes/NoteNode";
 import { SquadNode } from "./nodes/SquadNode";
 import { TaskNode } from "./nodes/TaskNode";
 import { TerminalNode } from "./nodes/TerminalNode";
+import { TimerNode } from "./nodes/TimerNode";
 
 /**
  * Registro de tipos de nodo del lienzo. Para agregar uno nuevo:
@@ -15,6 +17,8 @@ export const nodeTypes = {
   terminal: TerminalNode,
   task: TaskNode,
   note: NoteNode,
+  timer: TimerNode,
+  metrics: MetricsNode,
   squad: SquadNode,
 } satisfies NodeTypes;
 

@@ -69,6 +69,7 @@ impl Client {
                     Event::Snapshot { bytes, .. } => output = bytes,
                     Event::Output { bytes, .. } => output.extend(bytes),
                     Event::Exited { .. } => return String::from_utf8_lossy(&output).into_owned(),
+                    Event::AgentState { .. } => {}
                 }
             }
             if let ServerMessage::Event(event) = self.next().await {
@@ -110,6 +111,8 @@ async fn sessions_survive_client_disconnect() {
     let _daemon = DaemonProcess(
         Command::new(env!("CARGO_BIN_EXE_lenz-daemon"))
             .args(["--build-id", "e2e"])
+            // Los hooks de Claude Code se instalan en una carpeta de prueba, no en la del usuario.
+            .env("CLAUDE_CONFIG_DIR", data_dir.join("claude"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -190,6 +193,44 @@ async fn sessions_survive_client_disconnect() {
     assert!(
         replay.contains("hola-lenz"),
         "el snapshot no conservó la salida: {replay:?}"
+    );
+
+    // Un hook del agente (el mismo binario con `--hook`) cambia el estado y llega como evento.
+    let mut events = Vec::new();
+    let hook = Command::new(env!("CARGO_BIN_EXE_lenz-daemon"))
+        .args(["--hook", "working"])
+        .env("LENZ_SESSION_ID", &id.0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("no se pudo correr el hook");
+    assert!(hook.success());
+    let state = loop {
+        if let Some(Event::AgentState {
+            session,
+            state,
+            agent,
+        }) = events.pop()
+        {
+            assert_eq!(session, id);
+            assert_eq!(agent.as_deref(), Some("claude"));
+            break state;
+        }
+        if let ServerMessage::Event(event) = client.next().await {
+            events.push(event);
+        }
+    };
+    assert_eq!(state, Some(lenz_protocol::AgentState::Working));
+    let installed = std::fs::read_to_string(data_dir.join("claude").join("settings.json"))
+        .expect("el daemon no instaló los hooks");
+    assert!(installed.contains("--hook done"), "{installed}");
+    let Response::Sessions(sessions) = client.call(Request::ListSessions, &mut events).await else {
+        panic!("se esperaba Sessions");
+    };
+    assert_eq!(
+        sessions.iter().find(|s| s.id == id).unwrap().agent_state,
+        Some(lenz_protocol::AgentState::Working)
     );
 
     // El lienzo se guarda en SQLite y vuelve igual.

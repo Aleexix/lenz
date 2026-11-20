@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCanvas, serializeCanvas } from "./persistence";
-import { emptyTask, type LenzNode } from "./types";
+import { emptyTask, emptyTimer, type LenzNode } from "./types";
 
 const nodes: LenzNode[] = [
   {
@@ -82,5 +82,39 @@ describe("persistencia del lienzo", () => {
   it("devuelve null si el JSON no sirve", () => {
     expect(parseCanvas("no es json")).toBeNull();
     expect(parseCanvas("[]")).toBeNull();
+  });
+
+  it("guarda temporizadores y métricas, y corrige datos raros", () => {
+    const json = serializeCanvas({
+      nodes: [
+        {
+          id: "timer-1",
+          type: "timer",
+          position: { x: 0, y: 0 },
+          data: { ...emptyTimer(), label: "foco", startedAt: 1000, elapsedMs: 500 },
+        },
+        {
+          id: "metrics-1",
+          type: "metrics",
+          position: { x: 0, y: 0 },
+          data: { provider: "claude" },
+        },
+      ],
+      edges: [],
+      viewport: null,
+    });
+    const back = parseCanvas(json);
+    const timer = back?.nodes.find((n) => n.id === "timer-1");
+    expect(timer?.type === "timer" && timer.data).toMatchObject({ label: "foco", startedAt: 1000 });
+    const metrics = back?.nodes.find((n) => n.id === "metrics-1");
+    expect(metrics?.type === "metrics" && metrics.data.provider).toBe("claude");
+
+    const odd = parseCanvas(
+      JSON.stringify({
+        nodes: [{ id: "t", type: "timer", x: 0, y: 0, data: { mode: "x", durationMs: -5 } }],
+      }),
+    );
+    const t = odd?.nodes[0];
+    expect(t?.type === "timer" && t.data).toEqual(emptyTimer());
   });
 });

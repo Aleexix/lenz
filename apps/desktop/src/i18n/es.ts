@@ -43,6 +43,8 @@ export const es = {
     attention: (name: string) => `${name} te necesita`,
     attentionBody: "El agente espera tu respuesta en Lenz.",
     finished: (name: string) => `${name} terminó`,
+    timerDone: (label: string) => (label ? `Tiempo: ${label}` : "¡Se acabó el tiempo!"),
+    timerDoneBody: "El temporizador del lienzo llegó a cero.",
     finishedBody: (code: number | null) =>
       code === null || code === 0
         ? "El proceso terminó."
@@ -173,6 +175,13 @@ export const es = {
     exitedWithCode: (code: number | null) =>
       code === null ? "terminó" : `terminó · código ${code}`,
     dragHint: "Arrastra a otro panel, o a su borde para dividir",
+    /** Solo para el tooltip y lectores de pantalla: en la pestaña se ve un círculo o el cargando. */
+    status: {
+      working: "Trabajando",
+      needsInput: "Te necesita",
+      done: "Terminó",
+      failed: "Falló",
+    },
     renameHint: "Doble clic para cambiar el nombre",
     renameLabel: "Nombre de la terminal",
     splitRight: "Dividir a la derecha",
@@ -194,8 +203,20 @@ export const es = {
   },
 
   canvas: {
-    kinds: { terminal: "Terminal", task: "Tarea", note: "Nota" },
-    newKind: { terminal: "Nueva terminal", task: "Nueva tarea", note: "Nueva nota" },
+    kinds: {
+      terminal: "Terminal",
+      task: "Tarea",
+      note: "Nota",
+      timer: "Temporizador",
+      metrics: "Métricas",
+    },
+    newKind: {
+      terminal: "Nueva terminal",
+      task: "Nueva tarea",
+      note: "Nueva nota",
+      timer: "Nuevo temporizador",
+      metrics: "Nuevas métricas",
+    },
     relations: {
       "note>terminal": "contexto",
       "note>task": "contexto",
@@ -222,6 +243,8 @@ export const es = {
         terminal: "Shell o agente en el daemon",
         task: "Con subtareas y avance",
         note: "Contexto, decisiones, reglas",
+        timer: "Cuenta regresiva para enfocarte",
+        metrics: "Tokens y límites de tus agentes",
       },
       titles: {
         point: "Crear aquí",
@@ -263,6 +286,50 @@ export const es = {
       removeTag: (tag: string) => `Quitar etiqueta ${tag}`,
       tagPlaceholder: "+ etiqueta",
       newTag: "Nueva etiqueta",
+    },
+    timer: {
+      labelPlaceholder: "¿En qué te vas a enfocar?",
+      label: "Para qué es el temporizador",
+      minutes: (n: number) => `${n} min`,
+      ready: (n: number) => `${n} min · listo para empezar`,
+      endsAt: (clock: string) => `termina a las ${clock}`,
+      paused: "en pausa",
+      less: "Un minuto menos",
+      more: "Un minuto más",
+      start: "Empezar",
+      resume: "Seguir",
+      pause: "Pausa",
+      reset: "Reiniciar",
+      done: "¡Tiempo!",
+      delete: "Eliminar temporizador",
+    },
+    metrics: {
+      title: "Uso de agentes",
+      all: "Todos",
+      pace: "Ritmo del plan",
+      session: "Sesión (5 h)",
+      week: "Semana",
+      paceFull: (when: string) => `Llegaste al límite · se reinicia ${when}`,
+      paceHits: (clock: string) => `A este ritmo llegas al límite a las ${clock}`,
+      paceHitsDay: (day: string) => `A este ritmo llegas al límite el ${day}`,
+      paceOk: (percent: number) => `A este ritmo terminas en ~${percent}%`,
+      paceEarly: "Todavía es pronto para calcular el ritmo",
+      notConnected: "Conecta los límites del plan desde la píldora de uso para ver tu ritmo.",
+      today: "Hoy",
+      vsYesterday: (pct: number) => `${pct > 0 ? "+" : ""}${pct}% vs. ayer a esta hora`,
+      sameAsYesterday: "igual que ayer a esta hora",
+      noYesterday: "ayer a esta hora: sin uso",
+      byHour: "Hoy por hora",
+      yesterday: "ayer",
+      peak: "Hora pico",
+      cache: "De caché",
+      cacheHint: "Parte de la entrada que se reusó de caché: más alto, más barato y rápido.",
+      output: "Salida",
+      outputHint: "Tokens que escribieron los agentes (respuestas y código).",
+      models: "Modelos de hoy",
+      empty: "Todavía no hay uso registrado de tus agentes.",
+      desktopOnly: "Necesita la app de escritorio.",
+      delete: "Eliminar métricas",
     },
     note: {
       defaultTitle: "Nota nueva",
@@ -398,6 +465,7 @@ export const es = {
         amber: "Ámbar",
         violet: "Violeta",
         orange: "Naranja",
+        ruby: "Rubí",
       },
     },
     providers: {

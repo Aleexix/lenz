@@ -90,6 +90,13 @@ export function alertTaskDone() {
   chime();
 }
 
+/** Un temporizador del lienzo llegó a cero: notificación (si Lenz no está al frente) y tono. */
+export function alertTimerDone(label: string) {
+  const m = t().alerts;
+  notify(m.timerDone(label), m.timerDoneBody);
+  chime();
+}
+
 /** Avisa cuando el proceso de una terminal termina. Devuelve la función que lo apaga. */
 export function watchSessionExits(): () => void {
   return useSessionsStore.subscribe((state, prev) => {

@@ -10,7 +10,7 @@ import { KindBadge } from "./nodes/NodeWindow";
 import { ProviderLogo } from "./ProviderLogo";
 import type { ContentKind } from "./types";
 
-const OPTIONS: ContentKind[] = ["terminal", "task", "note"];
+const OPTIONS: ContentKind[] = ["terminal", "task", "note", "timer", "metrics"];
 
 /** Menú rápido para elegir qué nodo crear (doble clic, "+", o conexión soltada en el vacío). */
 export function QuickMenu() {
@@ -32,7 +32,10 @@ export function QuickMenu() {
       }
       // Los agentes van con números: 1 = el predeterminado.
       const agent = /^[1-9]$/.test(e.key) ? agents[Number(e.key) - 1] : undefined;
-      const option = OPTIONS.find((kind) => isShortcut(e, KIND_ACTION[kind]));
+      const option = OPTIONS.find((kind) => {
+        const action = KIND_ACTION[kind];
+        return action !== undefined && isShortcut(e, action);
+      });
       if (!option && !agent) return;
       // El atajo lo resuelve el menú, no el lienzo.
       e.preventDefault();
@@ -54,7 +57,10 @@ export function QuickMenu() {
   if (!menu) return null;
   // Que no se salga de la ventana.
   const left = Math.min(menu.clientX + 8, window.innerWidth - 240);
-  const top = Math.min(menu.clientY + 8, window.innerHeight - 190 - agents.length * 46);
+  const top = Math.max(
+    8,
+    Math.min(menu.clientY + 8, window.innerHeight - 290 - agents.length * 46),
+  );
 
   return (
     <div
@@ -84,9 +90,11 @@ export function QuickMenu() {
                 {disabled ? t.canvas.quickMenu.desktopOnly : t.canvas.quickMenu.hints[kind]}
               </em>
             </span>
-            <small className="ml-auto font-mono text-[10.5px] text-ice/40">
-              {label(KIND_ACTION[kind])}
-            </small>
+            {KIND_ACTION[kind] && (
+              <small className="ml-auto font-mono text-[10.5px] text-ice/40">
+                {label(KIND_ACTION[kind])}
+              </small>
+            )}
           </button>
         );
       })}
