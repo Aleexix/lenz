@@ -1,12 +1,15 @@
 import type { Viewport } from "@xyflow/react";
 import {
   emptyTask,
+  emptyTimer,
   type FlowEdge,
   isSquad,
   type LenzNode,
+  type MetricsNodeData,
   type NoteNodeData,
   type SquadNodeData,
   type TaskNodeData,
+  type TimerNodeData,
 } from "./types";
 
 /**
@@ -20,6 +23,8 @@ type SavedNode =
   | { id: string; type: "terminal"; x: number; y: number }
   | { id: string; type: "task"; x: number; y: number; data: TaskNodeData }
   | { id: string; type: "note"; x: number; y: number; data: NoteNodeData }
+  | { id: string; type: "timer"; x: number; y: number; data: TimerNodeData }
+  | { id: string; type: "metrics"; x: number; y: number; data: MetricsNodeData }
   | {
       id: string;
       type: "squad";
@@ -60,6 +65,8 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
       // Las terminales guardan solo dónde están: lo demás lo da la sesión viva del daemon.
       if (n.type === "terminal") return { id: n.id, type: "terminal", x, y };
       if (n.type === "task") return { id: n.id, type: "task", x, y, data: n.data };
+      if (n.type === "timer") return { id: n.id, type: "timer", x, y, data: n.data };
+      if (n.type === "metrics") return { id: n.id, type: "metrics", x, y, data: n.data };
       return { id: n.id, type: "note", x, y, data: n.data };
     }),
     edges: edges.map(({ id, source, target, data }) =>
@@ -92,6 +99,18 @@ function taskData(raw: unknown): TaskNodeData {
           done: i.done === true,
         }))
       : [],
+  };
+}
+
+function timerData(d: Record<string, unknown>): TimerNodeData {
+  const base = emptyTimer();
+  const positive = (v: unknown, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : fallback;
+  return {
+    label: str(d.label),
+    durationMs: positive(d.durationMs, base.durationMs) || base.durationMs,
+    startedAt: typeof d.startedAt === "number" && Number.isFinite(d.startedAt) ? d.startedAt : null,
+    elapsedMs: positive(d.elapsedMs, 0),
   };
 }
 
@@ -137,6 +156,22 @@ export function parseCanvas(json: string): CanvasSnapshot | null {
         position,
         dragHandle: ".node-drag-handle",
         data: { text: str(d.text) },
+      });
+    } else if (n.type === "timer") {
+      nodes.push({
+        id: n.id,
+        type: "timer",
+        position,
+        dragHandle: ".node-drag-handle",
+        data: timerData(d),
+      });
+    } else if (n.type === "metrics") {
+      nodes.push({
+        id: n.id,
+        type: "metrics",
+        position,
+        dragHandle: ".node-drag-handle",
+        data: { provider: typeof d.provider === "string" ? d.provider : null },
       });
     } else if (n.type === "squad") {
       nodes.push({

@@ -232,7 +232,7 @@ function TokenWindow({ tokens }: { tokens: Tokens }) {
 }
 
 /** Color según cuánto del límite se usó: azul, ámbar desde 75 %, rojo desde 90 %. */
-function levelColor(percent: number) {
+export function levelColor(percent: number) {
   if (percent >= 90) return "var(--color-err)";
   if (percent >= 75) return "var(--color-warn)";
   return "var(--color-electric-400)";

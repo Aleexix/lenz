@@ -16,12 +16,14 @@ import {
   SQUAD_PAD,
   SQUAD_TOP,
   snap,
+  TERMINAL_NODE_GRID,
 } from "@/canvas/layout";
 import { parseCanvas, serializeCanvas } from "@/canvas/persistence";
 import {
   type ContentKind,
   type ContentNode,
   emptyTask,
+  emptyTimer,
   type FlowEdge,
   isContent,
   isSquad,
@@ -138,6 +140,9 @@ type CanvasState = {
 };
 
 const uid = () => crypto.randomUUID().slice(0, 8);
+
+/** Campos que cambian solos o son de la interfaz: no entran al historial de deshacer. */
+const NOT_UNDOABLE = new Set(["editTitle", "startedAt", "elapsedMs"]);
 
 /** Tamaño real del nodo si ya se midió; si no, el aproximado de su tipo. */
 export function nodeSize(node: LenzNode) {
@@ -550,22 +555,15 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
     get().record();
     const id = `${kind}-${uid()}`;
+    const base = { id, position: pos, dragHandle: ".node-drag-handle" };
     const node: ContentNode =
       kind === "task"
-        ? {
-            id,
-            type: "task",
-            position: pos,
-            dragHandle: ".node-drag-handle",
-            data: emptyTask(nextTaskCode(get().nodes)),
-          }
-        : {
-            id,
-            type: "note",
-            position: pos,
-            dragHandle: ".node-drag-handle",
-            data: { text: "" },
-          };
+        ? { ...base, type: "task", data: emptyTask(nextTaskCode(get().nodes)) }
+        : kind === "timer"
+          ? { ...base, type: "timer", data: emptyTimer() }
+          : kind === "metrics"
+            ? { ...base, type: "metrics", data: { provider: null } }
+            : { ...base, type: "note", data: { text: "" } };
     set((s) => ({
       nodes: fitSquads([...s.nodes, node], s.dragPreview),
       edges: linkEdges(s.edges, id, link),
@@ -575,8 +573,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   removeNodes: (ids) => get().onNodesChange(ids.map((id) => ({ type: "remove", id }))),
 
   patchData: (id, type, patch) => {
-    // `editTitle` es solo de la interfaz: no cuenta como un cambio que se pueda deshacer.
-    if (Object.keys(patch).some((k) => k !== "editTitle")) get().record(`patch:${id}`);
+    // Lo que es solo de la interfaz o del reloj no cuenta como un cambio que se pueda deshacer.
+    if (Object.keys(patch).some((k) => !NOT_UNDOABLE.has(k))) get().record(`patch:${id}`);
     set((s) => ({
       nodes: fitSquads(
         s.nodes.map((n) =>
@@ -767,7 +765,9 @@ async function createTerminal(
   let session: SessionInfo | null;
   try {
     // En la carpeta del proyecto (como las de la vista Terminal).
-    session = await useSessionsStore.getState().create(launch, activeProjectPath());
+    session = await useSessionsStore
+      .getState()
+      .create(launch, activeProjectPath(), TERMINAL_NODE_GRID);
   } finally {
     creatingTerminals--;
   }

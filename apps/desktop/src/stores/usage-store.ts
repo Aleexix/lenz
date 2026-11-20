@@ -36,7 +36,8 @@ export const useUsageStore = create<UsageState>((set) => ({
     claudeLimits()
       .then((limits) => set({ limits }))
       .catch(() => set({ limits: null }));
-    agentUsage(Math.min(startOfToday(at), at - WINDOW_MS))
+    // Desde ayer a medianoche: el panel de métricas compara con ayer.
+    agentUsage(Math.min(startOfToday(at) - 24 * 60 * 60 * 1000, at - WINDOW_MS))
       .then((buckets) => set({ usage: summarizeByProvider(buckets, at), now: at }))
       .catch(() => set({ usage: [] }));
   },

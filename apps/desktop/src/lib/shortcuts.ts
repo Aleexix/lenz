@@ -177,9 +177,9 @@ export function parseShortcuts(raw: unknown): ShortcutMap {
   return out;
 }
 
-/** Atajo que crea cada tipo de nodo en el lienzo. */
-export const KIND_ACTION = {
+/** Atajo que crea cada tipo de nodo en el lienzo (los paneles nuevos no tienen tecla propia). */
+export const KIND_ACTION: Partial<Record<string, ShortcutAction>> = {
   terminal: "newTerminal",
   task: "newTask",
   note: "newNote",
-} as const satisfies Record<string, ShortcutAction>;
+};

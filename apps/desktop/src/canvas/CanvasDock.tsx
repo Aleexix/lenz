@@ -12,7 +12,7 @@ type CanvasDockProps = {
   onGroup: () => void;
 };
 
-const ITEMS: ContentKind[] = ["terminal", "task", "note"];
+const ITEMS: ContentKind[] = ["terminal", "task", "note", "timer", "metrics"];
 
 /** Barra flotante para crear nodos y agrupar la selección. */
 export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
@@ -26,11 +26,12 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
     <div className="absolute bottom-4 left-1/2 z-[6] flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
       {ITEMS.map((kind) => {
         const Icon = KIND_ICON[kind];
+        const action = KIND_ACTION[kind];
         return (
           <DockButton
             key={kind}
             label={t.canvas.newKind[kind]}
-            shortcut={label(KIND_ACTION[kind])}
+            shortcut={action ? label(action) : undefined}
             onClick={() => onCreate(kind)}
           >
             <Icon className="size-[18px]" />

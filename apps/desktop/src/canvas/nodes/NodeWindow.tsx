@@ -1,6 +1,14 @@
 import { Handle, Position } from "@xyflow/react";
 import { type ReactNode, useContext } from "react";
-import { CloseIcon, ExpandIcon, NoteIcon, TaskIcon, TerminalIcon } from "@/components/ui/icons";
+import {
+  ChartIcon,
+  CloseIcon,
+  ExpandIcon,
+  NoteIcon,
+  TaskIcon,
+  TerminalIcon,
+  TimerIcon,
+} from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { FlowHighlightContext } from "../flow-highlight";
@@ -10,6 +18,8 @@ export const KIND_ICON: Record<ContentKind, (props: { className?: string }) => R
   terminal: TerminalIcon,
   task: TaskIcon,
   note: NoteIcon,
+  timer: TimerIcon,
+  metrics: ChartIcon,
 };
 
 /** Color de acento de cada tipo de nodo. */
@@ -17,6 +27,8 @@ const KIND_TONE: Record<ContentKind, string> = {
   terminal: "text-electric-400 bg-electric-400/15",
   task: "text-ok bg-ok/15",
   note: "text-warn bg-warn/15",
+  timer: "text-[#7fe0f0] bg-[#7fe0f0]/15",
+  metrics: "text-[#c792ff] bg-[#c792ff]/15",
 };
 
 export function KindBadge({ kind, className = "" }: { kind: ContentKind; className?: string }) {

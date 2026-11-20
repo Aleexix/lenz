@@ -22,9 +22,14 @@ type SessionsState = {
   load: () => Promise<void>;
   /**
    * Abre una sesión nueva en el daemon (la shell, o el agente de `launch`) y la agrega a la copia
-   * local. `cwd` es la carpeta donde arranca si `launch` no trae la suya.
+   * local. `cwd` es la carpeta donde arranca si `launch` no trae la suya. `size`: columnas y
+   * filas con que nace el PTY, si ya se sabe dónde se va a ver (p. ej. un nodo del lienzo).
    */
-  create: (launch?: LaunchSpec, cwd?: string | null) => Promise<SessionInfo | null>;
+  create: (
+    launch?: LaunchSpec,
+    cwd?: string | null,
+    size?: { cols: number; rows: number },
+  ) => Promise<SessionInfo | null>;
   /** Cambia el nombre visible (lo guarda el daemon). */
   rename: (sessionId: string, title: string) => Promise<void>;
   /** Termina el proceso de la sesión y la quita. */
@@ -58,14 +63,18 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     }
   },
 
-  create: async (launch, cwd) => {
+  create: async (launch, cwd, size) => {
     try {
       // Sin agente, la shell elegida en Ajustes > Terminal (si está instalada).
       const base =
         launch ??
         shellLaunch(useSettingsStore.getState().settings.shell, useCommandsStore.getState().paths);
       const spec = cwd && !base?.cwd ? { ...base, cwd } : (base ?? undefined);
-      const session = await createSession(INITIAL_COLS, INITIAL_ROWS, spec);
+      const session = await createSession(
+        size?.cols ?? INITIAL_COLS,
+        size?.rows ?? INITIAL_ROWS,
+        spec,
+      );
       set((s) => ({ sessions: [...s.sessions, session], error: null }));
       return session;
     } catch (error) {

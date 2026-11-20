@@ -143,3 +143,49 @@ export function SettingsIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+/** Temporizador: reloj con la aguja. */
+export function TimerIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="12" cy="13.5" r="7.5" />
+      <path d="M12 13.5V9.5M9.5 2.5h5M18.5 6.5l1.5-1.5" />
+    </svg>
+  );
+}
+
+/** Métricas: barras. */
+export function ChartIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M4 20h16M7 16.5v-5M12 16.5V6.5M17 16.5v-8" />
+    </svg>
+  );
+}
+
+/** Reproducir. */
+export function PlayIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Pausa. */
+export function PauseIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M8.5 5.5v13M15.5 5.5v13" />
+    </svg>
+  );
+}
+
+/** Volver a empezar. */
+export function ResetIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9" />
+    </svg>
+  );
+}

@@ -1,5 +1,5 @@
 import { t } from "@/i18n/i18n";
-import type { UsageBucket } from "@/lib/ipc";
+import type { LimitWindow, UsageBucket } from "@/lib/ipc";
 
 export type Tokens = { input: number; output: number; cacheWrite: number; cacheRead: number };
 
@@ -11,9 +11,45 @@ type UsageSummary = {
   models: { model: string; tokens: number }[];
   lastModel: string | null;
   lastMs: number | null;
+  /** Tokens nuevos de hoy por hora local (24 casillas, la 0 es medianoche). */
+  hourly: number[];
+  /** Lo mismo de ayer, para comparar. */
+  yesterdayHourly: number[];
+  /** Tokens nuevos de ayer hasta la misma hora que ahora. */
+  yesterdaySoFar: number;
 };
 
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Duración de las ventanas de límites de Claude. */
+export const SESSION_SPAN_MS = 5 * HOUR_MS;
+export const WEEK_SPAN_MS = 7 * DAY_MS;
+
+export type Pace =
+  /** Ya llegó al 100 %. */
+  | { kind: "full" }
+  /** A este ritmo llega al límite antes del reinicio, en `at`. */
+  | { kind: "hits"; at: number }
+  /** Llega al reinicio sin tocar el límite: terminaría en `percent`. */
+  | { kind: "ok"; percent: number };
+
+/**
+ * Proyecta una ventana del plan (`span` = 5 h o 7 días) al ritmo de uso que lleva:
+ * lo usado dividido por lo que pasó desde que empezó la ventana.
+ */
+export function limitPace(window: LimitWindow, span: number, now = Date.now()): Pace | null {
+  if (window.usedPercent >= 100) return { kind: "full" };
+  if (window.resetsAtMs === null || window.resetsAtMs <= now) return null;
+  // Con menos de 5 minutos (o 1 hora, en la semana) el ritmo todavía no dice nada.
+  const passed = now - (window.resetsAtMs - span);
+  if (passed < Math.max(5 * 60_000, span / 168)) return null;
+  const rate = window.usedPercent / passed;
+  if (rate <= 0) return { kind: "ok", percent: window.usedPercent };
+  const at = now + (100 - window.usedPercent) / rate;
+  if (at < window.resetsAtMs) return { kind: "hits", at };
+  return { kind: "ok", percent: window.usedPercent + rate * (window.resetsAtMs - now) };
+}
 export const WINDOW_MS = 5 * HOUR_MS;
 
 const zero = (): Tokens => ({ input: 0, output: 0, cacheWrite: 0, cacheRead: 0 });
@@ -43,11 +79,23 @@ export function summarize(buckets: UsageBucket[], now = Date.now()): UsageSummar
   // Por horas completas: la hora en curso y las 4 anteriores.
   const windowStart = now - (now % HOUR_MS) - WINDOW_MS + HOUR_MS;
   let last: UsageBucket | null = null;
+  const hourly = Array.from({ length: 24 }, () => 0);
+  const yesterdayHourly = Array.from({ length: 24 }, () => 0);
+  const yesterday = midnight - DAY_MS;
+  let yesterdaySoFar = 0;
 
   for (const b of buckets) {
+    if (b.lastMs < midnight && b.hourMs >= yesterday) {
+      const tokens = b.input + b.output + b.cacheWrite;
+      const hour = new Date(b.hourMs).getHours();
+      yesterdayHourly[hour] = (yesterdayHourly[hour] ?? 0) + tokens;
+      if (b.hourMs - yesterday <= now - midnight) yesterdaySoFar += tokens;
+    }
     if (b.lastMs >= midnight) {
       add(today, b);
       byModel.set(b.model, (byModel.get(b.model) ?? 0) + b.input + b.output + b.cacheWrite);
+      const hour = new Date(Math.max(b.hourMs, midnight)).getHours();
+      hourly[hour] = (hourly[hour] ?? 0) + b.input + b.output + b.cacheWrite;
     }
     if (b.hourMs >= windowStart) add(window, b);
     if (!last || b.lastMs > last.lastMs) last = b;
@@ -61,6 +109,9 @@ export function summarize(buckets: UsageBucket[], now = Date.now()): UsageSummar
       .sort((a, b) => b.tokens - a.tokens),
     lastModel: last?.model ?? null,
     lastMs: last?.lastMs ?? null,
+    hourly,
+    yesterdayHourly,
+    yesterdaySoFar,
   };
 }
 
