@@ -11,7 +11,8 @@ use std::{
 };
 
 use lenz_protocol::{
-    frame, ClientMessage, Event, Request, Response, ServerMessage, SessionId, PROTOCOL_VERSION,
+    frame, ClientMessage, Event, Request, Response, ServerMessage, SessionId, SessionInfo,
+    PROTOCOL_VERSION,
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -48,6 +49,8 @@ pub struct Daemon {
     shutdown: watch::Sender<bool>,
     /// Eventos para todos los clientes (no solo los suscritos a una sesión).
     events: broadcast::Sender<Event>,
+    /// Pestañas de la ejecución anterior con una conversación por reanudar (sin proceso).
+    dormant: Mutex<Vec<SessionInfo>>,
 }
 
 impl Daemon {
@@ -56,8 +59,19 @@ impl Daemon {
         let storage = Storage::open(&db)
             .inspect_err(|e| tracing::error!(error = %format!("{e:#}"), "sin base de datos"))
             .ok();
+        let dormant = storage
+            .as_ref()
+            .and_then(|s| {
+                s.load_resumable()
+                    .inspect_err(
+                        |e| tracing::warn!(error = %format!("{e:#}"), "pestañas por reanudar"),
+                    )
+                    .ok()
+            })
+            .unwrap_or_default();
         Arc::new(Self {
             sessions: SessionManager::default(),
+            dormant: Mutex::new(dormant),
             storage,
             usage: UsageReader::default(),
             build_id,
@@ -283,7 +297,10 @@ fn handle_request(
             }
         }
         Request::ListSessions => {
-            Response::Sessions(daemon.sessions.list().iter().map(|s| s.info()).collect())
+            // Primero las dormidas: eran de antes.
+            let mut sessions = daemon.dormant.lock().unwrap().clone();
+            sessions.extend(daemon.sessions.list().iter().map(|s| s.info()));
+            Response::Sessions(sessions)
         }
         Request::CreateSession {
             cwd,
@@ -330,7 +347,11 @@ fn handle_request(
         }
         Request::RenameSession { session, title } => match daemon.sessions.get(&session) {
             Some(s) => match s.rename(&title) {
-                Ok(()) => Response::Session(s.info()),
+                Ok(()) => {
+                    let info = s.info();
+                    remember_resumable(daemon, &info);
+                    Response::Session(info)
+                }
                 Err(e) => error(e),
             },
             None => not_found(&session),
@@ -339,14 +360,18 @@ fn handle_request(
             session,
             state,
             agent,
+            conversation,
         } => match daemon.sessions.get(&session) {
             Some(s) => {
-                if s.set_agent_state(state, agent.clone()) {
+                if s.set_agent_state(state, agent.clone(), conversation) {
+                    let info = s.info();
                     tracing::debug!(%session, ?state, ?agent, "estado del agente");
+                    remember_resumable(daemon, &info);
                     let _ = daemon.events.send(Event::AgentState {
                         session,
                         state,
                         agent,
+                        conversation: info.conversation,
                     });
                 }
                 Response::Ok
@@ -357,7 +382,18 @@ fn handle_request(
             if let Some(task) = subs.remove(&session) {
                 task.abort();
             }
-            if daemon.sessions.close(&session) {
+            if let Some(storage) = &daemon.storage {
+                if let Err(e) = storage.delete_resumable(&session) {
+                    tracing::warn!(error = %format!("{e:#}"), "no se pudo olvidar la pestaña");
+                }
+            }
+            let dormant = {
+                let mut dormant = daemon.dormant.lock().unwrap();
+                let before = dormant.len();
+                dormant.retain(|s| s.id != session);
+                dormant.len() != before
+            };
+            if daemon.sessions.close(&session) || dormant {
                 Response::Ok
             } else {
                 not_found(&session)
@@ -427,6 +463,11 @@ fn handle_request(
         | Request::WriteFile { .. }
         | Request::FileModified { .. }
         | Request::GitStatus { .. }
+        | Request::GitPanel { .. }
+        | Request::GitStage { .. }
+        | Request::GitCommit { .. }
+        | Request::GitPush { .. }
+        | Request::SuggestCommitMessage { .. }
         | Request::ReadImage { .. }
         | Request::SavePastedImage { .. }) => file_request(request),
         Request::Shutdown => Response::Ok,
@@ -441,6 +482,11 @@ fn is_file_request(request: &Request) -> bool {
             | Request::WriteFile { .. }
             | Request::FileModified { .. }
             | Request::GitStatus { .. }
+            | Request::GitPanel { .. }
+            | Request::GitStage { .. }
+            | Request::GitCommit { .. }
+            | Request::GitPush { .. }
+            | Request::SuggestCommitMessage { .. }
             | Request::ReadImage { .. }
             | Request::SavePastedImage { .. }
     )
@@ -462,6 +508,19 @@ fn file_request(request: Request) -> Response {
         },
         Request::FileModified { path } => files::modified(&path).map(Response::Modified),
         Request::GitStatus { path } => crate::git::status(&path).map(Response::GitStatus),
+        Request::GitPanel { path } => crate::git::panel(&path).map(Response::GitPanel),
+        Request::GitStage { root, paths, stage } => {
+            crate::git::stage(&root, &paths, stage).map(|()| Response::Ok)
+        }
+        Request::GitCommit {
+            root,
+            message,
+            push,
+        } => crate::git::commit(&root, &message, push).map(|()| Response::Ok),
+        Request::GitPush { root } => crate::git::push(&root).map(|()| Response::Ok),
+        Request::SuggestCommitMessage { root } => {
+            crate::commit_message::suggest(&root).map(Response::Text)
+        }
         Request::ReadImage { path } => files::read_image(&path).map(Response::Bytes),
         Request::SavePastedImage { bytes, extension } => {
             crate::paste::save(&bytes, &extension).map(Response::Path)
@@ -469,6 +528,15 @@ fn file_request(request: Request) -> Response {
         other => Err(anyhow::anyhow!("no es una petición de archivos: {other:?}")),
     };
     result.unwrap_or_else(error)
+}
+
+/// Guarda la pestaña para poder reanudar su conversación si el daemon se reinicia.
+fn remember_resumable(daemon: &Daemon, info: &SessionInfo) {
+    if let Some(storage) = &daemon.storage {
+        if let Err(e) = storage.save_resumable(info) {
+            tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar la pestaña");
+        }
+    }
 }
 
 fn storage(daemon: &Daemon) -> anyhow::Result<&Storage> {

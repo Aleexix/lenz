@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { watchSessionExits } from "@/agents/alerts";
+import { alertAgentState, watchSessionExits } from "@/agents/alerts";
 import { Button } from "@/components/ui/Button";
 import { HomeScreen } from "@/home/HomeScreen";
 import { useT } from "@/i18n/i18n";
@@ -39,9 +39,11 @@ export function App() {
     void detectShells();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));
-    const unlistenAgents = onAgentState((session, state, agent) =>
-      useSessionsStore.getState().setAgentState(session, state, agent),
-    );
+    const unlistenAgents = onAgentState((session, state, agent, conversation) => {
+      const before = useSessionsStore.getState().sessions.find((s) => s.id === session);
+      useSessionsStore.getState().setAgentState(session, state, agent, conversation);
+      if (before && before.agentState !== state) alertAgentState(session, state);
+    });
     const stopExitAlerts = watchSessionExits();
     return () => {
       void unlisten.then((fn) => fn());

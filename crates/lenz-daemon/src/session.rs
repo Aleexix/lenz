@@ -75,6 +75,8 @@ pub struct Session {
     output: Mutex<OutputState>,
     tx: broadcast::Sender<SessionOutput>,
     agent_state: Mutex<(Option<AgentState>, Option<String>)>,
+    /// Última conversación de Claude Code (no se borra al salir: sirve para reanudarla).
+    conversation: Mutex<Option<String>>,
 }
 
 impl Session {
@@ -94,15 +96,33 @@ impl Session {
             exit_code: exit.flatten(),
             agent_state,
             agent,
+            conversation: self.conversation.lock().unwrap().clone(),
+            dormant: false,
         }
     }
 
-    /// Guarda lo que informó el hook del agente. Devuelve `true` si cambió.
-    pub fn set_agent_state(&self, state: Option<AgentState>, agent: Option<String>) -> bool {
-        let mut current = self.agent_state.lock().unwrap();
-        let next = (state, agent);
-        let changed = *current != next;
-        *current = next;
+    /// Guarda lo que informó el hook del agente (`conversation: None` deja la que había).
+    /// Devuelve `true` si cambió algo.
+    pub fn set_agent_state(
+        &self,
+        state: Option<AgentState>,
+        agent: Option<String>,
+        conversation: Option<String>,
+    ) -> bool {
+        let mut changed = {
+            let mut current = self.agent_state.lock().unwrap();
+            let next = (state, agent);
+            let changed = *current != next;
+            *current = next;
+            changed
+        };
+        if let Some(conversation) = conversation {
+            let mut current = self.conversation.lock().unwrap();
+            if current.as_deref() != Some(conversation.as_str()) {
+                *current = Some(conversation);
+                changed = true;
+            }
+        }
         changed
     }
 
@@ -292,6 +312,7 @@ impl SessionManager {
             }),
             tx,
             agent_state: Mutex::new((None, None)),
+            conversation: Mutex::new(None),
         });
 
         let reader_thread = {

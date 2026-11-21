@@ -35,7 +35,22 @@ type SessionsState = {
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
   markExited: (sessionId: string, code: number | null) => void;
-  setAgentState: (sessionId: string, state: AgentState | null, agent: string | null) => void;
+  /** Lo que informaron los hooks; `conversation: null` deja la que había. */
+  setAgentState: (
+    sessionId: string,
+    state: AgentState | null,
+    agent: string | null,
+    conversation?: string | null,
+  ) => void;
+  /**
+   * Agentes que terminaron su turno sin que el usuario mirara su pestaña: el punto verde del
+   * rail de proyectos. Se borra al mirar la pestaña o cuando el agente vuelve a trabajar.
+   */
+  doneUnseen: Record<string, true>;
+  /** El agente terminó mientras el usuario miraba otra cosa. */
+  markDoneUnseen: (sessionId: string) => void;
+  /** El usuario miró la pestaña: ya no hay nada nuevo que avisar. */
+  markSeen: (sessionId: string) => void;
   /** Título que puso el programa de cada sesión (OSC 0/2), tal cual llegó. */
   programTitles: Record<string, string>;
   setProgramTitle: (sessionId: string, title: string) => void;
@@ -47,10 +62,17 @@ const INITIAL_ROWS = 30;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const without = (map: Record<string, true>, key: string): Record<string, true> => {
+  if (!map[key]) return map;
+  const { [key]: _, ...rest } = map;
+  return rest;
+};
+
 /** Sesiones de terminal: una copia del daemon, nunca la fuente de la verdad. */
 export const useSessionsStore = create<SessionsState>((set, get) => ({
   sessions: [],
   programTitles: {},
+  doneUnseen: {},
   status: "idle",
   error: null,
 
@@ -121,10 +143,21 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         : { programTitles: { ...s.programTitles, [sessionId]: title } },
     ),
 
-  setAgentState: (sessionId, state, agent) =>
+  setAgentState: (sessionId, state, agent, conversation) =>
     set((s) => ({
       sessions: s.sessions.map((x) =>
-        x.id === sessionId ? { ...x, agentState: state, agent } : x,
+        x.id === sessionId
+          ? { ...x, agentState: state, agent, conversation: conversation ?? x.conversation }
+          : x,
       ),
+      doneUnseen: state === "done" ? s.doneUnseen : without(s.doneUnseen, sessionId),
     })),
+
+  markDoneUnseen: (sessionId) =>
+    set((s) =>
+      s.doneUnseen[sessionId] ? s : { doneUnseen: { ...s.doneUnseen, [sessionId]: true } },
+    ),
+
+  markSeen: (sessionId) =>
+    set((s) => (s.doneUnseen[sessionId] ? { doneUnseen: without(s.doneUnseen, sessionId) } : s)),
 }));

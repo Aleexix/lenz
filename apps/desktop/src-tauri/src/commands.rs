@@ -2,8 +2,8 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, DirEntry, FileContent, GitStatus, Request, Response, SessionId, SessionInfo,
-    UsageBucket, PROTOCOL_VERSION,
+    ClaudeLimits, DirEntry, FileContent, GitPanel, GitStatus, Request, Response, SessionId,
+    SessionInfo, UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -405,6 +405,66 @@ pub async fn git_status(
     }
 }
 
+/// Rama y cambios para el panel de git; `None` si la carpeta no es un repositorio.
+#[tauri::command]
+pub async fn git_panel(
+    client: State<'_, DaemonClient>,
+    path: String,
+) -> CmdResult<Option<GitPanel>> {
+    match client.request(Request::GitPanel { path }).await? {
+        Response::GitPanel(panel) => Ok(panel),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn git_stage(
+    client: State<'_, DaemonClient>,
+    root: String,
+    paths: Vec<String>,
+    stage: bool,
+) -> CmdResult<()> {
+    ok(client
+        .request(Request::GitStage { root, paths, stage })
+        .await?)
+}
+
+#[tauri::command]
+pub async fn git_commit(
+    client: State<'_, DaemonClient>,
+    root: String,
+    message: String,
+    push: bool,
+) -> CmdResult<()> {
+    ok(client
+        .request(Request::GitCommit {
+            root,
+            message,
+            push,
+        })
+        .await?)
+}
+
+#[tauri::command]
+pub async fn git_push(client: State<'_, DaemonClient>, root: String) -> CmdResult<()> {
+    ok(client.request(Request::GitPush { root }).await?)
+}
+
+/// Mensaje de commit que sugiere Claude para los cambios del repositorio.
+#[tauri::command]
+pub async fn suggest_commit_message(
+    client: State<'_, DaemonClient>,
+    root: String,
+) -> CmdResult<String> {
+    match client
+        .request(Request::SuggestCommitMessage { root })
+        .await?
+    {
+        Response::Text(text) => Ok(text),
+        other => Err(unexpected(other)),
+    }
+}
+
 /// Bytes de una imagen: llegan a la interfaz como `ArrayBuffer` (sin pasar por JSON).
 #[tauri::command]
 pub async fn read_image(
@@ -413,6 +473,13 @@ pub async fn read_image(
 ) -> CmdResult<tauri::ipc::Response> {
     match client.request(Request::ReadImage { path }).await? {
         Response::Bytes(bytes) => Ok(tauri::ipc::Response::new(bytes)),
+        other => Err(unexpected(other)),
+    }
+}
+
+fn ok(response: Response) -> CmdResult<()> {
+    match response {
+        Response::Ok => Ok(()),
         other => Err(unexpected(other)),
     }
 }

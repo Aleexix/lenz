@@ -33,6 +33,17 @@ pub const DISCONNECTED_EVENT: &str = "daemon-disconnected";
 pub const AGENT_STATE_EVENT: &str = "agent-state";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Pedidos que esperan a otro programa: un push por la red, los hooks del commit o Claude.
+const SLOW_REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
+
+fn timeout_for(request: &Request) -> Duration {
+    match request {
+        Request::GitCommit { .. }
+        | Request::GitPush { .. }
+        | Request::SuggestCommitMessage { .. } => SLOW_REQUEST_TIMEOUT,
+        _ => REQUEST_TIMEOUT,
+    }
+}
 const TAG_OUTPUT: u8 = 0;
 const TAG_SNAPSHOT: u8 = 1;
 const TAG_EXITED: u8 = 2;
@@ -131,12 +142,13 @@ impl DaemonClient {
     async fn send(&self, conn: &Connection, request: Request) -> Result<Response, String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
+        let timeout = timeout_for(&request);
         conn.pending.lock().unwrap().insert(id, tx);
         if conn.tx.send(ClientMessage { id, request }).await.is_err() {
             conn.pending.lock().unwrap().remove(&id);
             return Err("la conexión con el daemon está cerrada".into());
         }
-        match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
+        match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(response)) => Ok(response),
             Ok(Err(_)) => Err("el daemon se desconectó".into()),
             Err(_) => {
@@ -266,6 +278,7 @@ struct AgentStatePayload {
     session: SessionId,
     state: Option<AgentState>,
     agent: Option<String>,
+    conversation: Option<String>,
 }
 
 fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
@@ -274,6 +287,7 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
             session,
             state,
             agent,
+            conversation,
         } => {
             let _ = app.emit(
                 AGENT_STATE_EVENT,
@@ -281,6 +295,7 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
                     session,
                     state,
                     agent,
+                    conversation,
                 },
             );
             return;

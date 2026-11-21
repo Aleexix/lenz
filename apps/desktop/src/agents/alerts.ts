@@ -1,12 +1,17 @@
 import { t } from "@/i18n/i18n";
-import { hasBackend, systemNotification } from "@/lib/ipc";
+import { type AgentState, hasBackend, systemNotification } from "@/lib/ipc";
 import { isWindowActive } from "@/lib/use-window-active";
+import { projectOfSession } from "@/projects/project-sessions";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import { visibleSessions } from "@/terminal/tab-groups";
+import { sessionTitle as tabTitle } from "@/terminal/tab-identity";
 
 /**
  * Avisos de General: notificación del sistema y tono corto.
- * Hasta que el daemon reciba los hooks de los agentes, las señales son:
+ * Las señales son:
+ * - los hooks del agente (Claude Code): te necesita o terminó su turno;
  * - la campana o la notificación (OSC 9 / OSC 777) que manda el programa de la terminal;
  * - el fin del proceso de una terminal;
  * - una tarea del lienzo con todas sus subtareas hechas (solo el tono).
@@ -74,6 +79,41 @@ function chime() {
 const sessionTitle = (sessionId: string) =>
   useSessionsStore.getState().sessions.find((s) => s.id === sessionId)?.title ||
   t().canvas.kinds.terminal;
+
+/** ¿El usuario está mirando esa terminal? (Lenz al frente, en Terminal, con su pestaña a la vista.) */
+export function isLookingAt(sessionId: string): boolean {
+  const workspace = useWorkspaceStore.getState();
+  return (
+    isWindowActive() &&
+    workspace.view === "terminal" &&
+    visibleSessions(workspace).includes(sessionId)
+  );
+}
+
+/**
+ * Cambió el estado del agente de una sesión (por sus hooks). Si ahora te necesita o terminó su
+ * turno y no estás mirando su pestaña: notificación del sistema, tono y punto en el rail.
+ */
+export function alertAgentState(sessionId: string, state: AgentState | null) {
+  if (state !== "needsInput" && state !== "done") return;
+  if (isLookingAt(sessionId)) return;
+  if (state === "done") useSessionsStore.getState().markDoneUnseen(sessionId);
+  // El mismo pedido suele traer también la campana: un solo aviso.
+  lastAlert.set(sessionId, Date.now());
+  const { sessions, programTitles } = useSessionsStore.getState();
+  const session = sessions.find((s) => s.id === sessionId);
+  if (!session) return;
+  const name = tabTitle(session, programTitles[sessionId]) || t().canvas.kinds.terminal;
+  const { projects } = useSettingsStore.getState().settings;
+  const projectId = projectOfSession(session, projects, useWorkspaceStore.getState().assigned);
+  const project = projects.find((p) => p.id === projectId)?.name ?? null;
+  const m = t().alerts;
+  notify(
+    state === "needsInput" ? m.attention(name) : m.agentDone(name),
+    state === "needsInput" ? m.agentNeedsBody(project) : m.agentDoneBody(project),
+  );
+  chime();
+}
 
 /** El programa de la terminal pidió atención (campana u OSC de notificación). */
 export function alertAttention(sessionId: string) {

@@ -8,12 +8,14 @@ use std::{
 };
 
 use anyhow::Context;
+use lenz_protocol::{SessionId, SessionInfo};
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// Migraciones en orden. La versión aplicada se guarda en `PRAGMA user_version`.
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_canvas.sql"),
     include_str!("../migrations/0002_settings.sql"),
+    include_str!("../migrations/0003_resumable_sessions.sql"),
 ];
 
 /// Por ahora hay un solo documento de ajustes.
@@ -88,6 +90,65 @@ impl Storage {
             .optional()?)
     }
 
+    /// Pestañas con una conversación de Claude que se puede reanudar (ver `docs/adr/0005`).
+    pub fn load_resumable(&self) -> anyhow::Result<Vec<SessionInfo>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, title, renamed, cwd, agent, conversation FROM resumable_sessions
+             ORDER BY created_at",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(SessionInfo {
+                id: SessionId(r.get(0)?),
+                title: r.get(1)?,
+                renamed: r.get(2)?,
+                cwd: r.get(3)?,
+                cols: 100,
+                rows: 30,
+                exited: true,
+                exit_code: None,
+                agent_state: None,
+                agent: r.get(4)?,
+                conversation: Some(r.get(5)?),
+                dormant: true,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Guarda (o actualiza) una pestaña que se puede reanudar. Sin conversación no hace nada.
+    pub fn save_resumable(&self, info: &SessionInfo) -> anyhow::Result<()> {
+        let Some(conversation) = &info.conversation else {
+            return Ok(());
+        };
+        let now = now_ms();
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO resumable_sessions (id, title, renamed, cwd, agent, conversation, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT(id) DO UPDATE SET title = excluded.title, renamed = excluded.renamed,
+               agent = COALESCE(excluded.agent, resumable_sessions.agent),
+               conversation = excluded.conversation, updated_at = excluded.updated_at",
+            params![
+                info.id.0,
+                info.title,
+                info.renamed,
+                info.cwd,
+                info.agent,
+                conversation,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_resumable(&self, id: &SessionId) -> anyhow::Result<()> {
+        self.conn.lock().unwrap().execute(
+            "DELETE FROM resumable_sessions WHERE id = ?1",
+            params![id.0],
+        )?;
+        Ok(())
+    }
+
     pub fn save_settings(&self, document: &str) -> anyhow::Result<()> {
         self.conn.lock().unwrap().execute(
             "INSERT INTO settings (id, document, updated_at) VALUES (?1, ?2, ?3)
@@ -108,6 +169,43 @@ fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resumable_sessions_roundtrip() {
+        let storage = Storage::in_memory().unwrap();
+        let mut info = SessionInfo {
+            id: SessionId("s1-1".into()),
+            title: "revisar-hooks".into(),
+            renamed: true,
+            cwd: "C:/PROJECTS/Lenz".into(),
+            cols: 80,
+            rows: 24,
+            exited: false,
+            exit_code: None,
+            agent_state: None,
+            agent: Some("claude".into()),
+            conversation: None,
+            dormant: false,
+        };
+        // Sin conversación no hay nada que reanudar.
+        storage.save_resumable(&info).unwrap();
+        assert!(storage.load_resumable().unwrap().is_empty());
+
+        info.conversation = Some("abc".into());
+        storage.save_resumable(&info).unwrap();
+        info.conversation = Some("def".into());
+        info.agent = None;
+        storage.save_resumable(&info).unwrap();
+        let loaded = storage.load_resumable().unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].conversation.as_deref(), Some("def"));
+        // El agente se recuerda aunque ya haya salido.
+        assert_eq!(loaded[0].agent.as_deref(), Some("claude"));
+        assert!(loaded[0].dormant && loaded[0].exited && loaded[0].renamed);
+
+        storage.delete_resumable(&info.id).unwrap();
+        assert!(storage.load_resumable().unwrap().is_empty());
+    }
 
     #[test]
     fn canvas_roundtrip() {

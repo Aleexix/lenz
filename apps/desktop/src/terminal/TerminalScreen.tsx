@@ -3,6 +3,7 @@ import { alertAttention } from "@/agents/alerts";
 import { Toast } from "@/components/ui/Toast";
 import { Explorer } from "@/explorer/Explorer";
 import { FileEditor } from "@/explorer/FileEditor";
+import { GitPanel } from "@/git/GitPanel";
 import { useT } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec, type SessionInfo } from "@/lib/ipc";
 import type { ShortcutAction } from "@/lib/shortcuts";
@@ -19,6 +20,7 @@ import { useSettingsStore } from "@/stores/settings-store";
 import { showToast } from "@/stores/toast-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { type DropZone, leaves, paneRects, type Rect, splitters, zoneAt } from "./pane-layout";
+import { ResumeCard } from "./ResumeCard";
 import { DropPreview, pct, Splitters } from "./SplitOverlay";
 import { type StripTab, TabIcon, TerminalTabs } from "./TerminalTabs";
 import { TerminalView } from "./TerminalView";
@@ -90,6 +92,8 @@ export function TerminalScreen() {
   const root = useExplorerRoot();
   const explorerOpen = useExplorerStore((s) => s.explorerOpen);
   const toggleExplorer = useExplorerStore((s) => s.toggleExplorer);
+  const sidebarView = useExplorerStore((s) => s.sidebar);
+  const showSidebar = useExplorerStore((s) => s.showSidebar);
   const hasFiles = useExplorerStore((s) => s.files.length > 0);
   const editorRatio = useExplorerStore((s) => s.editorRatio);
   const setEditorRatio = useExplorerStore((s) => s.setEditorRatio);
@@ -182,7 +186,10 @@ export function TerminalScreen() {
   // Mirar una pestaña (o volver a la ventana) quita su aviso.
   useEffect(() => {
     if (!activeId) return;
-    const seen = () => useMascotStore.getState().seen(activeId);
+    const seen = () => {
+      useMascotStore.getState().seen(activeId);
+      useSessionsStore.getState().markSeen(activeId);
+    };
     seen();
     window.addEventListener("focus", seen);
     return () => window.removeEventListener("focus", seen);
@@ -290,6 +297,32 @@ export function TerminalScreen() {
     void closeSession(sessionId);
   };
 
+  /**
+   * Reanuda la conversación de Claude de una pestaña cerrada (o de antes de reiniciar el daemon):
+   * `claude --resume` en la misma carpeta, en el mismo lugar de la barra, y quita la vieja.
+   */
+  const resume = async (old: SessionInfo) => {
+    if (!old.conversation) return;
+    const store = useWorkspaceStore.getState();
+    const gid = groupBySession.get(old.id) ?? store.focus;
+    const index = store.groups[gid]?.tabs.indexOf(old.id) ?? -1;
+    store.focusGroup(gid);
+    const session = await createSession(
+      { command: ["claude", "--resume", old.conversation], cwd: old.cwd },
+      old.cwd,
+    );
+    if (!session) {
+      showToast(t.resume.failed);
+      return;
+    }
+    store.syncTabs([...projectSessions.map((s) => s.id), session.id]);
+    store.setProvider(session.id, "claude");
+    if (index >= 0) store.moveTab(session.id, gid, index);
+    store.selectTab(session.id);
+    if (old.renamed) void renameSession(session.id, old.title);
+    close(old.id);
+  };
+
   const actions: Record<TerminalAction, () => void> = {
     terminalNew: () => void open(useWorkspaceStore.getState().focus),
     terminalClose: () => {
@@ -384,7 +417,7 @@ export function TerminalScreen() {
     window.addEventListener("pointercancel", end);
   };
 
-  // El botón para volver a abrir el explorador va en el panel de arriba a la izquierda.
+  // Los botones del explorador y de git van en el panel de arriba a la izquierda.
   const cornerGroup = [...rects].find(([, r]) => r.x === 0 && r.y === 0)?.[0] ?? null;
 
   const tabsOf = (groupId: string): StripTab[] =>
@@ -410,7 +443,7 @@ export function TerminalScreen() {
     <div className="flex h-full min-h-0 bg-navy-950">
       {explorerOpen && (
         <div className="w-[264px] flex-none">
-          <Explorer />
+          {sidebarView === "git" ? <GitPanel /> : <Explorer />}
         </div>
       )}
       <div ref={workRef} className="relative flex min-w-0 flex-1">
@@ -467,8 +500,10 @@ export function TerminalScreen() {
                       onMerge={
                         split ? () => useWorkspaceStore.getState().mergeGroup(groupId) : null
                       }
-                      onShowExplorer={
-                        !explorerOpen && groupId === cornerGroup ? toggleExplorer : null
+                      sidebar={
+                        groupId === cornerGroup
+                          ? { view: explorerOpen ? sidebarView : null, onShow: showSidebar }
+                          : null
                       }
                       onTabPointerDown={startTabDrag}
                       draggingId={drag?.sessionId ?? null}
@@ -500,19 +535,28 @@ export function TerminalScreen() {
                     {/* Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia,
                     portapapeles y avisos. Sin marco: la terminal ocupa todo el panel. */}
                     <div className="lenz-term relative min-h-0 min-w-0 flex-1 bg-navy-950 pt-3 pr-2 pb-1 pl-4">
-                      <TerminalView
-                        sessionId={s.id}
-                        gpu={rect !== undefined}
-                        active={rect !== undefined && isFocused}
-                        onExit={(code) => onExit(s, code)}
-                        onUserInput={() => untouched.current.delete(s.id)}
-                        onReady={(term) =>
-                          attachTerminalExtras(term, {
-                            notify: showToast,
-                            onAttention: () => onAttention(s.id),
-                          })
-                        }
-                      />
+                      {s.exited && s.conversation && (
+                        <ResumeCard
+                          dormant={!!s.dormant}
+                          onResume={() => void resume(s)}
+                          onClose={() => close(s.id)}
+                        />
+                      )}
+                      {!s.dormant && (
+                        <TerminalView
+                          sessionId={s.id}
+                          gpu={rect !== undefined}
+                          active={rect !== undefined && isFocused}
+                          onExit={(code) => onExit(s, code)}
+                          onUserInput={() => untouched.current.delete(s.id)}
+                          onReady={(term) =>
+                            attachTerminalExtras(term, {
+                              notify: showToast,
+                              onAttention: () => onAttention(s.id),
+                            })
+                          }
+                        />
+                      )}
                     </div>
                   </div>
                 );

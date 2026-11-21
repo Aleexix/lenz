@@ -24,6 +24,41 @@ export function sessionsOfActiveProject(sessions: SessionInfo[]): SessionInfo[] 
   return sessions.filter((s) => (projectOfSession(s, projects, assigned) ?? key) === key);
 }
 
+/** Avisos de los agentes de un proyecto, para su ícono en el rail. */
+export type AgentBadge = {
+  /** Agentes que esperan tu respuesta. */
+  needsYou: number;
+  /** Algún agente terminó su turno y todavía no miraste su pestaña. */
+  done: boolean;
+};
+
+/**
+ * Avisos de los agentes por proyecto (solo de los que no se están viendo: en el que se ve, ya
+ * lo dicen las pestañas). Una sesión sin proyecto conocido es del que se está viendo.
+ */
+export function agentBadges(
+  sessions: SessionInfo[],
+  projects: Project[],
+  assigned: Record<string, string>,
+  activeProject: string | null,
+  doneUnseen: Record<string, true>,
+): Map<string, AgentBadge> {
+  const badges = new Map<string, AgentBadge>();
+  for (const session of sessions) {
+    if (session.exited) continue;
+    const needs = session.agentState === "needsInput";
+    const done = session.agentState === "done" && !!doneUnseen[session.id];
+    if (!needs && !done) continue;
+    const project = projectOfSession(session, projects, assigned) ?? activeProject;
+    if (!project || project === activeProject) continue;
+    const badge = badges.get(project) ?? { needsYou: 0, done: false };
+    if (needs) badge.needsYou += 1;
+    if (done) badge.done = true;
+    badges.set(project, badge);
+  }
+  return badges;
+}
+
 /** Carpeta del proyecto que se está viendo (donde arrancan sus terminales nuevas). */
 export function activeProjectPath(): string | null {
   const { projects, activeProject, explorerRoot } = useSettingsStore.getState().settings;

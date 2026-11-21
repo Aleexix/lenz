@@ -16,4 +16,8 @@ describe("tabStatus", () => {
     expect(tabStatus({ exited: true, exitCode: 1 })).toBe("failed");
     expect(tabStatus({ exited: true, exitCode: null })).toBe("failed");
   });
+
+  it("una pestaña de antes de reiniciar el daemon no muestra nada (está en pausa)", () => {
+    expect(tabStatus({ exited: true, exitCode: null, dormant: true })).toBeNull();
+  });
 });

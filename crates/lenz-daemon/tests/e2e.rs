@@ -197,24 +197,32 @@ async fn sessions_survive_client_disconnect() {
 
     // Un hook del agente (el mismo binario con `--hook`) cambia el estado y llega como evento.
     let mut events = Vec::new();
-    let hook = Command::new(env!("CARGO_BIN_EXE_lenz-daemon"))
+    // Claude Code le pasa el JSON del evento por stdin, con su `session_id` (la conversación).
+    let mut hook = Command::new(env!("CARGO_BIN_EXE_lenz-daemon"))
         .args(["--hook", "working"])
         .env("LENZ_SESSION_ID", &id.0)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
+        .spawn()
         .expect("no se pudo correr el hook");
-    assert!(hook.success());
+    {
+        use std::io::Write;
+        let mut stdin = hook.stdin.take().unwrap();
+        stdin.write_all(br#"{"session_id":"conv-1"}"#).unwrap();
+    }
+    assert!(hook.wait().unwrap().success());
     let state = loop {
         if let Some(Event::AgentState {
             session,
             state,
             agent,
+            conversation,
         }) = events.pop()
         {
             assert_eq!(session, id);
             assert_eq!(agent.as_deref(), Some("claude"));
+            assert_eq!(conversation.as_deref(), Some("conv-1"));
             break state;
         }
         if let ServerMessage::Event(event) = client.next().await {
@@ -228,10 +236,9 @@ async fn sessions_survive_client_disconnect() {
     let Response::Sessions(sessions) = client.call(Request::ListSessions, &mut events).await else {
         panic!("se esperaba Sessions");
     };
-    assert_eq!(
-        sessions.iter().find(|s| s.id == id).unwrap().agent_state,
-        Some(lenz_protocol::AgentState::Working)
-    );
+    let listed = sessions.iter().find(|s| s.id == id).unwrap();
+    assert_eq!(listed.agent_state, Some(lenz_protocol::AgentState::Working));
+    assert_eq!(listed.conversation.as_deref(), Some("conv-1"));
 
     // El lienzo se guarda en SQLite y vuelve igual.
     let mut events = Vec::new();

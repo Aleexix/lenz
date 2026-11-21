@@ -14,6 +14,7 @@ import { CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec } from "@/lib/ipc";
 import { useShortcutLabel } from "@/lib/use-shortcuts";
+import type { SidebarView } from "@/stores/explorer-store";
 import type { TabStatus } from "./tab-status";
 
 export type StripTab = {
@@ -45,14 +46,55 @@ type TerminalTabsProps = {
   onSplitDown: () => void;
   /** Une este panel con el vecino; `null` si no hay vista dividida. */
   onMerge: (() => void) | null;
-  /** Muestra el botón para volver a abrir el explorador (solo el panel de arriba a la izquierda). */
-  onShowExplorer: (() => void) | null;
+  /**
+   * Botones del explorador y de git (solo en el panel de arriba a la izquierda): `view` es lo que
+   * muestra la barra lateral, o `null` si está cerrada.
+   */
+  sidebar: { view: SidebarView | null; onShow: (view: SidebarView) => void } | null;
   /** Empieza a arrastrar una pestaña (a otro panel, a un borde para dividir, o para reordenar). */
   onTabPointerDown: (e: ReactPointerEvent, sessionId: string) => void;
   draggingId: string | null;
   /** Dónde caería en esta barra la pestaña arrastrada (se marca con una línea). */
   dropIndex: number | null;
 };
+
+/** Botón de la barra lateral (explorador o git); `on` si es lo que se está viendo. */
+function SidebarButton({
+  label,
+  on,
+  onClick,
+  children,
+}: {
+  label: string;
+  on: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={on}
+      title={label}
+      onClick={onClick}
+      className={`flex w-9 flex-none cursor-pointer items-center justify-center border-0 bg-transparent hover:bg-ice/[0.06] hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "text-electric-400" : "text-ice/60"}`}
+    >
+      <svg
+        width="15"
+        height="15"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {children}
+      </svg>
+    </button>
+  );
+}
 
 const actionButton =
   "flex h-6 flex-none cursor-pointer items-center justify-center gap-0.5 rounded-[5px] border-0 bg-transparent px-1 text-ice/60 transition-colors hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 disabled:pointer-events-none disabled:opacity-35 motion-reduce:transition-none";
@@ -73,7 +115,7 @@ export function TerminalTabs({
   onSplitRight,
   onSplitDown,
   onMerge,
-  onShowExplorer,
+  sidebar,
   onTabPointerDown,
   draggingId,
   dropIndex,
@@ -126,27 +168,26 @@ export function TerminalTabs({
 
   return (
     <div className="flex h-[34px] select-none items-stretch border-navy-800 border-b bg-navy-975">
-      {onShowExplorer && (
-        <button
-          type="button"
-          aria-label={t.showExplorer}
-          title={`${t.showExplorer} (${explorerKeys})`}
-          onClick={onShowExplorer}
-          className="flex w-9 flex-none cursor-pointer items-center justify-center border-0 border-navy-800 border-r bg-transparent text-ice/60 hover:bg-ice/[0.06] hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400"
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinejoin="round"
-            aria-hidden="true"
+      {sidebar && (
+        <div className="flex flex-none border-navy-800 border-r">
+          <SidebarButton
+            label={`${t.showExplorer} (${explorerKeys})`}
+            on={sidebar.view === "files"}
+            onClick={() => sidebar.onShow("files")}
           >
             <path d="M1.5 4h4.5l1.5 1.5h7v7.5h-13z" />
-          </svg>
-        </button>
+          </SidebarButton>
+          <SidebarButton
+            label={messages.git.show}
+            on={sidebar.view === "git"}
+            onClick={() => sidebar.onShow("git")}
+          >
+            <circle cx="4.5" cy="3.5" r="1.6" />
+            <circle cx="4.5" cy="12.5" r="1.6" />
+            <circle cx="11.5" cy="5.5" r="1.6" />
+            <path d="M4.5 5.1v5.8M11.5 7.1c0 2.6-2.4 2.9-5.6 4.4" />
+          </SidebarButton>
+        </div>
       )}
 
       {overflow.start && (

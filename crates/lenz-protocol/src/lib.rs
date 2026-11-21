@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 13;
+pub const PROTOCOL_VERSION: u32 = 15;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -43,6 +43,14 @@ pub struct SessionInfo {
     /// Agente que corre en la sesión según sus hooks (`claude`), aunque se haya escrito a mano.
     #[serde(default)]
     pub agent: Option<String>,
+    /// Última conversación de Claude Code en la sesión (su `session_id`): con ella se reanuda
+    /// (`claude --resume`) cuando el proceso termina o el daemon se reinicia.
+    #[serde(default)]
+    pub conversation: Option<String>,
+    /// Pestaña de una ejecución anterior del daemon: no tiene proceso, solo se puede reanudar
+    /// su conversación o cerrar.
+    #[serde(default)]
+    pub dormant: bool,
 }
 
 /// Estado de un agente, informado por sus hooks (ver `crates/lenz-daemon/src/hooks.rs`).
@@ -137,6 +145,27 @@ pub enum GitChange {
     Untracked,
     Deleted,
     Conflict,
+}
+
+/// Lo que muestra el panel de git: rama, commits por subir o bajar y cambios separados en
+/// preparados (en el índice) y sin preparar. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitPanel {
+    /// Raíz del repositorio (con `/`).
+    pub root: String,
+    /// Rama actual; `None` si HEAD está suelto (detached).
+    pub branch: Option<String>,
+    /// Rama remota que sigue (`origin/main`); `None` si todavía no se subió.
+    pub upstream: Option<String>,
+    /// Commits locales que faltan subir.
+    pub ahead: u32,
+    /// Commits del remoto que faltan bajar.
+    pub behind: u32,
+    /// En el índice: entran en el próximo commit.
+    pub staged: Vec<GitFileStatus>,
+    /// Cambios sin preparar y archivos nuevos.
+    pub changes: Vec<GitFileStatus>,
 }
 
 /// Un archivo leído para el editor. También va a la UI (JSON camelCase).
@@ -266,6 +295,30 @@ pub enum Request {
     GitStatus {
         path: String,
     },
+    /// Rama y cambios del repositorio que contiene `path` ([`Response::GitPanel`]).
+    GitPanel {
+        path: String,
+    },
+    /// Prepara (`stage = true`) o saca del índice archivos del repositorio `root`.
+    GitStage {
+        root: String,
+        paths: Vec<String>,
+        stage: bool,
+    },
+    /// Hace commit de lo preparado (si no hay nada preparado, de todo) y, con `push`, lo sube.
+    GitCommit {
+        root: String,
+        message: String,
+        push: bool,
+    },
+    /// Sube los commits pendientes de la rama actual.
+    GitPush {
+        root: String,
+    },
+    /// Le pide a Claude Code un mensaje de commit para los cambios ([`Response::Text`]).
+    SuggestCommitMessage {
+        root: String,
+    },
     /// Bytes de una imagen (ruta absoluta) para la vista previa del editor ([`Response::Bytes`]).
     ReadImage {
         path: String,
@@ -285,6 +338,9 @@ pub enum Request {
         /// El agente que corre (`claude`); `None` cuando terminó y queda la shell.
         #[serde(default)]
         agent: Option<String>,
+        /// Conversación de Claude Code (`session_id` del hook); `None` deja la que había.
+        #[serde(default)]
+        conversation: Option<String>,
     },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
@@ -334,6 +390,10 @@ pub enum Response {
     FileChanged,
     /// Respuesta a [`Request::GitStatus`]; `None` si la carpeta no está en un repositorio.
     GitStatus(Option<GitStatus>),
+    /// Respuesta a [`Request::GitPanel`]; `None` si la carpeta no está en un repositorio.
+    GitPanel(Option<GitPanel>),
+    /// Texto suelto (p. ej. el mensaje de commit sugerido).
+    Text(String),
     /// Ruta absoluta de un archivo (p. ej. la imagen pegada que se guardó).
     Path(String),
     /// Bytes crudos (p. ej. una imagen).
@@ -368,6 +428,9 @@ pub enum Event {
         session: SessionId,
         state: Option<AgentState>,
         agent: Option<String>,
+        /// Última conversación conocida de la sesión (para reanudarla).
+        #[serde(default)]
+        conversation: Option<String>,
     },
 }
 

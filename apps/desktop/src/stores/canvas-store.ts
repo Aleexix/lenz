@@ -685,8 +685,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   syncSessions: (all) => {
     const s = get();
-    // Solo las terminales del proyecto de este lienzo.
-    const sessions = sessionsOfActiveProject(all);
+    // Solo las terminales del proyecto de este lienzo. Las dormidas (de antes de reiniciar el
+    // daemon) no tienen proceso: se reanudan desde la vista Terminal.
+    const sessions = sessionsOfActiveProject(all).filter((x) => !x.dormant);
     const alive = new Map(sessions.map((x) => [x.id, x]));
     const known = new Set(s.nodes.map((n) => n.id));
     let nodes = s.nodes.map((n): LenzNode => {

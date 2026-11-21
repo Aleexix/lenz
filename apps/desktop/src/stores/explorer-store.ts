@@ -50,8 +50,13 @@ const pick = (s: ProjectView): ProjectView => ({
   expanded: s.expanded,
 });
 
+/** Qué muestra la barra lateral de la vista Terminal. */
+export type SidebarView = "files" | "git";
+
 type ExplorerState = {
   explorerOpen: boolean;
+  /** Lo que muestra la barra lateral cuando está abierta: el explorador o el panel de git. */
+  sidebar: SidebarView;
   /** Contenido de cada carpeta desplegada (por ruta). */
   dirs: Record<string, DirState>;
   expanded: Record<string, boolean>;
@@ -71,7 +76,10 @@ type ExplorerState = {
    * proyecto `from`, y trae los de `to` como quedaron (con sus cambios sin guardar).
    */
   openProject: (from: string, to: string, root: string | null) => void;
+  /** Abre o cierra el explorador de archivos. */
   toggleExplorer: () => void;
+  /** Muestra esa vista en la barra lateral; si ya se estaba viendo, la cierra. */
+  showSidebar: (view: SidebarView) => void;
   toggleDir: (path: string) => Promise<void>;
   refreshDir: (path: string) => Promise<void>;
   openFile: (path: string) => Promise<void>;
@@ -117,6 +125,7 @@ export const isDirty = (f: OpenFile) => f.text !== f.savedText;
  */
 export const useExplorerStore = create<ExplorerState>((set, get) => ({
   explorerOpen: false,
+  sidebar: "files",
   dirs: {},
   expanded: {},
   files: [],
@@ -162,7 +171,14 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
     }
   },
 
-  toggleExplorer: () => set((s) => ({ explorerOpen: !s.explorerOpen })),
+  toggleExplorer: () => get().showSidebar("files"),
+
+  showSidebar: (view) =>
+    set((s) =>
+      s.explorerOpen && s.sidebar === view
+        ? { explorerOpen: false }
+        : { explorerOpen: true, sidebar: view },
+    ),
 
   toggleDir: async (path) => {
     const open = !get().expanded[path];

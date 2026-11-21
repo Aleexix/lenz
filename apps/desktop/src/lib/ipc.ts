@@ -29,6 +29,10 @@ export type SessionInfo = {
   agentState?: AgentState | null;
   /** Agente que corre según sus hooks (`claude`), aunque se haya escrito a mano en la shell. */
   agent?: string | null;
+  /** Última conversación de Claude Code en la sesión: con ella se reanuda (`claude --resume`). */
+  conversation?: string | null;
+  /** De una ejecución anterior del daemon: sin proceso, solo se reanuda o se cierra. */
+  dormant?: boolean;
 };
 
 /** Espejo de `lenz_protocol::AgentState`. */
@@ -203,10 +207,20 @@ export const onDaemonDisconnected = (callback: () => void): Promise<UnlistenFn> 
 
 /** Cambió el estado del agente de una sesión (sus hooks se lo avisaron al daemon). */
 export const onAgentState = (
-  callback: (session: string, state: AgentState | null, agent: string | null) => void,
+  callback: (
+    session: string,
+    state: AgentState | null,
+    agent: string | null,
+    conversation: string | null,
+  ) => void,
 ): Promise<UnlistenFn> =>
-  listen<{ session: string; state: AgentState | null; agent: string | null }>("agent-state", (e) =>
-    callback(e.payload.session, e.payload.state, e.payload.agent),
+  listen<{
+    session: string;
+    state: AgentState | null;
+    agent: string | null;
+    conversation: string | null;
+  }>("agent-state", (e) =>
+    callback(e.payload.session, e.payload.state, e.payload.agent, e.payload.conversation),
   );
 
 // ---------------------------------------------------------------------------------------------
@@ -257,6 +271,34 @@ export type GitStatus = {
 
 /** Estado de git del repositorio de la carpeta, o `null` si no es un repositorio. */
 export const gitStatus = (path: string) => invoke<GitStatus | null>("git_status", { path });
+
+/** Espejo de `lenz_protocol::GitPanel`: lo que muestra el panel de git. */
+export type GitPanel = {
+  /** Raíz del repositorio, con `/`. */
+  root: string;
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  staged: GitStatus["files"];
+  changes: GitStatus["files"];
+};
+
+export const gitPanel = (path: string) => invoke<GitPanel | null>("git_panel", { path });
+
+/** Prepara (`stage`) o saca del índice archivos, con rutas relativas a `root`. */
+export const gitStage = (root: string, paths: string[], stage: boolean) =>
+  invoke<void>("git_stage", { root, paths, stage });
+
+/** Commit de lo preparado (o de todo, si no hay nada preparado); con `push`, lo sube. */
+export const gitCommit = (root: string, message: string, push: boolean) =>
+  invoke<void>("git_commit", { root, message, push });
+
+export const gitPush = (root: string) => invoke<void>("git_push", { root });
+
+/** Mensaje de commit que sugiere Claude Code para los cambios. */
+export const suggestCommitMessage = (root: string) =>
+  invoke<string>("suggest_commit_message", { root });
 
 /** Bytes de una imagen para la vista previa (llegan como `ArrayBuffer`, sin pasar por JSON). */
 export const readImage = (path: string) => invoke<ArrayBuffer>("read_image", { path });

@@ -135,9 +135,15 @@ pub fn run_hook(args: &[String]) {
         return;
     };
     // El temporizador se crea dentro del runtime (fuera de él, tokio entra en pánico).
+    let conversation = conversation_of(&input);
     runtime.block_on(async {
-        let _ =
-            tokio::time::timeout(TIMEOUT, send(SessionId(session), state, agent_for(kind))).await;
+        let request = Request::SetAgentState {
+            session: SessionId(session),
+            state,
+            agent: agent_for(kind),
+            conversation,
+        };
+        let _ = tokio::time::timeout(TIMEOUT, send(request)).await;
     });
 }
 
@@ -162,27 +168,26 @@ fn state_for(kind: &str, input: &str) -> Option<Option<AgentState>> {
     }
 }
 
+/// `session_id` de Claude Code (la conversación), que llega en el JSON de cada hook.
+fn conversation_of(input: &str) -> Option<String> {
+    serde_json::from_str::<Value>(input)
+        .ok()?
+        .get("session_id")?
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+}
+
 /// Qué agente corre en la sesión: Claude Code mientras no haya terminado (`end`). La pestaña
 /// muestra su logo aunque se haya escrito `claude` a mano en una shell.
 fn agent_for(kind: &str) -> Option<String> {
     (kind != "end").then(|| "claude".to_string())
 }
 
-async fn send(
-    session: SessionId,
-    state: Option<AgentState>,
-    agent: Option<String>,
-) -> anyhow::Result<()> {
+async fn send(request: Request) -> anyhow::Result<()> {
     let stream = transport::connect().await?;
     let (mut rd, mut wr) = tokio::io::split(stream);
-    let msg = ClientMessage {
-        id: 1,
-        request: Request::SetAgentState {
-            session,
-            state,
-            agent,
-        },
-    };
+    let msg = ClientMessage { id: 1, request };
     frame::write_frame(&mut wr, &msg).await?;
     let _: Option<ServerMessage> = frame::read_frame(&mut rd).await?;
     Ok(())
@@ -191,6 +196,16 @@ async fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_conversation_id() {
+        assert_eq!(
+            conversation_of(r#"{"session_id":"abc-123","hook_event_name":"Stop"}"#).as_deref(),
+            Some("abc-123")
+        );
+        assert_eq!(conversation_of(r#"{"session_id":""}"#), None);
+        assert_eq!(conversation_of("no es json"), None);
+    }
 
     #[test]
     fn maps_hook_events() {
