@@ -286,6 +286,9 @@ export type GitPanel = {
 
 export const gitPanel = (path: string) => invoke<GitPanel | null>("git_panel", { path });
 
+/** Diff unificado de un archivo contra el último commit; `""` si no tiene cambios ni historia. */
+export const gitFileDiff = (path: string) => invoke<string>("git_file_diff", { path });
+
 /** Prepara (`stage`) o saca del índice archivos, con rutas relativas a `root`. */
 export const gitStage = (root: string, paths: string[], stage: boolean) =>
   invoke<void>("git_stage", { root, paths, stage });

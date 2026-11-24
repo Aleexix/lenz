@@ -277,7 +277,7 @@ export function SelectField({
       >
         <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
         {selected?.hint && (
-          <span className="font-mono text-[10.5px] text-ice/45">{selected.hint}</span>
+          <span className="font-mono text-[10.5px] text-ice/60">{selected.hint}</span>
         )}
         <Chevron open={open} />
       </button>

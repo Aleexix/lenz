@@ -1,15 +1,24 @@
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef, type WheelEvent } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+  type WheelEvent,
+} from "react";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n/i18n";
 import { hasMod, isMac } from "@/lib/platform";
 import { EDITOR_FONT, type MarkdownView } from "@/settings/persistence";
 import { isDirty, type OpenFile, useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { DiffView } from "./DiffView";
 import { languageFor, lenzEditorExtensions, wrapCompartment, wrapExtension } from "./editor-setup";
 import { FileIcon, FolderIcon } from "./file-icons";
+import { fileChange, GIT_LETTER } from "./git-index";
 import { markdownLivePreview } from "./markdown-live";
 import { ImagePreview, MarkdownPreview } from "./PreviewPanes";
 import { extension, relativePath } from "./paths";
@@ -40,6 +49,16 @@ export function FileEditor() {
   const update = useSettingsStore((s) => s.update);
   const active = files.find((f) => f.path === activePath) ?? null;
   const setMdMode = (markdownView: MarkdownView) => update({ markdownView });
+  const git = useExplorerStore((s) => s.git);
+  /** Código o cambios desde el último commit (solo si el archivo tiene cambios en git). */
+  const [view, setView] = useState<"code" | "diff">("code");
+  const change = git && active ? fileChange(git, active.path) : null;
+  const hasChanges = change === "modified" || change === "added" || change === "untracked";
+  const showDiff = view === "diff" && hasChanges && active?.text !== null;
+
+  // Otro archivo vuelve a mostrar su código.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al cambiar de archivo.
+  useEffect(() => setView("code"), [activePath]);
 
   // Recargar si un agente cambia el archivo.
   useEffect(() => {
@@ -98,6 +117,31 @@ export function FileEditor() {
       {/* Ruta del archivo (carpetas › archivo) y las herramientas del tipo de archivo. */}
       <div className="flex h-8 flex-none items-center gap-1.5 border-navy-800 border-b bg-navy-950 pr-2 pl-3 text-[12px] text-ice/55">
         <Breadcrumb relative={relative} title={active.path} />
+        {hasChanges && change && active.text !== null && (
+          <fieldset className="m-0 mr-1 flex flex-none items-center gap-px rounded-md border border-navy-800 bg-navy-975 p-0.5">
+            <legend className="sr-only">{t.views.label}</legend>
+            {(["code", "diff"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => setView(id)}
+                className={`flex cursor-pointer items-center gap-1 rounded border-0 px-2 py-0.5 text-[11px] ${
+                  view === id
+                    ? "bg-navy-800 text-ice"
+                    : "bg-transparent text-inherit hover:text-ice"
+                }`}
+              >
+                {t.views[id]}
+                {id === "diff" && (
+                  <span aria-hidden className="font-mono font-semibold text-warn">
+                    {GIT_LETTER[change]}
+                  </span>
+                )}
+              </button>
+            ))}
+          </fieldset>
+        )}
         {kind === "markdown" && active.text !== null && (
           <fieldset className="m-0 mr-1 flex flex-none items-center gap-px rounded-md border border-navy-800 bg-navy-975 p-0.5">
             <legend className="sr-only">{t.mdView(toggleKeys)}</legend>
@@ -186,6 +230,14 @@ export function FileEditor() {
             {/* `key`: otra imagen empieza de cero (sin el tamaño ni el zoom de la anterior). */}
             <ImagePreview key={active.path} path={active.path} modified={active.modified} />
           </div>
+        ) : showDiff && active.text !== null ? (
+          <DiffView
+            path={active.path}
+            text={active.text}
+            isNew={change !== "modified"}
+            modified={active.modified}
+            fontSize={fontSize}
+          />
         ) : active.text === null ? (
           <div className="flex h-full flex-1 items-center justify-center p-6 text-center text-ice/50 text-sm">
             {t.cantOpen(active.reason)}
@@ -264,7 +316,7 @@ function Breadcrumb({ relative, title }: { relative: string; title: string }) {
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
-            className="text-ice/35"
+            className="text-ice/60"
           >
             <path d="M3.5 2l3 3-3 3" />
           </svg>

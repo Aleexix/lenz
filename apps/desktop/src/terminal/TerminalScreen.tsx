@@ -19,6 +19,7 @@ import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { showToast } from "@/stores/toast-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
+import { EmptyTerminal } from "./EmptyTerminal";
 import { type DropZone, leaves, paneRects, type Rect, splitters, zoneAt } from "./pane-layout";
 import { ResumeCard } from "./ResumeCard";
 import { DropPreview, pct, Splitters } from "./SplitOverlay";
@@ -87,6 +88,8 @@ export function TerminalScreen() {
   const providers = useWorkspaceStore((s) => s.providers);
   const profiles = useSettingsStore((s) => s.settings.profiles);
   const [drag, setDrag] = useState<Drag | null>(null);
+  /** Se está abriendo una terminal: mientras, no se muestran los accesos de "sin terminales". */
+  const [opening, setOpening] = useState(false);
   const areaRef = useRef<HTMLDivElement>(null);
   const workRef = useRef<HTMLDivElement>(null);
   const root = useExplorerRoot();
@@ -235,7 +238,8 @@ export function TerminalScreen() {
   const open = async (groupId: string, launch?: LaunchSpec, provider?: string, zone?: DropZone) => {
     const store = useWorkspaceStore.getState();
     store.focusGroup(groupId);
-    const session = await createSession(launch, root);
+    setOpening(true);
+    const session = await createSession(launch, root).finally(() => setOpening(false));
     if (!session) return;
     // Sin esperar al efecto: así la pestaña ya está en el panel cuando se elige. La sesión nueva
     // arranca en la carpeta del proyecto, así que es suya.
@@ -344,6 +348,30 @@ export function TerminalScreen() {
       e.preventDefault();
       e.stopPropagation();
       actionsRef.current[action]();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
+  // Enter sobre una conversación de Claude que ya no corre la reanuda (la barra de `ResumeCard`).
+  // El foco suele estar en la terminal (su textarea interno); otros campos de texto no cuentan.
+  const resumeRef = useRef(resume);
+  resumeRef.current = resume;
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target?.isContentEditable ||
+        (target?.matches("input, textarea, select") &&
+          !target.classList.contains("xterm-helper-textarea"));
+      if (typing) return;
+      const id = activeSession(useWorkspaceStore.getState());
+      const session = useSessionsStore.getState().sessions.find((s) => s.id === id);
+      if (!session?.exited || !session.conversation) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void resumeRef.current(session);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
@@ -468,14 +496,14 @@ export function TerminalScreen() {
         )}
         <div ref={areaRef} className="relative min-h-0 min-w-0 flex-1">
           {projectSessions.length === 0 ? (
-            <NoTerminal
-              failed={
-                autoOpened.current.has(projectKey) &&
-                loadStatus === "ready" &&
-                sessionsError !== null
-              }
-              onRetry={() => void open(focus)}
-            />
+            // Mientras se abre la primera terminal del proyecto no se muestra nada (evita un parpadeo).
+            (!hasBackend() || (!opening && autoOpened.current.has(projectKey))) && (
+              <EmptyTerminal
+                project={projects.find((p) => p.id === activeProject)?.name ?? null}
+                failed={loadStatus === "ready" && sessionsError !== null}
+                onOpen={(launch, provider) => void open(focus, launch, provider)}
+              />
+            )
           ) : (
             <>
               {[...rects].map(([groupId, rect]) => {
@@ -524,7 +552,7 @@ export function TerminalScreen() {
                     aria-hidden={!rect}
                     // Las que no se ven van con `hidden` (display: none): xterm deja de dibujarlas,
                     // aunque sigan recibiendo salida. `TerminalView` ignora el tamaño 0.
-                    className={`absolute ${rect ? "flex" : "hidden"} ${split && !isFocused ? "opacity-90" : ""}`}
+                    className={`absolute ${rect ? "flex" : "hidden"}`}
                     style={rect ? bodyStyle(rect) : undefined}
                     onPointerDownCapture={() => {
                       if (!isFocused) {
@@ -536,11 +564,7 @@ export function TerminalScreen() {
                     portapapeles y avisos. Sin marco: la terminal ocupa todo el panel. */}
                     <div className="lenz-term relative min-h-0 min-w-0 flex-1 bg-navy-950 pt-3 pr-2 pb-1 pl-4">
                       {s.exited && s.conversation && (
-                        <ResumeCard
-                          dormant={!!s.dormant}
-                          onResume={() => void resume(s)}
-                          onClose={() => close(s.id)}
-                        />
+                        <ResumeCard dormant={!!s.dormant} onResume={() => void resume(s)} />
                       )}
                       {!s.dormant && (
                         <TerminalView
@@ -595,28 +619,6 @@ export function TerminalScreen() {
           <Toast />
         </div>
       </div>
-    </div>
-  );
-}
-
-/** Mientras se abre la primera terminal no se muestra nada; solo un aviso si no se pudo. */
-function NoTerminal({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
-  const t = useT().terminal;
-  if (hasBackend() && !failed) return null;
-  return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
-      <p className="m-0 font-mono text-[12px] text-ice/60">
-        {hasBackend() ? t.openFailed : t.desktopOnly}
-      </p>
-      {hasBackend() && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="cursor-pointer rounded-md border-0 bg-electric-600 px-3 py-1.5 font-medium text-white text-xs hover:bg-electric-400"
-        >
-          {t.retry}
-        </button>
-      )}
     </div>
   );
 }

@@ -83,10 +83,10 @@ export function HomeScreen({ version, onEnter }: HomeScreenProps) {
           >
             <SettingsIcon className="size-[18px]" />
           </button>
-          <p className="pointer-events-none m-0 font-mono text-[11px] text-ice/35">{t.home.hint}</p>
+          <p className="pointer-events-none m-0 font-mono text-[11px] text-ice/60">{t.home.hint}</p>
         </div>
         {version && (
-          <p className="pointer-events-none absolute right-4.5 bottom-3.5 m-0 font-mono text-[11px] text-ice/35">
+          <p className="pointer-events-none absolute right-4.5 bottom-3.5 m-0 font-mono text-[11px] text-ice/60">
             v{version}
           </p>
         )}

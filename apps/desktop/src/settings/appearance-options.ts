@@ -43,6 +43,27 @@ export const ACCENTS = [
 
 export const BUILTIN_THEMES: readonly ThemeDef[] = [
   {
+    // Casi monocromo, con un susurro del azul de la marca (OKLCH, tono 265°): el color queda
+    // solo para lo que significa algo (la acción principal, el foco y el estado de los agentes).
+    id: "grafito",
+    name: "Grafito",
+    accent: "electric",
+    dark: {
+      rail: "#07080a",
+      bg: "#0c0d0f",
+      surface: "#131416",
+      raised: "#212326",
+      text: "#f4f5f6",
+    },
+    light: {
+      rail: "#eff0f3",
+      bg: "#f9fafb",
+      surface: "#ffffff",
+      raised: "#dcdee2",
+      text: "#151619",
+    },
+  },
+  {
     id: "lenz",
     name: "Lenz",
     accent: "electric",
@@ -103,7 +124,7 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
   },
 ];
 
-export const DEFAULT_THEME = "lenz";
+export const DEFAULT_THEME = "grafito";
 
 /** Máximo de temas importados. */
 export const MAX_CUSTOM_THEMES = 12;

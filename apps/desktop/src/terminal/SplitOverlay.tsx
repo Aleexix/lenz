@@ -114,7 +114,7 @@ export function DropPreview({
     <>
       {target && zone && (
         <div
-          className="pointer-events-none absolute z-30 p-1 transition-all duration-100 motion-reduce:transition-none"
+          className="pointer-events-none absolute z-30 p-1 transition-[left,top,width,height] duration-100 ease-out motion-reduce:transition-none"
           style={pct(zoneRect(target, zone))}
         >
           <div className="h-full w-full rounded-lg border-2 border-electric-400 bg-electric-400/10 shadow-[0_0_24px] shadow-electric-400/20" />
@@ -126,7 +126,7 @@ export function DropPreview({
       >
         {icon}
         <span className="max-w-48 truncate">{title}</span>
-        <span className="text-ice/45">· {label}</span>
+        <span className="text-ice/60">· {label}</span>
       </div>
     </>
   );

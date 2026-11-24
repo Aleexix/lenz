@@ -417,6 +417,15 @@ pub async fn git_panel(
     }
 }
 
+/// Diff unificado de un archivo contra el último commit (vacío si no tiene cambios ni historia).
+#[tauri::command]
+pub async fn git_file_diff(client: State<'_, DaemonClient>, path: String) -> CmdResult<String> {
+    match client.request(Request::GitFileDiff { path }).await? {
+        Response::Text(diff) => Ok(diff),
+        other => Err(unexpected(other)),
+    }
+}
+
 #[tauri::command]
 pub async fn git_stage(
     client: State<'_, DaemonClient>,

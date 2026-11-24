@@ -67,6 +67,33 @@ pub fn panel(path: &str) -> anyhow::Result<Option<GitPanel>> {
     Ok(Some(parse_panel(root, &out)))
 }
 
+/// Diff unificado del archivo `path` (ruta absoluta) contra `HEAD`: lo preparado y lo que no, como
+/// lo vería el próximo commit. Vacío si no hay cambios, si no está en un repositorio, si todavía no
+/// hay ningún commit o si el archivo es nuevo (sin historia): el editor lo muestra todo agregado.
+pub fn file_diff(path: &str) -> anyhow::Result<String> {
+    let file = Path::new(path);
+    let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
+        return Ok(String::new());
+    };
+    if !dir.is_dir() || git(dir, &["rev-parse", "--show-toplevel"])?.is_none() || !has_head(dir) {
+        return Ok(String::new());
+    }
+    let name = name.to_string_lossy();
+    let out = run(
+        dir,
+        &[
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--unified=3",
+            "HEAD",
+            "--",
+            name.as_ref(),
+        ],
+    )?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
 /// Prepara (o saca del índice) archivos; rutas relativas a `root`, como las da el panel.
 pub fn stage(root: &str, paths: &[String], stage: bool) -> anyhow::Result<()> {
     if paths.is_empty() {
@@ -380,6 +407,48 @@ mod tests {
         assert_eq!(panel.branch, None);
         let panel = parse_panel("r".into(), b"## dev...origin/dev [gone]\0");
         assert_eq!((panel.branch.as_deref(), panel.ahead), (Some("dev"), 0));
+    }
+
+    #[test]
+    fn el_diff_de_un_archivo_muestra_lo_que_cambio_desde_el_ultimo_commit() {
+        let dir = std::env::temp_dir().join(format!("lenz-git-diff-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Sin git instalado no hay nada que probar.
+        if git(&dir, &["init", "-q"]).ok().flatten().is_none() {
+            return;
+        }
+        let file = dir.join("a.txt");
+        let path = file.to_str().unwrap();
+        // Todavía sin commits: no hay contra qué comparar.
+        std::fs::write(&file, "uno\ndos\n").unwrap();
+        assert_eq!(file_diff(path).unwrap(), "");
+        run(&dir, &["add", "a.txt"]).unwrap();
+        run(
+            &dir,
+            &[
+                "-c",
+                "user.name=Lenz",
+                "-c",
+                "user.email=lenz@example.com",
+                "commit",
+                "-q",
+                "-m",
+                "inicio",
+            ],
+        )
+        .unwrap();
+        assert_eq!(file_diff(path).unwrap(), "");
+        std::fs::write(&file, "uno\ntres\n").unwrap();
+        let diff = file_diff(path).unwrap();
+        assert!(diff.contains("-dos"), "{diff}");
+        assert!(diff.contains("+tres"), "{diff}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn un_archivo_fuera_de_un_repositorio_no_tiene_diff() {
+        assert_eq!(file_diff("/no/existe/esta/carpeta/a.txt").unwrap(), "");
     }
 
     #[test]

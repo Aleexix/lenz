@@ -43,6 +43,7 @@ pub fn run() {
             commands::file_modified,
             commands::git_status,
             commands::git_panel,
+            commands::git_file_diff,
             commands::git_stage,
             commands::git_commit,
             commands::git_push,

@@ -118,7 +118,7 @@ function DirChildren({ path, depth }: { path: string; depth: number }) {
   const dir = useExplorerStore((s) => s.dirs[path]);
   if (dir === undefined || dir === "loading") {
     return (
-      <Row depth={depth} className="text-ice/45 italic">
+      <Row depth={depth} className="text-ice/60 italic">
         {t.loading}
       </Row>
     );
@@ -155,7 +155,7 @@ function DirRow({
         onClick={() => void toggleDir(path)}
         title={path}
         expanded={open}
-        className={heavy ? "text-ice/45 italic" : "text-ice/85"}
+        className={heavy ? "text-ice/60 italic" : "text-ice/85"}
       >
         <svg
           width="12"

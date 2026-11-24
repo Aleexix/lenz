@@ -140,11 +140,11 @@
 
 /* ---------- Zona de terminal: siempre con la paleta oscura del tema, también en modo claro ---------- */
 .lenz-term {
-  --color-navy-975: var(--term-rail, #050b22);
-  --color-navy-950: var(--term-bg, #070e2b);
-  --color-navy-900: var(--term-surface, #0d1a45);
-  --color-navy-800: var(--term-raised, #1a2f6e);
-  --color-ice: var(--term-text, #eef3fd);
+  --color-navy-975: var(--term-rail, #07080a);
+  --color-navy-950: var(--term-bg, #0c0d0f);
+  --color-navy-900: var(--term-surface, #131416);
+  --color-navy-800: var(--term-raised, #212326);
+  --color-ice: var(--term-text, #f4f5f6);
   --color-electric-400: var(--term-accent, #5b9bff);
   color: var(--color-ice);
 }

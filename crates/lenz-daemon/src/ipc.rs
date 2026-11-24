@@ -464,6 +464,7 @@ fn handle_request(
         | Request::FileModified { .. }
         | Request::GitStatus { .. }
         | Request::GitPanel { .. }
+        | Request::GitFileDiff { .. }
         | Request::GitStage { .. }
         | Request::GitCommit { .. }
         | Request::GitPush { .. }
@@ -483,6 +484,7 @@ fn is_file_request(request: &Request) -> bool {
             | Request::FileModified { .. }
             | Request::GitStatus { .. }
             | Request::GitPanel { .. }
+            | Request::GitFileDiff { .. }
             | Request::GitStage { .. }
             | Request::GitCommit { .. }
             | Request::GitPush { .. }
@@ -509,6 +511,7 @@ fn file_request(request: Request) -> Response {
         Request::FileModified { path } => files::modified(&path).map(Response::Modified),
         Request::GitStatus { path } => crate::git::status(&path).map(Response::GitStatus),
         Request::GitPanel { path } => crate::git::panel(&path).map(Response::GitPanel),
+        Request::GitFileDiff { path } => crate::git::file_diff(&path).map(Response::Text),
         Request::GitStage { root, paths, stage } => {
             crate::git::stage(&root, &paths, stage).map(|()| Response::Ok)
         }

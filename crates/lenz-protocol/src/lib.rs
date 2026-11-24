@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 15;
+pub const PROTOCOL_VERSION: u32 = 16;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -297,6 +297,11 @@ pub enum Request {
     },
     /// Rama y cambios del repositorio que contiene `path` ([`Response::GitPanel`]).
     GitPanel {
+        path: String,
+    },
+    /// Diff unificado del archivo `path` (ruta absoluta) contra el último commit
+    /// ([`Response::Text`]); vacío si no tiene cambios o no tiene historia en git.
+    GitFileDiff {
         path: String,
     },
     /// Prepara (`stage = true`) o saca del índice archivos del repositorio `root`.

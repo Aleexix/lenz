@@ -1,11 +1,12 @@
 # Logos de proveedores
 
-Logos monocromos de [Simple Icons](https://simpleicons.org) 16.38.0 (CC0-1.0), copiados sin cambios.
-Solo se usan para indicar qué agente consumió tokens (uso nominativo); las marcas son de sus dueños.
+Logos monocromos de cada agente. Solo se usan para indicar qué agente está en una pestaña o consumió
+tokens (uso nominativo); las marcas son de sus dueños.
 
-| Archivo            | Marca         | Color oficial (Simple Icons) |
-| ------------------ | ------------- | ---------------------------- |
-| `claude.svg`       | Claude        | `#D97757`                    |
-| `googlegemini.svg` | Google Gemini | `#8E75B2`                    |
+| Archivo            | Marca          | Fuente                                                                 | Color en la app |
+| ------------------ | -------------- | ---------------------------------------------------------------------- | --------------- |
+| `claude.svg`       | Claude         | [Simple Icons](https://simpleicons.org) 16.38.0 (CC0-1.0), sin cambios | `#D97757`       |
+| `googlegemini.svg` | Google Gemini  | [Simple Icons](https://simpleicons.org) 16.38.0 (CC0-1.0), sin cambios | `#8E75B2`       |
+| `openai.svg`       | OpenAI (Codex) | [LobeHub Icons](https://github.com/lobehub/lobe-icons) 1.40.0 (MIT)    | color del texto |
 
-OpenAI (Codex) no está en Simple Icons: Codex se muestra con un ícono genérico de Lenz.
+OpenAI no está en Simple Icons; su trazo viene de LobeHub Icons, sin cambios en el `path`.

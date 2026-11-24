@@ -1,5 +1,6 @@
 import claudeSvg from "@/assets/providers/claude.svg?raw";
 import geminiSvg from "@/assets/providers/googlegemini.svg?raw";
+import openaiSvg from "@/assets/providers/openai.svg?raw";
 
 /** Nombre visible y color de marca de cada agente (ver `assets/providers/README.md`). */
 export const PROVIDERS: Record<string, { name: string; color: string }> = {
@@ -14,11 +15,12 @@ const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
 const PATHS: Record<string, string> = {
   claude: pathOf(claudeSvg),
   gemini: pathOf(geminiSvg),
+  codex: pathOf(openaiSvg),
 };
 
 type ProviderLogoProps = { provider: string; size?: number; className?: string };
 
-/** Logo del agente en su color. Codex (sin logo libre) y los desconocidos llevan un ícono genérico. */
+/** Logo del agente en su color. Los agentes desconocidos llevan un ícono genérico. */
 export function ProviderLogo({ provider, size = 13, className = "" }: ProviderLogoProps) {
   const path = PATHS[provider];
   const color = PROVIDERS[provider]?.color ?? "var(--color-ice)";
@@ -32,7 +34,12 @@ export function ProviderLogo({ provider, size = 13, className = "" }: ProviderLo
       style={{ color }}
     >
       {path ? (
-        <path fill="currentColor" d={path} />
+        // El trazo de OpenAI tiene huecos: necesita `evenodd`; los de Simple Icons, el normal.
+        <path
+          fill="currentColor"
+          fillRule={provider === "codex" ? "evenodd" : undefined}
+          d={path}
+        />
       ) : (
         <g
           fill="none"

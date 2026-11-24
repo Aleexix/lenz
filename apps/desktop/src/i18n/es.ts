@@ -88,11 +88,18 @@ export const es = {
     edit: (name: string) => `Editar ${name}`,
     needsYou: (n: number) => (n === 1 ? "1 agente te necesita" : `${n} agentes te necesitan`),
     agentDone: "un agente terminó",
-    hint: "Clic derecho para cambiar el nombre, el ícono y el color",
+    hint: "Clic derecho para personalizar el ícono, el color y el nombre",
+    noAlerts: "Sin avisos de agentes",
     name: "Nombre del proyecto",
     color: "Color",
+    customColor: "Color propio",
     icon: "Ícono",
-    initials: "Iniciales",
+    iconKinds: { ampollas: "Ampollas", dots: "Dibujar", symbol: "Símbolo" },
+    ampollasHelp: "Un patrón único para cada proyecto, simétrico como la cabeza del martillo.",
+    dotsHelp: "Toca los puntos. El lado derecho copia al izquierdo.",
+    variant: (n: number) => `Variante ${n}`,
+    moreVariants: "Más variantes",
+    dot: (row: number, col: number) => `Punto ${row}, ${col}`,
     remove: "Quitar",
     removeHint: "La carpeta no se borra y sus terminales siguen abiertas.",
   },
@@ -117,6 +124,19 @@ export const es = {
     openFiles: "Archivos abiertos",
     resize: "Ancho del editor",
     mdView: (keys: string) => `Vista del Markdown (${keys})`,
+    views: {
+      code: "Código",
+      diff: "Cambios",
+      label: "Ver el código o los cambios desde el último commit",
+    },
+    diff: {
+      label: "Cambios desde el último commit",
+      loading: "Buscando los cambios…",
+      failed: "No se pudieron leer los cambios de git.",
+      none: "Sin cambios desde el último commit.",
+      added: "agregada",
+      removed: "quitada",
+    },
     mdModes: {
       code: { label: "Editar", title: "Editar con formato, como en Obsidian" },
       preview: { label: "Vista", title: "Solo la vista previa" },
@@ -199,11 +219,12 @@ export const es = {
   },
   terminal: {
     resume: {
-      title: "Esta conversación de Claude quedó cerrada",
-      dormantTitle: "Esta conversación de Claude quedó en pausa",
-      body: "Puedes retomarla donde la dejaste: Claude vuelve con todo lo que hablaron.",
-      resume: "Reanudar conversación",
-      close: "Cerrar pestaña",
+      title: "Sesión cerrada",
+      dormantTitle: "Sesión dormida",
+      body: "Claude vuelve con todo lo que hablaron.",
+      resume: "Reanudar",
+      close: "Cerrar",
+      enter: "Enter para reanudar",
       failed: "No se pudo reanudar la conversación",
     },
     tabs: "Terminales",
@@ -232,8 +253,18 @@ export const es = {
     splitRight: "Dividir a la derecha",
     splitDown: "Dividir abajo",
     merge: "Unir con el panel vecino (las terminales siguen abiertas)",
-    scrollBack: "Pestañas anteriores",
-    scrollMore: "Más pestañas",
+    allTabs: (n: number) =>
+      n === 1
+        ? "Ver todas las pestañas (1 fuera de vista)"
+        : `Ver todas las pestañas (${n} fuera de vista)`,
+    tabsCount: (n: number) => (n === 1 ? "1 pestaña" : `${n} pestañas`),
+    empty: {
+      title: "Abre una terminal",
+      body: (project: string | null) =>
+        project
+          ? `Lanza un agente o una terminal normal en ${project}.`
+          : "Lanza un agente o una terminal normal.",
+    },
     showExplorer: "Mostrar el explorador",
     openFailed: "No se pudo abrir la terminal: lenz-daemon no respondió",
     retry: "Reintentar",

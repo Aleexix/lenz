@@ -7,8 +7,17 @@ import { baseName } from "@/explorer/paths";
  * usuario.
  */
 
-/** Ícono de un proyecto: sus iniciales o un símbolo de `PROJECT_SYMBOLS`. */
-export type ProjectIcon = { kind: "initials" } | { kind: "symbol"; name: ProjectSymbol };
+/**
+ * Ícono de un proyecto:
+ * - `ampollas`: patrón de puntos generado a partir del id (como las ampollas de Lorenzini del
+ *   tiburón martillo); `seed` elige la variante.
+ * - `dots`: el mismo patrón dibujado a mano (`DOT_COUNT` puntos de la mitad izquierda).
+ * - `symbol`: un trazo de `PROJECT_SYMBOLS`.
+ */
+export type ProjectIcon =
+  | { kind: "ampollas"; seed: number }
+  | { kind: "dots"; bits: boolean[] }
+  | { kind: "symbol"; name: ProjectSymbol };
 
 export type Project = {
   id: string;
@@ -34,48 +43,45 @@ export const PROJECT_COLORS = [
   "#f472b6",
 ] as const;
 
-/** Símbolos disponibles (trazos de 20×20, se dibujan en `ProjectAvatar`). */
-export const PROJECT_SYMBOLS = {
-  code: "M7 6l-4 4 4 4M13 6l4 4-4 4",
-  terminal: "M4 6l3.5 3L4 12M10 13.5h6",
-  rocket:
-    "M10 2.5c3 1.5 4.5 4.5 4.5 7.5l-2 2.5h-5l-2-2.5c0-3 1.5-6 4.5-7.5zM8 15l-1 2.5M12 15l1 2.5M10 7.5v.5",
-  globe:
-    "M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15zM2.5 10h15M10 2.5c2 2.2 3 4.7 3 7.5s-1 5.3-3 7.5c-2-2.2-3-4.7-3-7.5s1-5.3 3-7.5z",
-  server: "M3.5 3.5h13v5h-13zM3.5 11.5h13v5h-13zM6.5 6h.01M6.5 14h.01",
-  database:
-    "M4 5c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5-2.7 2.5-6 2.5S4 6.4 4 5zM4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5",
-  phone: "M6 2.5h8v15H6zM9 15h2",
-  palette:
-    "M10 2.5a7.5 7.5 0 0 0 0 15c1 0 1.5-.7 1.5-1.5s-.5-1-.5-1.8.7-1.2 1.5-1.2H15a2.5 2.5 0 0 0 2.5-2.5c0-4.4-3.4-8-7.5-8zM6.5 9.5h.01M8.5 6h.01M12 5.5h.01",
-  book: "M4 3.5h5a2 2 0 0 1 2 2v11a1.5 1.5 0 0 0-1.5-1.5H4zM16 3.5h-5M16 3.5v11.5h-5.5",
-  bolt: "M11 2.5L4.5 11H10l-1 6.5L15.5 9H10z",
-  leaf: "M4 16c0-7 4-11.5 12-12.5-.5 8-5 12.5-12 12.5zM4 16l6-6",
-  cube: "M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5zM10 10l6.5-3.75M10 10v7.5M10 10L3.5 6.25",
-  bot: "M5 7.5h10v8H5zM10 7.5V4.5M7.5 11h.01M12.5 11h.01M8 13.5h4M10 4.5h.01",
-  flask:
-    "M8 2.5h4M8.5 2.5v5L4 15.5a1.3 1.3 0 0 0 1.2 2h9.6a1.3 1.3 0 0 0 1.2-2L11.5 7.5v-5M6 12.5h8",
-  star: "M10 2.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z",
-  heart: "M10 16.5S3 12.3 3 7.5A3.5 3.5 0 0 1 10 6a3.5 3.5 0 0 1 7 1.5c0 4.8-7 9-7 9z",
-  game: "M6 7.5h8a3.5 3.5 0 0 1 3.5 3.5v1A2.5 2.5 0 0 1 13 13.8L12 12.5H8l-1 1.3A2.5 2.5 0 0 1 2.5 12v-1A3.5 3.5 0 0 1 6 7.5zM6.5 9.5v2.5M5.25 10.75h2.5M13 10h.01M14.5 11.5h.01",
-  briefcase: "M3 6.5h14v10H3zM7.5 6.5v-2h5v2M3 11h14",
-  shark: "M2.5 12.5c3-5 7.5-7.5 11-7.5l-1.5 3c2 .5 4 1.8 5.5 4.5-4 1.5-10 1.5-15 0zM13 10h.01",
-  wrench:
-    "M14.5 3a4 4 0 0 0-4.6 5.4L3.5 14.8a1.5 1.5 0 0 0 2.1 2.1L12 10.5A4 4 0 0 0 17 5.5l-2.3 2.3-2-2L15 3.5z",
-} as const;
+/**
+ * Símbolos para elegir (íconos de Lucide, ver `project-symbols.tsx`). Los nombres se guardan en
+ * los ajustes: no se renombran, solo se agregan.
+ */
+export const PROJECT_SYMBOLS = [
+  "code",
+  "terminal",
+  "rocket",
+  "globe",
+  "server",
+  "database",
+  "phone",
+  "palette",
+  "book",
+  "bolt",
+  "leaf",
+  "cube",
+  "bot",
+  "flask",
+  "star",
+  "heart",
+  "game",
+  "briefcase",
+  "shark",
+  "wrench",
+  "waves",
+  "cart",
+  "cloud",
+  "brain",
+  "shield",
+  "sparkles",
+  "camera",
+  "music",
+] as const;
 
-export type ProjectSymbol = keyof typeof PROJECT_SYMBOLS;
+export type ProjectSymbol = (typeof PROJECT_SYMBOLS)[number];
 
 const isSymbol = (name: unknown): name is ProjectSymbol =>
-  typeof name === "string" && Object.hasOwn(PROJECT_SYMBOLS, name);
-
-/** Hasta dos letras del nombre: `belltech-api` → `BA`, `Lenz` → `L`. */
-export function initials(name: string): string {
-  const words = name.split(/[\s\-_.]+/).filter(Boolean);
-  const letters =
-    words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}` : (words[0]?.[0] ?? "?");
-  return letters.toUpperCase();
-}
+  typeof name === "string" && (PROJECT_SYMBOLS as readonly string[]).includes(name);
 
 /** Un proyecto nuevo para `path`, con el primer color de la paleta que nadie use. */
 export function newProject(path: string, existing: Project[], id: string): Project {
@@ -84,7 +90,7 @@ export function newProject(path: string, existing: Project[], id: string): Proje
     PROJECT_COLORS.find((c) => !used.has(c)) ??
     PROJECT_COLORS[existing.length % PROJECT_COLORS.length] ??
     PROJECT_COLORS[0];
-  return { id, path, name: baseName(path), color, icon: { kind: "initials" } };
+  return { id, path, name: baseName(path), color, icon: { kind: "ampollas", seed: 0 } };
 }
 
 /** Proyecto al que pertenece una carpeta: el de la ruta más larga que la contiene. */
@@ -105,12 +111,59 @@ export function projectForPath(projects: Project[], path: string): Project | nul
 
 const str = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 
+/** Lee un ícono guardado. Lo que no se reconoce (incluidas las iniciales de antes) pasa a Ampollas. */
 function parseIcon(raw: unknown): ProjectIcon {
   if (raw && typeof raw === "object") {
     const d = raw as Record<string, unknown>;
     if (d.kind === "symbol" && isSymbol(d.name)) return { kind: "symbol", name: d.name };
+    if (d.kind === "dots" && Array.isArray(d.bits) && d.bits.length === DOT_COUNT) {
+      return { kind: "dots", bits: d.bits.map((b) => b === true) };
+    }
+    if (d.kind === "ampollas" && Number.isInteger(d.seed) && (d.seed as number) >= 0) {
+      return { kind: "ampollas", seed: Math.min(d.seed as number, 9999) };
+    }
   }
-  return { kind: "initials" };
+  return { kind: "ampollas", seed: 0 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ampollas: cuadrícula de 5×5 puntos simétrica respecto de la columna central. Se guardan los 15
+// de la mitad izquierda (columnas 0–2); las columnas 3 y 4 copian a la 1 y la 0.
+// ---------------------------------------------------------------------------------------------
+
+/** Lado de la cuadrícula y puntos que se guardan (5 filas × 3 columnas). */
+export const DOT_GRID = 5;
+export const DOT_COUNT = 15;
+
+/** Índice del punto central (fila 2, columna 2), que va siempre encendido. */
+const CENTER = 2 * 3 + 2;
+
+/** FNV-1a de 32 bits: el mismo id y la misma variante dan siempre el mismo patrón. */
+function hash(text: string): number {
+  let h = 2166136261;
+  for (const ch of text) h = Math.imul(h ^ (ch.codePointAt(0) ?? 0), 16777619);
+  return h >>> 0;
+}
+
+/** Patrón de Ampollas del proyecto `id` en la variante `seed`; el punto central va siempre encendido. */
+export function ampollaBits(id: string, seed: number): boolean[] {
+  let h = hash(`${id}#${seed}`);
+  const bits: boolean[] = [];
+  for (let i = 0; i < DOT_COUNT; i++) {
+    bits.push(i === CENTER ? true : (h & 1) === 1);
+    h = (h >>> 1) | ((h & 1) << 31);
+  }
+  return bits;
+}
+
+/** Índice en `bits` del punto de la fila `row` y la columna `col` (0–4), con la simetría. */
+export const dotIndex = (row: number, col: number) => row * 3 + (col > 2 ? 4 - col : col);
+
+/** Los 15 puntos que dibuja el ícono de un proyecto (`null` si es un símbolo). */
+export function iconBits(id: string, icon: ProjectIcon): boolean[] | null {
+  if (icon.kind === "dots") return icon.bits;
+  if (icon.kind === "ampollas") return ampollaBits(id, icon.seed);
+  return null;
 }
 
 /** Lee un proyecto guardado; `null` si no sirve. */

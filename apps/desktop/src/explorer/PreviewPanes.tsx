@@ -88,7 +88,7 @@ export function ImagePreview({ path, modified }: { path: string; modified: numbe
           </button>
         )}
       </div>
-      <div className="flex h-6 shrink-0 items-center gap-3 border-navy-800 border-t px-2.5 font-mono text-[10.5px] text-ice/45">
+      <div className="flex h-6 shrink-0 items-center gap-3 border-navy-800 border-t px-2.5 font-mono text-[10.5px] text-ice/60">
         {dims ? (
           <>
             <span>

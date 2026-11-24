@@ -111,7 +111,7 @@ export function ShortcutsSection() {
 
       {SCOPES.map((scope) => (
         <div key={scope} className="mt-2">
-          <h3 className="m-0 mt-3 mb-1 font-medium font-mono text-[10.5px] text-ice/45 uppercase tracking-[0.08em]">
+          <h3 className="m-0 mt-3 mb-1 font-medium font-mono text-[10.5px] text-ice/60 uppercase tracking-[0.08em]">
             {s.scopes[scope]}
           </h3>
           {SHORTCUTS.filter((x) => x.scope === scope).map(({ action }) => {

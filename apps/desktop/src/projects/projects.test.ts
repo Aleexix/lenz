@@ -1,12 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { parseSettings } from "@/settings/persistence";
-import { initials, newProject, PROJECT_COLORS, parseProject, projectForPath } from "./projects";
+import {
+  ampollaBits,
+  DOT_COUNT,
+  dotIndex,
+  newProject,
+  PROJECT_COLORS,
+  parseProject,
+  projectForPath,
+} from "./projects";
 
 describe("proyectos", () => {
-  it("las iniciales salen de una o dos palabras", () => {
-    expect(initials("Lenz")).toBe("L");
-    expect(initials("belltech-api")).toBe("BA");
-    expect(initials("landing web")).toBe("LW");
+  it("Ampollas da el mismo patrón para el mismo proyecto y otro para otra variante", () => {
+    const a = ampollaBits("lenz", 0);
+    expect(a).toHaveLength(DOT_COUNT);
+    expect(ampollaBits("lenz", 0)).toEqual(a);
+    expect(ampollaBits("lenz", 1)).not.toEqual(a);
+    expect(ampollaBits("api", 0)).not.toEqual(a);
+    // El punto central siempre va encendido.
+    expect(a[dotIndex(2, 2)]).toBe(true);
+  });
+
+  it("el patrón es simétrico: las columnas de la derecha copian a las de la izquierda", () => {
+    for (let row = 0; row < 5; row++) {
+      expect(dotIndex(row, 4)).toBe(dotIndex(row, 0));
+      expect(dotIndex(row, 3)).toBe(dotIndex(row, 1));
+    }
   });
 
   it("un proyecto nuevo toma un color que nadie use", () => {
@@ -15,7 +34,7 @@ describe("proyectos", () => {
     expect(a.name).toBe("Lenz");
     expect(a.color).toBe(PROJECT_COLORS[0]);
     expect(b.color).toBe(PROJECT_COLORS[1]);
-    expect(a.icon).toEqual({ kind: "initials" });
+    expect(a.icon).toEqual({ kind: "ampollas", seed: 0 });
   });
 
   it("una carpeta pertenece al proyecto más específico que la contiene", () => {
@@ -36,9 +55,22 @@ describe("proyectos", () => {
       path: "/a",
       name: "a",
       color: PROJECT_COLORS[0],
-      icon: { kind: "initials" },
+      icon: { kind: "ampollas", seed: 0 },
     });
     expect(parseProject({ id: "x" })).toBeNull();
+  });
+
+  it("los íconos de iniciales de antes pasan a Ampollas y los puntos dibujados se conservan", () => {
+    const old = parseProject({ id: "x", path: "/a", icon: { kind: "initials" } });
+    expect(old?.icon).toEqual({ kind: "ampollas", seed: 0 });
+    const bits = Array.from({ length: DOT_COUNT }, (_, i) => i % 2 === 0);
+    expect(parseProject({ id: "x", path: "/a", icon: { kind: "dots", bits } })?.icon).toEqual({
+      kind: "dots",
+      bits,
+    });
+    expect(
+      parseProject({ id: "x", path: "/a", icon: { kind: "dots", bits: [true] } })?.icon,
+    ).toEqual({ kind: "ampollas", seed: 0 });
   });
 
   it("los ajustes de antes (una sola carpeta) se convierten en el primer proyecto", () => {

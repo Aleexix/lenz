@@ -316,7 +316,7 @@ function Field({ label, htmlFor, hint, children }: FieldProps) {
         {label}
       </label>
       {children}
-      {hint && <span className="text-[11.5px] text-ice/45">{hint}</span>}
+      {hint && <span className="text-[11.5px] text-ice/60">{hint}</span>}
     </div>
   );
 }
@@ -339,7 +339,7 @@ function EnvEditor({ env, onChange }: { env: EnvVar[]; onChange: (env: EnvVar[])
     <div className="col-span-2 flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-ice/70 text-xs">{p.env}</span>
-        {env.length > 0 && <span className="text-[11.5px] text-ice/45">{p.envNote}</span>}
+        {env.length > 0 && <span className="text-[11.5px] text-ice/60">{p.envNote}</span>}
       </div>
       {env.length === 0 ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-electric-400/30 border-dashed px-3 py-2.5">

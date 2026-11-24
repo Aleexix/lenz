@@ -6,6 +6,7 @@ import {
   ACCENTS,
   accentColors,
   allThemes,
+  DEFAULT_THEME,
   MAX_CUSTOM_THEMES,
   type Palette,
   type PaletteMode,
@@ -51,7 +52,7 @@ export function AppearanceSection() {
 
   const removeTheme = (theme: ThemeDef) => {
     const customThemes = settings.customThemes.filter((x) => x.id !== theme.id);
-    update(theme.id === settings.theme ? { customThemes, theme: "lenz" } : { customThemes });
+    update(theme.id === settings.theme ? { customThemes, theme: DEFAULT_THEME } : { customThemes });
     setStatus(null);
   };
 

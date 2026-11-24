@@ -130,7 +130,7 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
           role="menu"
           className="lenz-toast pointer-events-auto mb-1.5 w-52 rounded-xl border border-electric-400/30 bg-navy-900/97 p-1 shadow-black/50 shadow-xl"
         >
-          <p className="m-0 px-2.5 pt-1.5 pb-1 text-[11px] text-ice/45">{t.hello}</p>
+          <p className="m-0 px-2.5 pt-1.5 pb-1 text-[11px] text-ice/60">{t.hello}</p>
           <button
             type="button"
             role="menuitem"
@@ -156,7 +156,7 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
             className={item}
             onClick={() => update({ mascot: false })}
           >
-            {t.hide} <span className="text-ice/40">{t.hideHint}</span>
+            {t.hide} <span className="text-ice/60">{t.hideHint}</span>
           </button>
         </div>
       )}

@@ -132,7 +132,7 @@ export function GitPanel() {
               </button>
             </div>
             {hasChanges && panel.staged.length === 0 && (
-              <p className="m-0 text-[11px] text-ice/45 leading-snug">{t.allHint}</p>
+              <p className="m-0 text-[11px] text-ice/60 leading-snug">{t.allHint}</p>
             )}
             {error && (
               <p className="m-0 whitespace-pre-wrap break-words text-[11px] text-err leading-snug">
@@ -281,7 +281,7 @@ function FileGroup({
               >
                 {name}
               </span>
-              {dir && <span className="min-w-0 truncate text-[11px] text-ice/40">{dir}</span>}
+              {dir && <span className="min-w-0 truncate text-[11px] text-ice/60">{dir}</span>}
             </button>
             <RowAction
               label={fileLabel(name)}
