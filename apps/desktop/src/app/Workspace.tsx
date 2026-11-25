@@ -1,13 +1,10 @@
-import type { ReactNode } from "react";
 import { useEffect } from "react";
 import { Canvas } from "@/canvas/Canvas";
 import { BelltechLogo } from "@/components/ui/BelltechLogo";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { CanvasIcon, SettingsIcon, TerminalIcon } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
-import { hasBackend } from "@/lib/ipc";
 import { isMac } from "@/lib/platform";
-import type { ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
 import { ProjectRail } from "@/projects/ProjectRail";
 import { SettingsDialog } from "@/settings/SettingsDialog";
@@ -15,12 +12,12 @@ import { useSettingsDialog } from "@/stores/settings-dialog-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore, type WorkspaceView } from "@/stores/workspace-store";
 import { TerminalScreen } from "@/terminal/TerminalScreen";
-
-type ViewItem = { id: WorkspaceView; action: ShortcutAction; icon: ReactNode };
+import { useWindowDrag } from "./use-window-drag";
+import { type ViewItem, ViewSwitch } from "./ViewSwitch";
 
 const VIEWS: ViewItem[] = [
-  { id: "terminal", action: "viewTerminal", icon: <TerminalIcon className="size-[19px]" /> },
-  { id: "canvas", action: "viewCanvas", icon: <CanvasIcon className="size-[19px]" /> },
+  { id: "terminal", action: "viewTerminal", icon: <TerminalIcon className="size-[14px]" /> },
+  { id: "canvas", action: "viewCanvas", icon: <CanvasIcon className="size-[14px]" /> },
 ];
 
 /** Ajustes va aparte, abajo a la izquierda de la barra lateral, y se abre como modal. */
@@ -30,13 +27,20 @@ const SETTINGS_VIEW: ViewItem = {
   icon: <SettingsIcon className="size-[19px]" />,
 };
 
-/** Pantalla de trabajo: barra lateral con las vistas (Terminal, Lienzo, Ajustes) y la vista elegida. */
+/**
+ * Pantalla de trabajo: barra superior con el interruptor de vista (Terminal | Lienzo), rail con
+ * los proyectos y Ajustes, y la vista elegida.
+ */
 export function Workspace() {
   const t = useT();
   const view = useWorkspaceStore((s) => s.view);
   const setView = useWorkspaceStore((s) => s.setView);
   const themeId = useSettingsStore((s) => s.settings.theme);
   const settingsOpen = useSettingsDialog((s) => s.open);
+  const windowDrag = useWindowDrag();
+  const projectName = useSettingsStore(
+    (s) => s.settings.projects.find((p) => p.id === s.settings.activeProject)?.name ?? "",
+  );
 
   // Se recuerda la última vista (sin contar Ajustes) para "Vista al entrar: La última".
   useEffect(() => {
@@ -63,48 +67,47 @@ export function Workspace() {
 
   return (
     <div className="flex h-full flex-col bg-navy-975">
-      {/* Barra superior: se arrastra la ventana desde aquí. En Windows deja sitio a los controles. */}
+      {/* Barra superior: la ventana se arrastra desde sus zonas vacías y doble clic la maximiza
+      (useWindowDrag); el interruptor sigue recibiendo clics. Tres columnas para que el interruptor
+      de vista quede centrado de verdad: marca, interruptor y proyecto activo. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: es la barra de título (mover la ventana con el mouse), no un control. */}
       <header
-        data-tauri-drag-region
-        className={`flex h-11 flex-none select-none items-center gap-3 bg-navy-975 ${isMac ? "pl-20" : "pl-4"} ${hasBackend() && !isMac ? "pr-36" : "pr-4"}`}
+        onPointerDown={windowDrag.onPointerDown}
+        onDoubleClick={windowDrag.onDoubleClick}
+        className={`grid h-11 flex-none select-none grid-cols-[1fr_auto_1fr] items-center gap-4 bg-navy-975 ${isMac ? "pl-20" : "pl-4"} pr-4`}
       >
-        <span
-          data-tauri-drag-region
-          className="flex items-baseline gap-2 font-semibold text-[17px] tracking-[-0.035em]"
-        >
-          Lenz
-          {/* Con el tema Belltech: "Lenz × Belltech". */}
-          {themeId === "belltech" && (
-            <>
-              <span data-tauri-drag-region className="font-normal text-[13px] text-ice/60">
-                ×
-              </span>
-              <BelltechLogo className="pointer-events-none h-5 w-auto self-baseline text-ice" />
-            </>
-          )}
-        </span>
-        <span data-tauri-drag-region className="font-mono text-[12px] text-ice/60">
-          {t.workspace.header[view]}
+        <div className="flex min-w-0 items-center gap-3">
+          <BrandMark className="pointer-events-none w-5 flex-none text-ice opacity-90" />
+          <span className="-ml-1 flex items-baseline gap-2 font-semibold text-[15.5px] tracking-[-0.035em]">
+            Lenz
+            {/* Con el tema Belltech: "Lenz × Belltech". */}
+            {themeId === "belltech" && (
+              <>
+                <span className="font-normal text-[13px] text-ice/60">×</span>
+                <BelltechLogo className="pointer-events-none h-5 w-auto self-baseline text-ice" />
+              </>
+            )}
+          </span>
+        </div>
+        <ViewSwitch
+          views={VIEWS}
+          view={view}
+          onSelect={(v) => {
+            useSettingsDialog.getState().close();
+            setView(v);
+          }}
+        />
+        <span className="min-w-0 justify-self-end truncate font-mono text-[12px] text-ice/60">
+          {projectName}
         </span>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        {/* Un solo rail: las vistas arriba, los proyectos debajo (un proyecto, sus dos vistas) y
-        Ajustes al fondo. */}
+        {/* El rail: los proyectos arriba y Ajustes al fondo (las vistas están en la barra superior). */}
         <nav
-          aria-label={t.workspace.nav}
+          aria-label={t.workspace.sidebar}
           className="flex w-[68px] flex-none flex-col items-center gap-1 bg-navy-975 py-2.5"
         >
-          <BrandMark className="mb-1.5 w-7 text-ice opacity-90" />
-          {VIEWS.map((v) => (
-            <RailButton
-              key={v.id}
-              item={v}
-              on={v.id === view && !settingsOpen}
-              onSelect={setView}
-            />
-          ))}
-          <span aria-hidden className="my-1.5 h-px w-6 flex-none bg-navy-800" />
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <ProjectRail />
           </div>

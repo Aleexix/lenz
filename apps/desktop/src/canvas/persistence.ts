@@ -20,7 +20,7 @@ import {
 const VERSION = 1;
 
 type SavedNode =
-  | { id: string; type: "terminal"; x: number; y: number }
+  | { id: string; type: "terminal"; x: number; y: number; width?: number; height?: number }
   | { id: string; type: "task"; x: number; y: number; data: TaskNodeData }
   | { id: string; type: "note"; x: number; y: number; data: NoteNodeData }
   | { id: string; type: "timer"; x: number; y: number; data: TimerNodeData }
@@ -62,8 +62,13 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
           data: { title, color, members },
         };
       }
-      // Las terminales guardan solo dónde están: lo demás lo da la sesión viva del daemon.
-      if (n.type === "terminal") return { id: n.id, type: "terminal", x, y };
+      // Las terminales guardan dónde están y su tamaño si se cambió: lo demás lo da la sesión
+      // viva del daemon.
+      if (n.type === "terminal") {
+        return n.width && n.height
+          ? { id: n.id, type: "terminal", x, y, width: n.width, height: n.height }
+          : { id: n.id, type: "terminal", x, y };
+      }
       if (n.type === "task") return { id: n.id, type: "task", x, y, data: n.data };
       if (n.type === "timer") return { id: n.id, type: "timer", x, y, data: n.data };
       if (n.type === "metrics") return { id: n.id, type: "metrics", x, y, data: n.data };
@@ -138,6 +143,8 @@ export function parseCanvas(json: string): CanvasSnapshot | null {
         id: n.id,
         type: "terminal",
         position,
+        width: num(n.width) || undefined,
+        height: num(n.height) || undefined,
         dragHandle: ".node-drag-handle",
         data: { title: "Terminal", sessionId: n.id, exited: false, exitCode: null },
       });

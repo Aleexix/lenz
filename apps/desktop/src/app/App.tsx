@@ -114,7 +114,9 @@ export function App() {
           </div>
         )}
       </main>
-      <TitleBar />
+      {/* Solo en el inicio: en el espacio de trabajo la barra superior ya arrastra la ventana, y
+      esta franja invisible taparía sus botones. */}
+      {!entered && <TitleBar />}
     </div>
   );
 }

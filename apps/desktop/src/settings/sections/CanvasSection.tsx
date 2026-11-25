@@ -6,6 +6,7 @@ import {
   backgroundSharpness,
   screenPixels,
 } from "@/canvas/background-image";
+import { BACKGROUND_PRESETS, type BackgroundPreset, presetFile } from "@/canvas/background-presets";
 import { CanvasBackdrop } from "@/canvas/CanvasBackdrop";
 import { useT } from "@/i18n/i18n";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
@@ -27,6 +28,8 @@ export function CanvasSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<BackgroundProblem | "save" | null>(null);
   const [busy, setBusy] = useState(false);
+  // El fondo incluido que se eligió en esta sesión (el daemon solo guarda la imagen).
+  const [presetId, setPresetId] = useState<string | null>(null);
 
   const pickImage = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -34,6 +37,19 @@ export function CanvasSection() {
     if (!file) return;
     setBusy(true);
     setProblem(await background.set(file));
+    setPresetId(null);
+    setBusy(false);
+  };
+
+  const pickPreset = async (preset: BackgroundPreset) => {
+    setBusy(true);
+    try {
+      const result = await background.set(await presetFile(preset));
+      setProblem(result);
+      if (!result) setPresetId(preset.id);
+    } catch {
+      setProblem("save");
+    }
     setBusy(false);
   };
 
@@ -85,6 +101,7 @@ export function CanvasSection() {
                   disabled={busy}
                   onClick={() => {
                     setProblem(null);
+                    setPresetId(null);
                     void background.clear();
                   }}
                 >
@@ -101,6 +118,39 @@ export function CanvasSection() {
             )}
           </div>
         </div>
+        {BACKGROUND_PRESETS.length > 0 && (
+          <>
+            <div className="mt-4 mb-2 font-medium text-[13px] text-ice/80">{c.presets}</div>
+            <fieldset
+              aria-label={c.presets}
+              className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 border-0 p-0"
+            >
+              {BACKGROUND_PRESETS.map((preset, i) => {
+                const on = preset.id === presetId && background.url !== null;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={c.preset(i + 1)}
+                    title={c.preset(i + 1)}
+                    disabled={busy}
+                    onClick={() => void pickPreset(preset)}
+                    className={`aspect-video cursor-pointer overflow-hidden rounded-lg border bg-navy-950 p-0 transition-[border-color,box-shadow,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-electric-400 active:scale-[0.97] disabled:cursor-progress motion-reduce:transition-none ${on ? "border-electric-400 shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_18%,transparent)]" : "border-electric-400/20 hover:border-electric-400/60"}`}
+                  >
+                    <img
+                      src={preset.thumb}
+                      alt=""
+                      loading="lazy"
+                      draggable={false}
+                      className="block size-full object-cover"
+                    />
+                  </button>
+                );
+              })}
+            </fieldset>
+          </>
+        )}
         <input
           ref={fileRef}
           type="file"

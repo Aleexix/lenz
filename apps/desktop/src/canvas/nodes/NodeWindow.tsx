@@ -55,6 +55,8 @@ type NodeWindowProps = {
   complete?: boolean;
   onClose?: () => void;
   closeLabel?: string;
+  /** Debajo de los puertos (p. ej. los controles para cambiar el tamaño): conectar gana. */
+  overlay?: ReactNode;
   children: ReactNode;
 };
 
@@ -73,6 +75,7 @@ export function NodeWindow({
   complete = false,
   onClose,
   closeLabel,
+  overlay,
   children,
 }: NodeWindowProps) {
   const t = useT();
@@ -124,6 +127,7 @@ export function NodeWindow({
 
       {children}
 
+      {overlay}
       <Handle type="target" position={Position.Left} className="lenz-port lenz-port-in" />
       <Handle type="source" position={Position.Right} className="lenz-port lenz-port-out" />
       {!hasOutgoing && <NextStub nodeId={id} />}

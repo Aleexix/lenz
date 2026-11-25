@@ -10,14 +10,6 @@ export const es = {
     reconnect: "Reconectar",
   },
 
-  window: {
-    minimize: "Minimizar",
-    maximize: "Maximizar",
-    restore: "Restaurar",
-    close: "Cerrar",
-    closeTitle: "Cerrar (las terminales siguen vivas en el daemon)",
-  },
-
   home: {
     tagline: "El sexto sentido de tu código.",
     enter: "Entrar",
@@ -26,8 +18,8 @@ export const es = {
 
   workspace: {
     nav: "Vistas",
+    sidebar: "Proyectos y ajustes",
     views: { terminal: "Terminal", canvas: "Lienzo", settings: "Ajustes" },
-    header: { terminal: "terminal", canvas: "lienzo", settings: "ajustes" },
   },
 
   time: {
@@ -450,6 +442,7 @@ export const es = {
       focused: "Abierta en modo foco",
       resumeTitle: "Clic para reanudar",
       stillRunning: "sigue corriendo · clic para reanudar",
+      dropHint: "Suelta para colocar",
       copied: "Copiado",
       copyFailed: "No se pudo copiar al portapapeles",
       pastingImage: "Pegando imagen…",
@@ -669,6 +662,8 @@ export const es = {
       background: "Imagen de fondo",
       backgroundHint: "Queda fija detrás de los nodos; no se mueve con el lienzo.",
       noImage: "Sin imagen",
+      presets: "Fondos incluidos",
+      preset: (n: number) => `Fondo ${n}`,
       pickImage: "Elegir imagen…",
       changeImage: "Cambiar imagen…",
       removeImage: "Quitar",

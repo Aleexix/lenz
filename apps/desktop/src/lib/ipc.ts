@@ -193,6 +193,10 @@ export const appWindow = {
     const win = getCurrentWindow();
     await win.setFullscreen(!(await win.isFullscreen()));
   },
+  /** Empieza a mover la ventana con el mouse (el botón tiene que estar apretado). */
+  startDragging: () => getCurrentWindow().startDragging(),
+  isFullscreen: () => getCurrentWindow().isFullscreen(),
+  setFullscreen: (on: boolean) => getCurrentWindow().setFullscreen(on),
   /** Avisa cada vez que cambia el tamaño (maximizar/restaurar incluidos). */
   onResized: (callback: () => void): Promise<UnlistenFn> =>
     getCurrentWindow().onResized(() => callback()),

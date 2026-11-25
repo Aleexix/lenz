@@ -104,44 +104,44 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
     },
   },
   {
-    // Rojo: grises con un tinte rojo suave, para que el acento rojo destaque sin que la pantalla
-    // entera se vea roja. El id sigue siendo `ruby` (antes era Rubí) para no perder el ajuste.
+    // Rojo: capas con un tinte rojo vino, tan marcado como el azul de Lenz para que se note en
+    // las barras y no solo en la zona grande; el acento rojo sigue siendo lo que más resalta. El id sigue siendo `ruby` (antes era Rubí) para no perder el ajuste.
     id: "ruby",
     name: "Rojo",
     accent: "ruby",
     dark: {
-      rail: "#160e0e",
-      bg: "#1c1313",
-      surface: "#261a1a",
-      raised: "#3b2828",
-      text: "#f5eded",
+      rail: "#1d0f11",
+      bg: "#251417",
+      surface: "#321b1f",
+      raised: "#4c2a30",
+      text: "#f7eced",
     },
     light: {
-      rail: "#f3e7e6",
-      bg: "#fbf6f6",
+      rail: "#f5e1df",
+      bg: "#fcf3f2",
       surface: "#ffffff",
-      raised: "#e6d4d2",
+      raised: "#e8cfcc",
       text: "#261a1a",
     },
   },
   {
-    // Verde bosque: el mismo criterio que Lenz y Rubí, grises con un tinte verde suave. El
-    // acento menta es el color fuerte.
+    // Verde bosque: el mismo criterio que Lenz y Rojo, capas con un tinte verde que se nota en
+    // las barras. El acento menta es el color fuerte.
     id: "bosque",
     name: "Bosque",
     accent: "mint",
     dark: {
-      rail: "#0e1512",
-      bg: "#131b17",
-      surface: "#1a2520",
-      raised: "#2a3830",
-      text: "#e9f1ec",
+      rail: "#0b1912",
+      bg: "#102219",
+      surface: "#172e22",
+      raised: "#264635",
+      text: "#e8f3ec",
     },
     light: {
-      rail: "#e5ede8",
-      bg: "#f4f8f5",
+      rail: "#dcebe2",
+      bg: "#f1f8f3",
       surface: "#ffffff",
-      raised: "#d0ddd5",
+      raised: "#c8dccf",
       text: "#131b17",
     },
   },

@@ -3,6 +3,9 @@ import type { ContentKind } from "./types";
 /** Medidas del lienzo compartidas por los nodos y el store. */
 export const TERMINAL_NODE_WIDTH = 640;
 export const TERMINAL_NODE_HEIGHT = 400;
+/** Lo más chico que se puede dejar una terminal al cambiarle el tamaño. */
+export const TERMINAL_MIN_WIDTH = 360;
+export const TERMINAL_MIN_HEIGHT = 220;
 export const TASK_NODE_WIDTH = 300;
 export const NOTE_NODE_WIDTH = 280;
 export const TIMER_NODE_WIDTH = 380;

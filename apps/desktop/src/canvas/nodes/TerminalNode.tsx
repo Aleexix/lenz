@@ -1,5 +1,12 @@
 import type { Terminal } from "@xterm/xterm";
-import { type NodeProps, useStore, useStoreApi } from "@xyflow/react";
+import {
+  type ControlPosition,
+  type NodeProps,
+  NodeResizeControl,
+  ResizeControlVariant,
+  useStore,
+  useStoreApi,
+} from "@xyflow/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { alertAttention } from "@/agents/alerts";
 import { useT } from "@/i18n/i18n";
@@ -11,7 +18,12 @@ import { ScreenPreview } from "@/terminal/ScreenPreview";
 import { type ScreenSnapshot, screenSnapshot } from "@/terminal/screen-snapshot";
 import { TerminalView } from "@/terminal/TerminalView";
 import { attachTerminalExtras } from "@/terminal/terminal-extras";
-import { TERMINAL_NODE_HEIGHT, TERMINAL_NODE_WIDTH } from "../layout";
+import {
+  TERMINAL_MIN_HEIGHT,
+  TERMINAL_MIN_WIDTH,
+  TERMINAL_NODE_HEIGHT,
+  TERMINAL_NODE_WIDTH,
+} from "../layout";
 import { inPool, onScreen, usePoolStore } from "../terminal-pool";
 import type { TerminalNodeType } from "../types";
 import { NodeWindow, StatusChip } from "./NodeWindow";
@@ -20,11 +32,20 @@ import { NodeWindow, StatusChip } from "./NodeWindow";
 const IDLE_MS = 2 * 60 * 1000;
 const IDLE_CHECK_MS = 10 * 1000;
 
+/** Bordes y esquinas desde donde se cambia el tamaño; xterm se reajusta solo (ResizeObserver). */
+const SIDES: ControlPosition[] = ["top", "right", "bottom", "left"];
+const CORNERS: ControlPosition[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+const RESIZE_LIMITS = { minWidth: TERMINAL_MIN_WIDTH, minHeight: TERMINAL_MIN_HEIGHT };
+
 /** Última pantalla (con colores) de cada sesión sin xterm: dormida o con el lienzo alejado. */
 const snapshots = new Map<string, ScreenSnapshot>();
 
-export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>) {
+export function TerminalNode({ id, data, selected, dragging }: NodeProps<TerminalNodeType>) {
   const t = useT();
+  // El tamaño elegido por el usuario (o el de siempre). No el `width` de las props: ese es el
+  // medido, que vale 0 antes de la primera medición y encogería el nodo.
+  const width = useStore((s) => s.nodeLookup.get(id)?.width) ?? TERMINAL_NODE_WIDTH;
+  const height = useStore((s) => s.nodeLookup.get(id)?.height) ?? TERMINAL_NODE_HEIGHT;
   const closeSession = useSessionsStore((s) => s.close);
   const markExited = useSessionsStore((s) => s.markExited);
   // En modo foco la terminal se muestra allá: nunca dos vistas de la misma sesión a la vez.
@@ -44,7 +65,12 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
     const node = s.nodeLookup.get(id);
     if (!node) return false;
     const { x, y } = node.internals.positionAbsolute;
-    const rect = { x, y, width: TERMINAL_NODE_WIDTH, height: TERMINAL_NODE_HEIGHT };
+    const rect = {
+      x,
+      y,
+      width: node.width ?? TERMINAL_NODE_WIDTH,
+      height: node.height ?? TERMINAL_NODE_HEIGHT,
+    };
     return onScreen(rect, s.transform, s.width, s.height);
   });
   const live = !asleep && !focused && pooled && !zoomedOut && visible;
@@ -105,69 +131,107 @@ export function TerminalNode({ id, data, selected }: NodeProps<TerminalNodeType>
   };
 
   return (
-    <NodeWindow
-      id={id}
-      kind="terminal"
-      title={data.title}
-      selected={selected}
-      width={TERMINAL_NODE_WIDTH}
-      height={TERMINAL_NODE_HEIGHT}
-      status={
-        asleep || !pooled ? (
-          <StatusChip tone="idle">{t.canvas.terminal.idle}</StatusChip>
-        ) : data.exited ? (
-          <StatusChip tone="done">
-            {t.canvas.terminal.exited}
-            {data.exitCode === null ? "" : ` · ${data.exitCode}`}
-          </StatusChip>
-        ) : null
-      }
-      onClose={() => void closeSession(data.sessionId)}
-      closeLabel={t.canvas.terminal.close}
-    >
-      {/* nodrag/nowheel/nopan: la terminal recibe mouse y scroll sin mover el lienzo. */}
-      <div className="lenz-term nodrag nowheel nopan relative min-h-0 flex-1 overflow-hidden rounded-b-xl bg-navy-950 p-2">
-        {focused ? (
-          <div className="grid h-full place-items-center font-mono text-ice/35 text-xs">
-            {t.canvas.terminal.focused}
-          </div>
-        ) : asleep || !pooled ? (
-          <button
-            type="button"
-            className="group absolute inset-0 border-0 bg-transparent p-0 text-left"
-            title={t.canvas.terminal.resumeTitle}
-            onClick={wake}
-          >
-            <ScreenPreview
-              screen={snapshots.get(data.sessionId) ?? []}
-              className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-[#eef3fd] leading-[1.2] blur-[3px] transition-[filter] group-hover:blur-[2px] motion-reduce:transition-none"
-            />
-            <span className="absolute inset-0 grid place-items-center bg-navy-950/45">
-              <span className="flex flex-col items-center gap-2 rounded-xl border border-electric-400/30 bg-navy-900/90 px-4 py-3 text-center shadow-[0_12px_30px_rgba(0,0,0,0.45)] transition-colors group-hover:border-electric-400">
-                <span className="font-semibold text-[13px] text-ice">
-                  {t.canvas.terminal.asleep}
-                </span>
-                <span className="font-mono text-[11px] text-ice/50">
-                  {t.canvas.terminal.stillRunning}
+    <>
+      <NodeWindow
+        id={id}
+        kind="terminal"
+        title={data.title}
+        selected={selected}
+        width={width}
+        height={height}
+        status={
+          asleep || !pooled ? (
+            <StatusChip tone="idle">{t.canvas.terminal.idle}</StatusChip>
+          ) : data.exited ? (
+            <StatusChip tone="done">
+              {t.canvas.terminal.exited}
+              {data.exitCode === null ? "" : ` · ${data.exitCode}`}
+            </StatusChip>
+          ) : null
+        }
+        onClose={() => void closeSession(data.sessionId)}
+        closeLabel={t.canvas.terminal.close}
+        overlay={
+          <>
+            {SIDES.map((side) => (
+              <NodeResizeControl
+                key={side}
+                position={side}
+                variant={ResizeControlVariant.Line}
+                className="lenz-node-edge"
+                {...RESIZE_LIMITS}
+              />
+            ))}
+            {CORNERS.map((corner) => (
+              <NodeResizeControl
+                key={corner}
+                position={corner}
+                className="lenz-node-corner"
+                style={{ background: "transparent", border: "none" }}
+                {...RESIZE_LIMITS}
+              >
+                {corner === "bottom-right" && (
+                  <svg viewBox="0 0 12 12" className="lenz-node-grip size-full" aria-hidden="true">
+                    <path d="M11 4 4 11M11 8 8 11" />
+                  </svg>
+                )}
+              </NodeResizeControl>
+            ))}
+          </>
+        }
+      >
+        {/* nodrag/nowheel/nopan: la terminal recibe mouse y scroll sin mover el lienzo. */}
+        <div className="lenz-term nodrag nowheel nopan relative min-h-0 flex-1 overflow-hidden rounded-b-xl bg-navy-950 p-2">
+          {focused ? (
+            <div className="grid h-full place-items-center font-mono text-ice/35 text-xs">
+              {t.canvas.terminal.focused}
+            </div>
+          ) : asleep || !pooled ? (
+            <button
+              type="button"
+              className="group absolute inset-0 border-0 bg-transparent p-0 text-left"
+              title={t.canvas.terminal.resumeTitle}
+              onClick={wake}
+            >
+              <ScreenPreview
+                screen={snapshots.get(data.sessionId) ?? []}
+                className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-[#eef3fd] leading-[1.2] blur-[3px] transition-[filter] group-hover:blur-[2px] motion-reduce:transition-none"
+              />
+              <span className="absolute inset-0 grid place-items-center bg-navy-950/45">
+                <span className="flex flex-col items-center gap-2 rounded-xl border border-electric-400/30 bg-navy-900/90 px-4 py-3 text-center shadow-[0_12px_30px_rgba(0,0,0,0.45)] transition-colors group-hover:border-electric-400">
+                  <span className="font-semibold text-[13px] text-ice">
+                    {t.canvas.terminal.asleep}
+                  </span>
+                  <span className="font-mono text-[11px] text-ice/50">
+                    {t.canvas.terminal.stillRunning}
+                  </span>
                 </span>
               </span>
-            </span>
-          </button>
-        ) : zoomedOut ? (
-          // Vista previa liviana: la última pantalla, nítida, hasta que se acerque el lienzo.
-          <ScreenPreview
-            screen={snapshots.get(data.sessionId) ?? []}
-            className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[#eef3fd] text-[13px] leading-[1.2]"
-          />
-        ) : (
-          <TerminalView
-            sessionId={data.sessionId}
-            onExit={(code) => markExited(data.sessionId, code)}
-            onReady={onReady}
-            onMove={onMove}
-          />
-        )}
-      </div>
-    </NodeWindow>
+            </button>
+          ) : zoomedOut ? (
+            // Vista previa liviana: la última pantalla, nítida, hasta que se acerque el lienzo.
+            <ScreenPreview
+              screen={snapshots.get(data.sessionId) ?? []}
+              className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[#eef3fd] text-[13px] leading-[1.2]"
+            />
+          ) : (
+            <TerminalView
+              sessionId={data.sessionId}
+              onExit={(code) => markExited(data.sessionId, code)}
+              onReady={onReady}
+              onMove={onMove}
+            />
+          )}
+        </div>
+      </NodeWindow>
+      {/* Fuera del marco: el marco se vuelve transparente al arrastrar, el aviso no. */}
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="font-semibold text-[15px] text-ice [text-shadow:0_2px_12px_rgba(0,0,0,0.9)]">
+            {t.canvas.terminal.dropHint}
+          </span>
+        </div>
+      )}
+    </>
   );
 }

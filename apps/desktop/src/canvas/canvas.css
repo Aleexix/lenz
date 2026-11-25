@@ -317,6 +317,52 @@
   inset: 0;
 }
 
+/* Mientras se arrastra, la terminal se vuelve transparente: se nota que se está moviendo y se ve
+ * lo que hay debajo. (La transición de opacidad ya la da el marco, y respeta reduced-motion.) */
+.lenz-canvas .react-flow__node-terminal.dragging .lenz-node {
+  opacity: 0.55;
+}
+
+/* ---------- Cambiar el tamaño de una terminal ----------
+ * Bordes y esquinas invisibles para agarrar; en la esquina de abajo a la derecha se insinúa un
+ * agarre al pasar por encima. Los puertos van después en el DOM: conectar gana donde se cruzan. */
+.lenz-canvas .react-flow__resize-control.lenz-node-edge {
+  border-color: transparent;
+}
+.lenz-canvas .react-flow__resize-control.lenz-node-edge.left,
+.lenz-canvas .react-flow__resize-control.lenz-node-edge.right {
+  width: 8px;
+}
+.lenz-canvas .react-flow__resize-control.lenz-node-edge.top,
+.lenz-canvas .react-flow__resize-control.lenz-node-edge.bottom {
+  height: 8px;
+}
+.lenz-canvas .react-flow__resize-control.lenz-node-corner {
+  width: 14px;
+  height: 14px;
+}
+/* Trazo y opacidad en el svg (el path los hereda). */
+.lenz-node-grip {
+  translate: -4px -4px;
+  fill: none;
+  stroke: var(--color-ice);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.lenz-canvas .react-flow__node:hover .lenz-node-grip {
+  opacity: 0.35;
+}
+.lenz-canvas .react-flow__resize-control.lenz-node-corner:hover .lenz-node-grip {
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-node-grip {
+    transition: none;
+  }
+}
+
 /* ---------- Cambiar el tamaño de un grupo ----------
  * Esquinas: un arco grueso sobre la curva del marco, que aparece al pasar por encima del grupo.
  * Bordes: franjas invisibles de 8 px para agarrar. */

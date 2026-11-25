@@ -80,7 +80,8 @@ export function ProjectRail() {
                   {badge && <Badge badge={badge} />}
                 </span>
                 <span
-                  className={`line-clamp-2 max-w-[58px] text-center font-medium text-[11px] leading-[1.2] transition-colors duration-150 [overflow-wrap:anywhere] ${on ? "text-ice" : "text-ice/60 group-hover:text-ice"}`}
+                  title={project.name}
+                  className={`block w-full truncate text-center font-medium text-[10px] leading-[1.2] tracking-[-0.01em] transition-colors duration-150 ${on ? "text-ice" : "text-ice/60 group-hover:text-ice"}`}
                 >
                   {project.name}
                 </span>

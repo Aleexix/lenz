@@ -490,12 +490,13 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       }
     }
 
-    // Cambiar el tamaño de un grupo a mano se deshace de una vez (el arrastre manda muchos cambios).
+    // Cambiar el tamaño de un grupo o una terminal a mano se deshace de una vez (el arrastre manda
+    // muchos cambios).
     for (const c of changes) {
       if (
         c.type === "dimensions" &&
         c.resizing &&
-        s.nodes.some((n) => n.id === c.id && isSquad(n))
+        s.nodes.some((n) => n.id === c.id && (isSquad(n) || n.type === "terminal"))
       ) {
         s.record(`resize:${c.id}`);
       }

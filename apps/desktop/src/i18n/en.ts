@@ -9,14 +9,6 @@ export const en: Messages = {
     reconnect: "Reconnect",
   },
 
-  window: {
-    minimize: "Minimize",
-    maximize: "Maximize",
-    restore: "Restore",
-    close: "Close",
-    closeTitle: "Close (terminals keep running in the daemon)",
-  },
-
   home: {
     tagline: "The sixth sense for your code.",
     enter: "Enter",
@@ -25,8 +17,8 @@ export const en: Messages = {
 
   workspace: {
     nav: "Views",
+    sidebar: "Projects and settings",
     views: { terminal: "Terminal", canvas: "Canvas", settings: "Settings" },
-    header: { terminal: "terminal", canvas: "canvas", settings: "settings" },
   },
 
   time: {
@@ -442,6 +434,7 @@ export const en: Messages = {
       focused: "Open in focus mode",
       resumeTitle: "Click to resume",
       stillRunning: "still running · click to resume",
+      dropHint: "Release to place",
       copied: "Copied",
       copyFailed: "Couldn't copy to the clipboard",
       pastingImage: "Pasting image…",
@@ -660,6 +653,8 @@ export const en: Messages = {
       background: "Background image",
       backgroundHint: "Stays fixed behind the nodes; it doesn't move with the canvas.",
       noImage: "No image",
+      presets: "Included backgrounds",
+      preset: (n: number) => `Background ${n}`,
       pickImage: "Choose image…",
       changeImage: "Change image…",
       removeImage: "Remove",

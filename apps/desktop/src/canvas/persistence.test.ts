@@ -26,6 +26,14 @@ const nodes: LenzNode[] = [
     position: { x: 800, y: 0 },
     data: { title: "pwsh", sessionId: "sess-1", exited: true, exitCode: 0 },
   },
+  {
+    id: "sess-2",
+    type: "terminal",
+    position: { x: 0, y: 600 },
+    width: 820,
+    height: 520,
+    data: { title: "claude", sessionId: "sess-2", exited: false, exitCode: null },
+  },
 ];
 
 describe("persistencia del lienzo", () => {
@@ -52,8 +60,12 @@ describe("persistencia del lienzo", () => {
     expect(back?.nodes.every((n) => !n.selected)).toBe(true);
     const squad = back?.nodes[0];
     expect(squad?.type === "squad" && squad.data.drop).toBeFalsy();
-    // La terminal guarda solo su posición.
-    expect(back?.nodes.find((n) => n.id === "sess-1")?.position).toEqual({ x: 800, y: 0 });
+    // La terminal guarda su posición y, si se cambió, su tamaño.
+    const term = back?.nodes.find((n) => n.id === "sess-1");
+    expect(term?.position).toEqual({ x: 800, y: 0 });
+    expect(term?.width).toBeUndefined();
+    const resized = back?.nodes.find((n) => n.id === "sess-2");
+    expect([resized?.width, resized?.height]).toEqual([820, 520]);
   });
 
   it("lee documentos viejos: completa lo que falta y descarta lo inválido", () => {
