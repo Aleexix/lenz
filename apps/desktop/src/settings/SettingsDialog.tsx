@@ -6,8 +6,9 @@ import { SettingsScreen } from "./SettingsScreen";
 type SettingsDialogProps = { open: boolean; onClose: () => void };
 
 /**
- * Ajustes en una ventana flotante, para abrirlos desde la pantalla de inicio.
- * Es la misma pantalla que la vista Ajustes: los cambios se aplican al instante.
+ * Ajustes en una ventana flotante en el centro de la pantalla, sobre la vista en la que se
+ * estaba (desde la barra lateral, con Mod+, o desde la pantalla de inicio). Los cambios se
+ * aplican al instante.
  * `<dialog>` modal: atrapa el foco y se cierra con Esc.
  */
 export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
@@ -33,7 +34,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
       onKeyDown={(e) => {
         if (e.key === "Escape") e.stopPropagation();
       }}
-      className="m-auto h-[min(780px,88vh)] w-[min(1100px,92vw)] overflow-hidden rounded-2xl border border-electric-400/25 bg-navy-950 p-0 text-ice shadow-[0_30px_80px_rgba(0,0,0,0.55)] backdrop:bg-navy-975/70 backdrop:backdrop-blur-[2px] open:starting:scale-[0.98] open:starting:opacity-0 transition-[opacity,scale] duration-150 motion-reduce:transition-none"
+      className="m-auto h-[min(780px,88vh)] w-[min(1100px,92vw)] overflow-hidden rounded-2xl border border-navy-800 bg-navy-950 p-0 text-ice shadow-[0_30px_80px_rgba(0,0,0,0.55)] backdrop:bg-navy-975/70 backdrop:backdrop-blur-[2px] open:starting:scale-[0.98] open:starting:opacity-0 transition-[opacity,scale] duration-150 motion-reduce:transition-none"
     >
       {open && (
         <div className="relative h-full">

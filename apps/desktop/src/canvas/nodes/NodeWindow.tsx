@@ -102,7 +102,7 @@ export function NodeWindow({
         {status}
         <button
           type="button"
-          className="nodrag flex-none rounded-[5px] p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
+          className="nodrag flex-none rounded-md p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
           title={t.canvas.node.openBigTitle}
           aria-label={t.canvas.node.openBig}
           onClick={() => setFocus(id)}
@@ -112,7 +112,7 @@ export function NodeWindow({
         {onClose && (
           <button
             type="button"
-            className="nodrag flex-none rounded-[5px] p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
+            className="nodrag flex-none rounded-md p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
             title={closeLabel ?? t.canvas.node.delete}
             aria-label={closeLabel ?? t.canvas.node.delete}
             onClick={onClose}

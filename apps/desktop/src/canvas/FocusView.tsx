@@ -115,7 +115,7 @@ export function FocusView() {
           <span className="min-w-0 flex-1 truncate font-semibold">{titleOf(node)}</span>
           <button
             type="button"
-            className="flex-none cursor-pointer rounded-[5px] border-0 bg-transparent p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
+            className="flex-none cursor-pointer rounded-md border-0 bg-transparent p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
             aria-label={t.canvas.focus.close}
             title={t.canvas.focus.closeTitle}
             onClick={() => setFocus(null)}

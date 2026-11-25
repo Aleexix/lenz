@@ -136,7 +136,7 @@ function TerminalPreview({ fontSize, cursor }: { fontSize: number; cursor: Curso
   return (
     <div
       aria-hidden="true"
-      className="lenz-term mb-1 rounded-[10px] border border-electric-400/20 bg-navy-950 px-4 py-3.5 font-mono leading-[1.55]"
+      className="lenz-term mb-1 rounded-lg border border-electric-400/20 bg-navy-950 px-4 py-3.5 font-mono leading-[1.55]"
       style={{ fontSize }}
     >
       <div>

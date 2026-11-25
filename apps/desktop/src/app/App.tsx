@@ -3,7 +3,13 @@ import { alertAgentState, watchSessionExits } from "@/agents/alerts";
 import { Button } from "@/components/ui/Button";
 import { HomeScreen } from "@/home/HomeScreen";
 import { useT } from "@/i18n/i18n";
-import { getAppVersion, hasBackend, onAgentState, onDaemonDisconnected } from "@/lib/ipc";
+import {
+  appWindow,
+  getAppVersion,
+  hasBackend,
+  onAgentState,
+  onDaemonDisconnected,
+} from "@/lib/ipc";
 import { syncAppearance } from "@/settings/apply-appearance";
 import { resolveStartView } from "@/settings/persistence";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
@@ -61,6 +67,21 @@ export function App() {
       ),
     [],
   );
+
+  // F11 entra y sale de la pantalla completa, como en el navegador (la app arranca en ella).
+  // Tecla fija, sin modificador: F11 no la usan los programas de la terminal. En fase de captura
+  // para que no llegue a xterm.
+  useEffect(() => {
+    if (!hasBackend()) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "F11" || e.repeat) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void appWindow.toggleFullscreen().catch(() => {});
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   // El idioma de la página sigue al de la app (lectores de pantalla, corrector).
   useEffect(() => {

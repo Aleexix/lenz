@@ -87,7 +87,7 @@ export function Segmented<T extends string>({
   return (
     <fieldset
       aria-label={label}
-      className="m-0 flex min-w-0 gap-0.5 rounded-[9px] border border-electric-400/20 bg-navy-975 p-[3px]"
+      className="m-0 flex min-w-0 gap-0.5 rounded-lg border border-electric-400/20 bg-navy-975 p-[3px]"
     >
       {options.map((o) => {
         const on = o.value === value;

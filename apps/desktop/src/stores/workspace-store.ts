@@ -2,15 +2,23 @@ import { create } from "zustand";
 import type { DropZone, PaneNode, SplitPath } from "@/terminal/pane-layout";
 import { setRatio } from "@/terminal/pane-layout";
 import {
+  addToCluster,
   cycleTab,
   emptyGroups,
   focusGroup,
   mergeGroup,
   moveTab,
+  newCluster,
+  nextClusterId,
+  removeFromCluster,
   selectTab,
   splitWithTab,
   syncSessions,
+  type TabCluster,
   type TabGroups,
+  toggleCluster,
+  ungroup,
+  updateCluster,
 } from "@/terminal/tab-groups";
 
 export type WorkspaceView = "terminal" | "canvas" | "settings";
@@ -43,6 +51,13 @@ type WorkspaceState = TabGroups & {
   splitWithTab: (sessionId: string, groupId: string, zone: DropZone) => void;
   mergeGroup: (groupId: string) => void;
   cycleTab: (step: 1 | -1) => void;
+  /** Grupos de pestañas del navegador (ver `tab-groups.ts`). Devuelve el id del grupo nuevo. */
+  newCluster: (sessionId: string) => string | null;
+  addToCluster: (sessionId: string, clusterId: string) => void;
+  removeFromCluster: (sessionId: string) => void;
+  updateCluster: (clusterId: string, patch: Partial<Pick<TabCluster, "name" | "color">>) => void;
+  toggleCluster: (clusterId: string) => void;
+  ungroup: (clusterId: string) => void;
   setRatio: (path: SplitPath, ratio: number) => void;
   setProvider: (sessionId: string, provider: string) => void;
   /** Cambia las pestañas a las del proyecto `key` (guarda las del actual). */
@@ -50,15 +65,23 @@ type WorkspaceState = TabGroups & {
   assign: (sessionIds: string[], key: string) => void;
 };
 
+/** Solo la parte de `TabGroups` (lo que se guarda por proyecto). */
+const pickGroups = (s: TabGroups): TabGroups => ({
+  groups: s.groups,
+  clusters: s.clusters,
+  clusterOf: s.clusterOf,
+  layout: s.layout,
+  focus: s.focus,
+  seq: s.seq,
+});
+
 /** Estado de UI de la pantalla de trabajo (no es estado del dominio). */
 export const useWorkspaceStore = create<WorkspaceState>((set) => {
   /** Aplica una función pura de `tab-groups.ts`; no notifica si no cambió nada. */
   const apply = (f: (s: TabGroups) => TabGroups) =>
     set((s) => {
       const next = f(s);
-      return next === s
-        ? s
-        : { groups: next.groups, layout: next.layout, focus: next.focus, seq: next.seq };
+      return next === s ? s : pickGroups(next);
     });
 
   return {
@@ -90,6 +113,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => {
       apply((s) => splitWithTab(s, sessionId, groupId, zone)),
     mergeGroup: (groupId) => apply((s) => mergeGroup(s, groupId)),
     cycleTab: (step) => apply((s) => cycleTab(s, step)),
+    newCluster: (sessionId) => {
+      let id: string | null = null;
+      apply((s) => {
+        const next = newCluster(s, sessionId);
+        if (next !== s) id = nextClusterId(s);
+        return next;
+      });
+      return id;
+    },
+    addToCluster: (sessionId, clusterId) => apply((s) => addToCluster(s, sessionId, clusterId)),
+    removeFromCluster: (sessionId) => apply((s) => removeFromCluster(s, sessionId)),
+    updateCluster: (clusterId, patch) => apply((s) => updateCluster(s, clusterId, patch)),
+    toggleCluster: (clusterId) => apply((s) => toggleCluster(s, clusterId)),
+    ungroup: (clusterId) => apply((s) => ungroup(s, clusterId)),
     setRatio: (path, ratio) =>
       set((s) => {
         const layout: PaneNode = setRatio(s.layout, path, ratio);
@@ -100,13 +137,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => {
     switchProject: (key) =>
       set((s) => {
         if (key === s.project) return s;
-        const current: TabGroups = {
-          groups: s.groups,
-          layout: s.layout,
-          focus: s.focus,
-          seq: s.seq,
-        };
-        const byProject = { ...s.byProject, [s.project]: current };
+        const byProject = { ...s.byProject, [s.project]: pickGroups(s) };
         const next = byProject[key] ?? emptyGroups();
         return { ...next, byProject, project: key };
       }),

@@ -150,7 +150,7 @@ export function FlowEdgeView({
           >
             <button
               type="button"
-              className="grid size-[22px] cursor-pointer place-items-center rounded-[5px] border border-navy-800 bg-navy-900 p-0 text-ice/60 leading-none hover:border-electric-400 hover:text-electric-400"
+              className="grid size-[22px] cursor-pointer place-items-center rounded-md border border-navy-800 bg-navy-900 p-0 text-ice/60 leading-none hover:border-electric-400 hover:text-electric-400"
               title={t.canvas.edge.edit}
               aria-label={t.canvas.edge.editLabel}
               onClick={() => setEditing(true)}
@@ -171,7 +171,7 @@ export function FlowEdgeView({
             </button>
             <button
               type="button"
-              className="grid size-[22px] cursor-pointer place-items-center rounded-[5px] border border-navy-800 bg-navy-900 p-0 text-sm text-ice/60 leading-none hover:border-electric-400 hover:text-electric-400"
+              className="grid size-[22px] cursor-pointer place-items-center rounded-md border border-navy-800 bg-navy-900 p-0 text-sm text-ice/60 leading-none hover:border-electric-400 hover:text-electric-400"
               title={t.canvas.edge.insert}
               aria-label={t.canvas.edge.insert}
               onClick={(e) =>
@@ -186,7 +186,7 @@ export function FlowEdgeView({
             </button>
             <button
               type="button"
-              className="grid size-[22px] cursor-pointer place-items-center rounded-[5px] border border-navy-800 bg-navy-900 p-0 text-sm text-ice/60 leading-none hover:border-err hover:text-err"
+              className="grid size-[22px] cursor-pointer place-items-center rounded-md border border-navy-800 bg-navy-900 p-0 text-sm text-ice/60 leading-none hover:border-err hover:text-err"
               title={t.canvas.edge.remove}
               aria-label={t.canvas.edge.remove}
               onClick={() => onEdgesChange([{ type: "remove", id }])}

@@ -250,6 +250,35 @@ export const en: Messages = {
     allTabs: (n) =>
       n === 1 ? "Show all tabs (1 out of view)" : `Show all tabs (${n} out of view)`,
     tabsCount: (n) => (n === 1 ? "1 tab" : `${n} tabs`),
+    groups: {
+      menu: "Tab options",
+      menuHint: "Right-click to group it",
+      newGroup: "Add to new group",
+      moveTo: "Move to group",
+      remove: "Remove from group",
+      rename: "Rename",
+      closeTab: "Close tab",
+      unnamed: "Unnamed",
+      editor: "Edit group",
+      name: "Group name",
+      color: "Group color",
+      colors: {
+        blue: "Blue",
+        red: "Red",
+        yellow: "Yellow",
+        green: "Green",
+        pink: "Pink",
+        purple: "Purple",
+        cyan: "Cyan",
+        orange: "Orange",
+        grey: "Grey",
+      },
+      ungroup: "Ungroup",
+      closeGroup: "Close group",
+      chip: (name: string, n: number, collapsed: boolean) =>
+        `Group ${name}, ${n === 1 ? "1 tab" : `${n} tabs`}${collapsed ? ", collapsed" : ""}`,
+      chipHint: "Click to collapse or expand · right-click to edit",
+    },
     empty: {
       title: "Open a terminal",
       body: (project) =>
@@ -531,7 +560,7 @@ export const en: Messages = {
         amber: "Amber",
         violet: "Violet",
         orange: "Orange",
-        ruby: "Ruby",
+        ruby: "Red",
       },
     },
     providers: {

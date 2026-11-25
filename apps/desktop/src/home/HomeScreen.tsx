@@ -67,7 +67,7 @@ export function HomeScreen({ version, onEnter }: HomeScreenProps) {
             type="button"
             onClick={onEnter}
             aria-label={t.home.enter}
-            className="group pointer-events-auto flex size-13 items-center justify-center cursor-pointer rounded-[14px] border border-ice/35 bg-navy-900/50 text-ice/90 transition-colors hover:border-electric-400/70 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 motion-reduce:transition-none"
+            className="group pointer-events-auto flex size-13 items-center justify-center cursor-pointer rounded-xl border border-ice/35 bg-navy-900/50 text-ice/90 transition-colors hover:border-electric-400/70 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 motion-reduce:transition-none"
           >
             <ArrowRightIcon className="size-5 stroke-[1.75] transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
           </button>
@@ -79,7 +79,7 @@ export function HomeScreen({ version, onEnter }: HomeScreenProps) {
             onClick={() => setSettingsOpen(true)}
             aria-label={t.workspace.views.settings}
             title={`${t.workspace.views.settings} (${settingsShortcut})`}
-            className="grid size-9 cursor-pointer place-items-center rounded-[10px] border border-ice/20 bg-navy-900/50 text-ice/70 transition-colors hover:border-electric-400/60 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none"
+            className="grid size-9 cursor-pointer place-items-center rounded-lg border border-ice/20 bg-navy-900/50 text-ice/70 transition-colors hover:border-electric-400/60 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none"
           >
             <SettingsIcon className="size-[18px]" />
           </button>

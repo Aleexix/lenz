@@ -10,7 +10,8 @@ import { isMac } from "@/lib/platform";
 import type { ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
 import { ProjectRail } from "@/projects/ProjectRail";
-import { SettingsScreen } from "@/settings/SettingsScreen";
+import { SettingsDialog } from "@/settings/SettingsDialog";
+import { useSettingsDialog } from "@/stores/settings-dialog-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore, type WorkspaceView } from "@/stores/workspace-store";
 import { TerminalScreen } from "@/terminal/TerminalScreen";
@@ -22,7 +23,7 @@ const VIEWS: ViewItem[] = [
   { id: "canvas", action: "viewCanvas", icon: <CanvasIcon className="size-[19px]" /> },
 ];
 
-/** Ajustes va aparte, abajo a la izquierda de la barra lateral. */
+/** Ajustes va aparte, abajo a la izquierda de la barra lateral, y se abre como modal. */
 const SETTINGS_VIEW: ViewItem = {
   id: "settings",
   action: "openSettings",
@@ -35,18 +36,25 @@ export function Workspace() {
   const view = useWorkspaceStore((s) => s.view);
   const setView = useWorkspaceStore((s) => s.setView);
   const themeId = useSettingsStore((s) => s.settings.theme);
+  const settingsOpen = useSettingsDialog((s) => s.open);
 
   // Se recuerda la última vista (sin contar Ajustes) para "Vista al entrar: La última".
   useEffect(() => {
     if (view !== "settings") useSettingsStore.getState().update({ lastView: view });
   }, [view]);
 
-  // Mod+1 / Mod+2 cambian de vista; Mod+, abre Ajustes.
+  // Mod+1 / Mod+2 cambian de vista (y cierran Ajustes); Mod+, abre o cierra Ajustes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = [...VIEWS, SETTINGS_VIEW].find((v) => isShortcut(e, v.action));
+      if (isShortcut(e, SETTINGS_VIEW.action)) {
+        e.preventDefault();
+        useSettingsDialog.getState().toggle();
+        return;
+      }
+      const target = VIEWS.find((v) => isShortcut(e, v.action));
       if (!target) return;
       e.preventDefault();
+      useSettingsDialog.getState().close();
       setView(target.id);
     };
     window.addEventListener("keydown", onKey);
@@ -54,11 +62,11 @@ export function Workspace() {
   }, [setView]);
 
   return (
-    <div className="flex h-full flex-col bg-navy-950">
+    <div className="flex h-full flex-col bg-navy-975">
       {/* Barra superior: se arrastra la ventana desde aquí. En Windows deja sitio a los controles. */}
       <header
         data-tauri-drag-region
-        className={`flex h-11 flex-none select-none items-center gap-3 border-navy-800 border-b bg-navy-975 ${isMac ? "pl-20" : "pl-4"} ${hasBackend() && !isMac ? "pr-36" : "pr-4"}`}
+        className={`flex h-11 flex-none select-none items-center gap-3 bg-navy-975 ${isMac ? "pl-20" : "pl-4"} ${hasBackend() && !isMac ? "pr-36" : "pr-4"}`}
       >
         <span
           data-tauri-drag-region
@@ -85,24 +93,35 @@ export function Workspace() {
         Ajustes al fondo. */}
         <nav
           aria-label={t.workspace.nav}
-          className="flex w-[68px] flex-none flex-col items-center gap-1 border-navy-800 border-r bg-navy-975 py-2.5"
+          className="flex w-[68px] flex-none flex-col items-center gap-1 bg-navy-975 py-2.5"
         >
           <BrandMark className="mb-1.5 w-7 text-ice opacity-90" />
           {VIEWS.map((v) => (
-            <RailButton key={v.id} item={v} on={v.id === view} onSelect={setView} />
+            <RailButton
+              key={v.id}
+              item={v}
+              on={v.id === view && !settingsOpen}
+              onSelect={setView}
+            />
           ))}
           <span aria-hidden className="my-1.5 h-px w-6 flex-none bg-navy-800" />
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <ProjectRail />
           </div>
-          <RailButton item={SETTINGS_VIEW} on={view === "settings"} onSelect={setView} />
+          <RailButton
+            item={SETTINGS_VIEW}
+            on={settingsOpen}
+            onSelect={() => useSettingsDialog.getState().toggle()}
+          />
         </nav>
 
-        <main className="relative min-w-0 flex-1">
+        {/* La vista va en una tarjeta con las esquinas redondeadas, apoyada sobre el fondo de la
+        barra lateral y la superior. */}
+        <main className="relative mr-1.5 mb-1.5 min-w-0 flex-1 overflow-hidden rounded-lg border border-navy-800 bg-navy-950">
           {view === "terminal" && <TerminalScreen />}
           {view === "canvas" && <Canvas />}
-          {view === "settings" && <SettingsScreen />}
         </main>
+        <SettingsDialog open={settingsOpen} onClose={() => useSettingsDialog.getState().close()} />
       </div>
     </div>
   );

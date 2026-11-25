@@ -72,6 +72,9 @@ const bodyStyle = (r: Rect) => ({
  * activa de cada panel se posiciona en el rectángulo de ese panel; las demás van con `hidden` y
  * sin WebGL.
  */
+/** Hay un `<dialog>` abierto (p. ej. Ajustes) encima: la vista de atrás no reacciona a teclas. */
+const modalOpen = () => document.querySelector("dialog[open]") !== null;
+
 export function TerminalScreen() {
   const messages = useT();
   const t = messages.terminal;
@@ -343,6 +346,7 @@ export function TerminalScreen() {
   // Atajos de la vista. En fase de captura, para que la tecla no llegue a la terminal.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (modalOpen()) return;
       const action = TERMINAL_ACTIONS.find((a) => isShortcut(e, a));
       if (!action) return;
       e.preventDefault();
@@ -360,6 +364,7 @@ export function TerminalScreen() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (modalOpen()) return;
       const target = e.target as HTMLElement | null;
       const typing =
         target?.isContentEditable ||
@@ -386,12 +391,18 @@ export function TerminalScreen() {
     for (const bar of document.querySelectorAll<HTMLElement>("[data-lenz-tablist]")) {
       const box = bar.getBoundingClientRect();
       if (x >= box.left && x <= box.right && y >= box.top - 4 && y <= box.bottom + 4) {
-        const edges = [...bar.querySelectorAll<HTMLElement>("[data-tab-id]")].map((el) => {
+        const shown = [...bar.querySelectorAll<HTMLElement>("[data-tab-id]")];
+        const edges = shown.map((el) => {
           const r = el.getBoundingClientRect();
           return [r.left, r.right] as [number, number];
         });
         const group = bar.dataset.lenzTablist ?? "";
-        return { target: null, zone: null, reorder: { group, index: insertIndex(x, edges) } };
+        // Las pestañas de un grupo contraído no se dibujan: el índice es el de la barra completa.
+        const at = insertIndex(x, edges);
+        const index = shown[at]
+          ? Number(shown[at].dataset.tabIndex)
+          : Number(bar.dataset.tabCount ?? shown.length);
+        return { target: null, zone: null, reorder: { group, index } };
       }
     }
     const box = areaRef.current?.getBoundingClientRect();

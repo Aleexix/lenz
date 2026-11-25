@@ -188,6 +188,11 @@ export const appWindow = {
   toggleMaximize: () => getCurrentWindow().toggleMaximize(),
   close: () => getCurrentWindow().close(),
   isMaximized: () => getCurrentWindow().isMaximized(),
+  /** Pantalla completa (como F11 en un navegador): la app arranca así (`tauri.conf.json`). */
+  toggleFullscreen: async () => {
+    const win = getCurrentWindow();
+    await win.setFullscreen(!(await win.isFullscreen()));
+  },
   /** Avisa cada vez que cambia el tamaño (maximizar/restaurar incluidos). */
   onResized: (callback: () => void): Promise<UnlistenFn> =>
     getCurrentWindow().onResized(() => callback()),

@@ -38,7 +38,7 @@ export const ACCENTS = [
   { id: "amber", color: "#a5620c", soft: "#f5b94a" },
   { id: "violet", color: "#6a4ae0", soft: "#9b85ff" },
   { id: "orange", color: "#ff6307", soft: "#ff8f4d" },
-  { id: "ruby", color: "#d42a48", soft: "#ff8597" },
+  { id: "ruby", color: "#d32f2f", soft: "#ff7a6b" },
 ] as const;
 
 export const BUILTIN_THEMES: readonly ThemeDef[] = [
@@ -49,11 +49,11 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
     name: "Grafito",
     accent: "electric",
     dark: {
-      rail: "#07080a",
-      bg: "#0c0d0f",
-      surface: "#131416",
-      raised: "#212326",
-      text: "#f4f5f6",
+      rail: "#16171a",
+      bg: "#1c1d21",
+      surface: "#24262b",
+      raised: "#33363c",
+      text: "#f1f2f4",
     },
     light: {
       rail: "#eff0f3",
@@ -64,22 +64,24 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
     },
   },
   {
+    // Azul medianoche: el azul de la marca con poca saturación en las capas, para que no se vea
+    // neón. El color fuerte queda para el acento.
     id: "lenz",
     name: "Lenz",
     accent: "electric",
     dark: {
-      rail: "#050b22",
-      bg: "#070e2b",
-      surface: "#0d1a45",
-      raised: "#1a2f6e",
-      text: "#eef3fd",
+      rail: "#0d1321",
+      bg: "#121a2b",
+      surface: "#1a2438",
+      raised: "#2a3650",
+      text: "#e8edf7",
     },
     light: {
-      rail: "#dde6f8",
-      bg: "#eef3fd",
+      rail: "#e4eaf4",
+      bg: "#f2f5fa",
       surface: "#ffffff",
-      raised: "#c9d7f2",
-      text: "#070e2b",
+      raised: "#d2dbea",
+      text: "#121a2b",
     },
   },
   {
@@ -102,24 +104,45 @@ export const BUILTIN_THEMES: readonly ThemeDef[] = [
     },
   },
   {
-    // Rojo vino: capas oscuras con un tinte cálido apenas visible, para que el acento rubí
-    // destaque sin que la pantalla entera se vea roja (y sin confundirse con los errores).
+    // Rojo: grises con un tinte rojo suave, para que el acento rojo destaque sin que la pantalla
+    // entera se vea roja. El id sigue siendo `ruby` (antes era Rubí) para no perder el ajuste.
     id: "ruby",
-    name: "Rubí",
+    name: "Rojo",
     accent: "ruby",
     dark: {
-      rail: "#12060a",
-      bg: "#190a0e",
-      surface: "#261117",
-      raised: "#3f1b25",
-      text: "#fbeef0",
+      rail: "#160e0e",
+      bg: "#1c1313",
+      surface: "#261a1a",
+      raised: "#3b2828",
+      text: "#f5eded",
     },
     light: {
-      rail: "#f6e3e6",
-      bg: "#fdf3f4",
+      rail: "#f3e7e6",
+      bg: "#fbf6f6",
       surface: "#ffffff",
-      raised: "#efd0d6",
-      text: "#2a0a12",
+      raised: "#e6d4d2",
+      text: "#261a1a",
+    },
+  },
+  {
+    // Verde bosque: el mismo criterio que Lenz y Rubí, grises con un tinte verde suave. El
+    // acento menta es el color fuerte.
+    id: "bosque",
+    name: "Bosque",
+    accent: "mint",
+    dark: {
+      rail: "#0e1512",
+      bg: "#131b17",
+      surface: "#1a2520",
+      raised: "#2a3830",
+      text: "#e9f1ec",
+    },
+    light: {
+      rail: "#e5ede8",
+      bg: "#f4f8f5",
+      surface: "#ffffff",
+      raised: "#d0ddd5",
+      text: "#131b17",
     },
   },
 ];

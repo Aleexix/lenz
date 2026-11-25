@@ -67,7 +67,7 @@ function DockButton({ label, shortcut, disabled, onClick, children }: DockButton
     <button
       type="button"
       disabled={disabled}
-      className="group relative grid size-10 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent text-ice/65 hover:bg-navy-800 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:text-ice/25 disabled:hover:bg-transparent"
+      className="group relative grid size-10 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ice/65 hover:bg-navy-800 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:text-ice/25 disabled:hover:bg-transparent"
       aria-label={shortcut ? `${label} (${shortcut})` : label}
       onClick={onClick}
     >

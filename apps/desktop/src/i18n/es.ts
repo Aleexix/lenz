@@ -258,6 +258,35 @@ export const es = {
         ? "Ver todas las pestañas (1 fuera de vista)"
         : `Ver todas las pestañas (${n} fuera de vista)`,
     tabsCount: (n: number) => (n === 1 ? "1 pestaña" : `${n} pestañas`),
+    groups: {
+      menu: "Opciones de la pestaña",
+      menuHint: "Clic derecho para agruparla",
+      newGroup: "Agregar a un grupo nuevo",
+      moveTo: "Mover al grupo",
+      remove: "Quitar del grupo",
+      rename: "Cambiar el nombre",
+      closeTab: "Cerrar la pestaña",
+      unnamed: "Sin nombre",
+      editor: "Editar el grupo",
+      name: "Nombre del grupo",
+      color: "Color del grupo",
+      colors: {
+        blue: "Azul",
+        red: "Rojo",
+        yellow: "Amarillo",
+        green: "Verde",
+        pink: "Rosa",
+        purple: "Morado",
+        cyan: "Cian",
+        orange: "Naranja",
+        grey: "Gris",
+      },
+      ungroup: "Desagrupar",
+      closeGroup: "Cerrar el grupo",
+      chip: (name: string, n: number, collapsed: boolean) =>
+        `Grupo ${name}, ${n === 1 ? "1 pestaña" : `${n} pestañas`}${collapsed ? ", contraído" : ""}`,
+      chipHint: "Clic para contraer o expandir · clic derecho para editar",
+    },
     empty: {
       title: "Abre una terminal",
       body: (project: string | null) =>
@@ -541,7 +570,7 @@ export const es = {
         amber: "Ámbar",
         violet: "Violeta",
         orange: "Naranja",
-        ruby: "Rubí",
+        ruby: "Rojo",
       },
     },
     providers: {

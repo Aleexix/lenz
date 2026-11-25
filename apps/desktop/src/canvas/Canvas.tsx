@@ -338,9 +338,16 @@ function FlowCanvas() {
               pannable
               zoomable
               position="top-right"
-              nodeColor={(n) => (isSquad(n) ? "transparent" : "var(--color-navy-800)")}
+              nodeColor={(n) =>
+                isSquad(n)
+                  ? "transparent"
+                  : "color-mix(in srgb, var(--color-electric-400) 30%, var(--color-navy-800))"
+              }
               nodeStrokeColor={(n) => (isSquad(n) ? n.data.color : "var(--color-electric-400)")}
-              maskColor="color-mix(in srgb, var(--color-navy-975) 70%, transparent)"
+              // Fuera de la vista se oscurece hacia el fondo hondo; la vista queda clara y con borde.
+              maskColor="color-mix(in srgb, var(--color-navy-975) 75%, transparent)"
+              maskStrokeColor="color-mix(in srgb, var(--color-electric-400) 70%, transparent)"
+              maskStrokeWidth={2}
             />
           )}
           <SelectionToolbar />

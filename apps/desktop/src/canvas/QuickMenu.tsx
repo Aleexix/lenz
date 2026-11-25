@@ -66,7 +66,7 @@ export function QuickMenu() {
     <div
       ref={ref}
       role="menu"
-      className="fixed z-[15] flex min-w-[220px] flex-col gap-px rounded-[11px] border border-electric-400/40 bg-navy-900 p-[5px] shadow-[0_18px_44px_rgba(0,0,0,0.55)]"
+      className="fixed z-[15] flex min-w-[220px] flex-col gap-px rounded-[14px] border border-electric-400/40 bg-navy-900 p-[5px] shadow-[0_18px_44px_rgba(0,0,0,0.55)]"
       style={{ left, top }}
     >
       <h5 className="mx-2 mt-[3px] mb-[5px] font-medium font-mono text-[10px] text-ice/40 uppercase tracking-[0.08em]">
@@ -80,7 +80,7 @@ export function QuickMenu() {
             type="button"
             role="menuitem"
             disabled={disabled}
-            className="flex cursor-pointer items-center gap-[9px] rounded-[7px] border-0 bg-transparent px-2 py-[7px] text-left text-[13px] hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
+            className="flex cursor-pointer items-center gap-[9px] rounded-lg border-0 bg-transparent px-2 py-[7px] text-left text-[13px] hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
             onClick={() => createAt(kind, menu.place)}
           >
             <KindBadge kind={kind} />
@@ -111,7 +111,7 @@ export function QuickMenu() {
               key={agent.id}
               type="button"
               role="menuitem"
-              className="flex cursor-pointer items-center gap-[9px] rounded-[7px] border-0 bg-transparent px-2 py-[7px] text-left text-[13px] hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none"
+              className="flex cursor-pointer items-center gap-[9px] rounded-lg border-0 bg-transparent px-2 py-[7px] text-left text-[13px] hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none"
               onClick={() => createAt("terminal", menu.place, launchSpec(agent))}
             >
               <span className="grid size-[22px] flex-none place-items-center rounded-md bg-navy-800">

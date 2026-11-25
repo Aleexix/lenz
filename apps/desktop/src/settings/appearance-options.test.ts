@@ -34,7 +34,7 @@ describe("temas", () => {
     expect(accentColors("nada", "dark").strong).toBe("#2f6bf0");
   });
 
-  it("el tema Rubí trae los dos modos y un acento legible con texto blanco", () => {
+  it("el tema Rojo trae los dos modos y un acento legible con texto blanco", () => {
     const ruby = BUILTIN_THEMES.find((x) => x.id === "ruby");
     expect(ruby?.dark).toBeDefined();
     expect(ruby?.light).toBeDefined();

@@ -215,7 +215,7 @@ function ThemePreview({ colors, accent }: { colors: Palette; accent: string }) {
       </span>
       <span className="flex flex-1 flex-col gap-1.5 p-2.5">
         <span className="h-1.5 w-[55%] rounded-[3px]" style={{ background: colors.text }} />
-        <span className="h-6 rounded-[5px]" style={{ background: colors.surface }} />
+        <span className="h-6 rounded-md" style={{ background: colors.surface }} />
         <span className="mt-auto flex items-center gap-[5px]">
           <span className="h-3 w-2/5 rounded" style={{ background: accent }} />
           <span className="size-[7px] rounded-full bg-ok" />

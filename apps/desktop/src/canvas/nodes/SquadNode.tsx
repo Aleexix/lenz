@@ -61,10 +61,10 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
 
   return (
     <div
-      className={`relative h-full w-full rounded-[18px] border-[1.5px] transition-[border-color,background-color] ${frame}`}
+      className={`relative h-full w-full rounded-[22px] border-[1.5px] transition-[border-color,background-color] ${frame}`}
       style={{ "--gc": data.color } as CSSProperties}
     >
-      <div className="squad-drag-handle lenz-squad-head absolute inset-x-0 top-0 flex h-[46px] min-w-0 cursor-grab items-center gap-2 rounded-t-[18px] pr-2 pl-3.5 active:cursor-grabbing">
+      <div className="squad-drag-handle lenz-squad-head absolute inset-x-0 top-0 flex h-[46px] min-w-0 cursor-grab items-center gap-2 rounded-t-[22px] pr-2 pl-3.5 active:cursor-grabbing">
         <button
           type="button"
           className="nodrag size-3 flex-none cursor-pointer rounded border-0 bg-(--gc) p-0 shadow-[0_0_0_3px_color-mix(in_srgb,var(--gc)_22%,transparent)]"
@@ -135,7 +135,7 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
       {/* Sin zIndex propio la barra hereda el del grupo (-1 + 1 = 0) y queda bajo el panel del
           lienzo: el clic lo recibe el panel, que deselecciona el grupo, y el botón no responde. */}
       <NodeToolbar isVisible={selected} position={Position.Top} style={{ zIndex: 1000 }}>
-        <div className="flex items-center gap-[3px] rounded-[10px] border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+        <div className="flex items-center gap-[3px] rounded-lg border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
           <span className="max-w-60 truncate px-2 text-ice/60 text-xs">{data.title}</span>
           {palette ? (
             <fieldset
@@ -173,7 +173,7 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
           ) : (
             <button
               type="button"
-              className="flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2.5 py-[5px] text-xs hover:bg-navy-800"
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-[5px] text-xs hover:bg-navy-800"
               onClick={() => setPalette(true)}
             >
               {/* La barra se dibuja fuera del grupo: no hereda `--gc`. */}
@@ -183,14 +183,14 @@ export function SquadNode({ id, data, selected }: NodeProps<SquadNodeType>) {
           )}
           <button
             type="button"
-            className="cursor-pointer rounded-[7px] px-2.5 py-[5px] text-xs hover:bg-navy-800"
+            className="cursor-pointer rounded-lg px-2.5 py-[5px] text-xs hover:bg-navy-800"
             onClick={rename}
           >
             {t.canvas.squad.renameAction}
           </button>
           <button
             type="button"
-            className="cursor-pointer rounded-[7px] px-2.5 py-[5px] text-xs hover:bg-navy-800"
+            className="cursor-pointer rounded-lg px-2.5 py-[5px] text-xs hover:bg-navy-800"
             onClick={() => ungroup(id)}
           >
             {t.canvas.squad.ungroup}

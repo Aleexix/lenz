@@ -19,11 +19,11 @@ export function SelectionToolbar() {
 
   if (ids.length < 2) return null;
   const button =
-    "flex cursor-pointer items-center gap-1.5 rounded-[7px] border-0 px-[9px] py-[5px] text-xs whitespace-nowrap";
+    "flex cursor-pointer items-center gap-1.5 rounded-lg border-0 px-[9px] py-[5px] text-xs whitespace-nowrap";
 
   return (
     <NodeToolbar nodeId={ids} isVisible position={Position.Top} offset={14}>
-      <div className="flex gap-[3px] rounded-[10px] border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+      <div className="flex gap-[3px] rounded-lg border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
         <span className="flex items-center px-2 text-ice/60 text-xs whitespace-nowrap">
           {ids.length} seleccionados
         </span>
