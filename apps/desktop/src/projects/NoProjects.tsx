@@ -1,10 +1,8 @@
-import { Boxes, FolderPlus, Infinity as InfinityIcon, SquareTerminal } from "lucide-react";
+import { FolderPlus } from "lucide-react";
 import { useT } from "@/i18n/i18n";
 import { useShortcutLabel } from "@/lib/use-shortcuts";
 import { useExplorerStore } from "@/stores/explorer-store";
-import { AgentField } from "./AgentField";
-
-const FEATURE_ICONS = [SquareTerminal, InfinityIcon, Boxes];
+import { ModelCarousel } from "./ModelCarousel";
 
 type NoProjectsProps = {
   /** Seguir sin proyecto: la vista Terminal abre una terminal en la carpeta de siempre. */
@@ -12,8 +10,8 @@ type NoProjectsProps = {
 };
 
 /**
- * Bienvenida cuando todavía no hay ningún proyecto: invita a abrir una carpeta, con Claude Code y
- * los demás agentes repartidos por toda la pantalla; el mouse los va encendiendo como una linterna.
+ * Bienvenida cuando todavía no hay ningún proyecto: el logo de Lenz junto a los agentes que se van
+ * turnando (Claude Code, Codex, Gemini…), y la invitación a abrir una carpeta.
  */
 export function NoProjects({ onSkip }: NoProjectsProps) {
   const t = useT().projects.welcome;
@@ -23,57 +21,37 @@ export function NoProjects({ onSkip }: NoProjectsProps) {
   return (
     <section
       aria-labelledby="lenz-welcome-title"
-      className="relative flex h-full items-start justify-center overflow-x-hidden overflow-y-auto px-6 py-10 [scrollbar-width:thin]"
+      className="flex h-full items-start justify-center overflow-y-auto px-6 py-10 [scrollbar-width:thin]"
     >
-      <AgentField />
-
-      <div className="relative z-10 my-auto flex max-w-[560px] flex-col items-center text-center">
-        <p className="m-0 mb-4 font-medium font-mono text-caption text-ice/60 uppercase tracking-[0.18em]">
-          {t.eyebrow}
-        </p>
+      <div className="my-auto flex max-w-[480px] flex-col items-center text-center">
+        <ModelCarousel />
 
         <h1
           id="lenz-welcome-title"
-          className="m-0 text-balance font-semibold text-[44px] leading-[1.04] tracking-[-0.045em]"
+          className="m-0 mt-8 text-balance font-medium text-[40px] leading-[1.05] tracking-[-0.04em]"
         >
           {t.title}
-          <span className="block text-ice/60">{t.subtitle}</span>
         </h1>
-
-        <p className="m-0 mt-5 max-w-[440px] text-pretty text-ice/70 text-ui leading-relaxed">
+        <p className="m-0 mt-3.5 max-w-[420px] text-pretty text-ice/60 text-ui leading-relaxed">
           {t.body}
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={open}
-            className="flex h-11 cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-electric-600 px-5 font-semibold text-ui text-white shadow-raised transition-[background-color,scale] duration-150 ease-out hover:bg-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 active:scale-[0.97] motion-reduce:transition-none"
-          >
-            <FolderPlus aria-hidden="true" className="size-[18px]" />
-            {t.open}
-          </button>
-          <button
-            type="button"
-            onClick={onSkip}
-            title={terminalKeys}
-            className="flex h-11 cursor-pointer items-center rounded-xl border border-navy-800 bg-transparent px-4 font-medium text-body text-ice/70 transition-[background-color,color,scale] duration-150 ease-out hover:bg-navy-900 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 active:scale-[0.97] motion-reduce:transition-none"
-          >
-            {t.skip}
-          </button>
-        </div>
-
-        <ul className="m-0 mt-10 flex list-none flex-wrap justify-center gap-x-6 gap-y-2 p-0">
-          {t.features.map((feature, i) => {
-            const Icon = FEATURE_ICONS[i] ?? SquareTerminal;
-            return (
-              <li key={feature} className="flex items-center gap-2 text-caption text-ice/60">
-                <Icon aria-hidden="true" className="size-3.5" />
-                {feature}
-              </li>
-            );
-          })}
-        </ul>
+        <button
+          type="button"
+          onClick={open}
+          className="mt-7 flex h-10 cursor-pointer items-center gap-2 rounded-md border-0 bg-ice px-[18px] font-medium text-body text-navy-975 transition-[opacity,scale] duration-150 ease-out hover:opacity-90 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 active:scale-[0.97] motion-reduce:transition-none"
+        >
+          <FolderPlus aria-hidden="true" className="size-4" />
+          {t.open}
+        </button>
+        <button
+          type="button"
+          onClick={onSkip}
+          title={terminalKeys}
+          className="mt-2.5 cursor-pointer rounded-md border-0 bg-transparent px-2 py-1.5 text-ice/60 text-small transition-colors duration-150 ease-out hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none"
+        >
+          {t.skip}
+        </button>
       </div>
     </section>
   );

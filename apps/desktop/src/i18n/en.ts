@@ -93,13 +93,10 @@ export const en: Messages = {
 
   projects: {
     welcome: {
-      eyebrow: "Lenz · start here",
-      title: "Open a project",
-      subtitle: "and bring all your agents together in one place.",
-      body: "Claude Code, Codex, Gemini, DeepSeek, Hermes and whatever else you use, working side by side. A project is a folder: its terminals, its canvas and its agents live together, and come back just as you left them.",
+      title: "Open a project.",
+      body: "Claude, Codex, Gemini and whatever else you use, working together in the folder you choose.",
       open: "Open a folder",
-      skip: "Use a terminal without a project",
-      features: ["Terminals that survive closing", "An infinite canvas", "Agent squads"],
+      skip: "or use a terminal without a project",
     },
     rail: "Projects",
     add: "Open a folder as a project",

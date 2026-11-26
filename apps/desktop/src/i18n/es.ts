@@ -96,13 +96,10 @@ export const es = {
 
   projects: {
     welcome: {
-      eyebrow: "Lenz · empieza aquí",
-      title: "Abre un proyecto",
-      subtitle: "y reúne a todos tus agentes en un mismo lugar.",
-      body: "Claude Code, Codex, Gemini, DeepSeek, Hermes y los que uses, trabajando lado a lado. Un proyecto es una carpeta: sus terminales, su lienzo y sus agentes viven juntos, y vuelven como los dejaste.",
+      title: "Abre un proyecto.",
+      body: "Claude, Codex, Gemini y los que uses, trabajando juntos en la carpeta que elijas.",
       open: "Abrir una carpeta",
-      skip: "Usar una terminal sin proyecto",
-      features: ["Terminales que sobreviven al cierre", "Un lienzo infinito", "Squads de agentes"],
+      skip: "o usa una terminal sin proyecto",
     },
     rail: "Proyectos",
     add: "Abrir una carpeta como proyecto",

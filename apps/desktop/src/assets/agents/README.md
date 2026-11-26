@@ -1,7 +1,7 @@
 # Logos de agentes (bienvenida)
 
-Logos repartidos alrededor del personaje de Claude Code en la pantalla de bienvenida sin proyectos
-(`projects/NoProjects.tsx`). Se dibujan monocromos con `mask-image`, así que el color sale del tema.
+Logos que se turnan al lado del logo de Lenz en la pantalla de bienvenida sin proyectos
+(`projects/ModelCarousel.tsx`). Se dibujan con `mask-image` en el color de su marca (las negras o blancas, con el color del texto del tema).
 Solo indican agentes de CLI que se pueden usar desde Lenz (uso nominativo); las marcas son de sus
 dueños.
 
@@ -28,5 +28,6 @@ Todos vienen de [thesvg](https://github.com/glincker/thesvg) (repositorio MIT), 
 | `grok.svg`                      | Grok (xAI)             | default  | MIT                |
 | `mistral.svg`                   | Mistral                | mono     | MIT                |
 | `kimi.svg`                      | Kimi                   | default  | MIT                |
+| `nvidia.svg`                    | NVIDIA                 | mono     | CC0-1.0            |
 | `warp.svg`                      | Warp                   | mono     | CC0-1.0            |
 | `ollama.svg`                    | Ollama                 | mono     | CC0-1.0            |
