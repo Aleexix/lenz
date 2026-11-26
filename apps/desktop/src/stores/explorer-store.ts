@@ -55,6 +55,8 @@ export type SidebarView = "files" | "git";
 
 type ExplorerState = {
   explorerOpen: boolean;
+  /** El explorador del lienzo (aparte del de la vista Terminal). */
+  canvasExplorerOpen: boolean;
   /** Lo que muestra la barra lateral cuando está abierta: el explorador o el panel de git. */
   sidebar: SidebarView;
   /** Contenido de cada carpeta desplegada (por ruta). */
@@ -78,6 +80,7 @@ type ExplorerState = {
   openProject: (from: string, to: string, root: string | null) => void;
   /** Abre o cierra el explorador de archivos. */
   toggleExplorer: () => void;
+  toggleCanvasExplorer: () => void;
   /** Muestra esa vista en la barra lateral; si ya se estaba viendo, la cierra. */
   showSidebar: (view: SidebarView) => void;
   toggleDir: (path: string) => Promise<void>;
@@ -125,6 +128,7 @@ export const isDirty = (f: OpenFile) => f.text !== f.savedText;
  */
 export const useExplorerStore = create<ExplorerState>((set, get) => ({
   explorerOpen: false,
+  canvasExplorerOpen: false,
   sidebar: "files",
   dirs: {},
   expanded: {},
@@ -172,6 +176,8 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   },
 
   toggleExplorer: () => get().showSidebar("files"),
+
+  toggleCanvasExplorer: () => set((s) => ({ canvasExplorerOpen: !s.canvasExplorerOpen })),
 
   showSidebar: (view) =>
     set((s) =>

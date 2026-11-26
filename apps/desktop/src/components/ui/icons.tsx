@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowRight,
   ChartColumn,
+  FolderTree,
   Group,
   Maximize2,
   Pause,
@@ -40,6 +41,8 @@ const wrap = (Icon: LucideIcon, filled = false) =>
     );
   };
 
+/** Árbol de carpetas (el explorador de archivos). */
+export const FilesIcon = wrap(FolderTree);
 /** Ventana de terminal con prompt. */
 export const TerminalIcon = wrap(SquareTerminal);
 /** Nodos conectados (el lienzo). */

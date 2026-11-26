@@ -15,6 +15,7 @@ import { useSettingsDialog } from "@/stores/settings-dialog-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore, type WorkspaceView } from "@/stores/workspace-store";
 import { TerminalScreen } from "@/terminal/TerminalScreen";
+import { CanvasScreen } from "./CanvasScreen";
 import { useWindowDrag } from "./use-window-drag";
 import { type ViewItem, ViewSwitch } from "./ViewSwitch";
 import { WindowControls } from "./WindowControls";
@@ -160,9 +161,11 @@ export function Workspace() {
           ) : null}
           {!welcome && view === "terminal" && <TerminalScreen />}
           {!welcome && view === "canvas" && (
-            <Suspense fallback={null}>
-              <Canvas />
-            </Suspense>
+            <CanvasScreen>
+              <Suspense fallback={null}>
+                <Canvas />
+              </Suspense>
+            </CanvasScreen>
           )}
         </main>
         <SettingsDialog open={settingsOpen} onClose={() => useSettingsDialog.getState().close()} />

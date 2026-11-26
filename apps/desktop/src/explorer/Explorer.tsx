@@ -80,8 +80,15 @@ function useVisibleRange(ref: { current: HTMLElement | null }, count: number) {
   return range;
 }
 
+type ExplorerProps = {
+  /** Qué hace "Ocultar": por defecto, cierra la barra lateral de la vista Terminal. */
+  onHide?: () => void;
+  /** Consumo de los agentes al pie (el lienzo ya lo muestra por su cuenta). */
+  usage?: boolean;
+};
+
 /** Barra lateral con el árbol de la carpeta abierta, como el explorador de VS Code. */
-export function Explorer() {
+export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
   const t = useT().explorer;
   const root = useExplorerRoot();
   const chooseRoot = useExplorerStore((s) => s.chooseRoot);
@@ -96,7 +103,7 @@ export function Explorer() {
   );
   const range = useVisibleRange(treeRef, rows.length);
   const error = useExplorerStore((s) => s.error);
-  const showUsage = useSettingsStore((s) => s.settings.showUsage);
+  const showUsage = useSettingsStore((s) => s.settings.showUsage) && usage;
 
   // La carpeta recordada de la sesión anterior se carga al abrir el explorador.
   useEffect(() => {
@@ -146,7 +153,7 @@ export function Explorer() {
           <path d="M1.5 4h4.5l1.5 1.5h7v7.5h-13z" />
           <path d="M8 7.5v4M6 9.5h4" />
         </IconButton>
-        <IconButton label={t.hide} onClick={toggleExplorer}>
+        <IconButton label={t.hide} onClick={onHide ?? toggleExplorer}>
           <path d="M10 3.5L5.5 8l4.5 4.5" />
         </IconButton>
       </header>
