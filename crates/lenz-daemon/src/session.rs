@@ -48,6 +48,8 @@ struct OutputState {
 
 pub struct Subscription {
     pub snapshot: Vec<u8>,
+    /// Tamaño del PTY (`cols`, `rows`) al tomar el snapshot.
+    pub size: (u16, u16),
     pub rx: broadcast::Receiver<SessionOutput>,
     pub exit: Option<Option<i32>>,
 }
@@ -75,6 +77,9 @@ pub struct Session {
     output: Mutex<OutputState>,
     tx: broadcast::Sender<SessionOutput>,
     agent_state: Mutex<(Option<AgentState>, Option<String>)>,
+    /// Pid del proceso principal (la shell o el agente), para ver qué corre adentro
+    /// (`agent_detect.rs`). `None` si el sistema no lo informó.
+    pid: Option<u32>,
     /// Última conversación de Claude Code (no se borra al salir: sirve para reanudarla).
     conversation: Mutex<Option<String>>,
 }
@@ -99,6 +104,16 @@ impl Session {
             conversation: self.conversation.lock().unwrap().clone(),
             dormant: false,
         }
+    }
+
+    /// Pid del proceso principal de la sesión.
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    /// Estado y agente informados (por los hooks o por `agent_detect.rs`).
+    pub fn agent_state(&self) -> (Option<AgentState>, Option<String>) {
+        self.agent_state.lock().unwrap().clone()
     }
 
     /// Guarda lo que informó el hook del agente (`conversation: None` deja la que había).
@@ -136,9 +151,11 @@ impl Session {
 
     /// Foto del scrollback + receptor de lo que venga después, sin huecos entre ambos.
     pub fn subscribe(&self) -> Subscription {
+        let size = *self.size.lock().unwrap();
         let out = self.output.lock().unwrap();
         Subscription {
             snapshot: out.scrollback.iter().copied().collect(),
+            size,
             rx: self.tx.subscribe(),
             exit: out.exit,
         }
@@ -290,6 +307,7 @@ impl SessionManager {
             .spawn_command(cmd)
             .with_context(|| format!("no se pudo lanzar «{title}»"))?;
         drop(pair.slave);
+        let pid = child.process_id();
         let mut reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;
         let killer = child.clone_killer();
@@ -312,6 +330,7 @@ impl SessionManager {
             }),
             tx,
             agent_state: Mutex::new((None, None)),
+            pid,
             conversation: Mutex::new(None),
         });
 

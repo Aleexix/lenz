@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CanvasUsage } from "@/canvas/CanvasUsage";
 import { useT } from "@/i18n/i18n";
 import type { DirEntry } from "@/lib/ipc";
@@ -14,6 +14,72 @@ const AUTO_REFRESH_MS = 2500;
 /** Sangría de cada nivel del árbol, en px (como VS Code y Orca). */
 const INDENT = 16;
 
+/** Alto de cada fila del árbol (`h-[22px]` en `Row`): la lista virtual lo necesita fijo. */
+const ROW_HEIGHT = 22;
+
+/** Filas de más que se dibujan arriba y abajo de lo visible, para que el scroll no muestre huecos. */
+const OVERSCAN = 12;
+
+type Dirs = ReturnType<typeof useExplorerStore.getState>["dirs"];
+
+/** Una fila del árbol ya aplanado: un archivo o carpeta, o el "cargando…"/error de una carpeta. */
+type FlatRow =
+  | { kind: "entry"; key: string; depth: number; parent: string; entry: DirEntry }
+  | { kind: "loading"; key: string; depth: number }
+  | { kind: "error"; key: string; depth: number; error: string };
+
+/**
+ * El árbol como una lista plana, en el orden en que se ve: así solo se dibujan las filas que
+ * están en pantalla, aunque la carpeta tenga miles de archivos abiertos.
+ */
+function flattenTree(dirs: Dirs, expanded: Record<string, boolean>, root: string): FlatRow[] {
+  const rows: FlatRow[] = [];
+  const walk = (path: string, depth: number) => {
+    const dir = dirs[path];
+    if (dir === undefined || dir === "loading") {
+      rows.push({ kind: "loading", key: `${path}:loading`, depth });
+      return;
+    }
+    if ("error" in dir) {
+      rows.push({ kind: "error", key: `${path}:error`, depth, error: dir.error });
+      return;
+    }
+    for (const entry of dir) {
+      const child = joinPath(path, entry.name);
+      rows.push({ kind: "entry", key: child, depth, parent: path, entry });
+      if (entry.isDir && expanded[child]) walk(child, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return rows;
+}
+
+/** Qué filas caen dentro de lo visible del contenedor (más `OVERSCAN` de cada lado). */
+function useVisibleRange(ref: { current: HTMLElement | null }, count: number) {
+  const [range, setRange] = useState({ start: 0, end: 80 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const start = Math.max(0, Math.floor(el.scrollTop / ROW_HEIGHT) - OVERSCAN);
+      const end = Math.min(
+        count,
+        Math.ceil((el.scrollTop + el.clientHeight) / ROW_HEIGHT) + OVERSCAN,
+      );
+      setRange((r) => (r.start === start && r.end === end ? r : { start, end }));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [ref, count]);
+  return range;
+}
+
 /** Barra lateral con el árbol de la carpeta abierta, como el explorador de VS Code. */
 export function Explorer() {
   const t = useT().explorer;
@@ -22,6 +88,13 @@ export function Explorer() {
   const refreshDir = useExplorerStore((s) => s.refreshDir);
   const toggleExplorer = useExplorerStore((s) => s.toggleExplorer);
   const expanded = useExplorerStore((s) => s.expanded);
+  const dirs = useExplorerStore((s) => s.dirs);
+  const treeRef = useRef<HTMLDivElement>(null);
+  const rows = useMemo(
+    () => (root ? flattenTree(dirs, expanded, root) : []),
+    [dirs, expanded, root],
+  );
+  const range = useVisibleRange(treeRef, rows.length);
   const error = useExplorerStore((s) => s.error);
   const showUsage = useSettingsStore((s) => s.settings.showUsage);
 
@@ -59,7 +132,7 @@ export function Explorer() {
       <header className="flex h-[34px] shrink-0 items-center gap-0.5 border-navy-800 border-b pr-1.5 pl-2.5">
         {root && <FolderIcon name={baseName(root)} open={false} />}
         <span
-          className="ml-1.5 min-w-0 flex-1 truncate font-semibold text-[12.5px] text-ice"
+          className="ml-1.5 min-w-0 flex-1 truncate font-semibold text-body text-ice"
           title={root ?? undefined}
         >
           {root ? baseName(root) : t.title}
@@ -78,15 +151,29 @@ export function Explorer() {
         </IconButton>
       </header>
 
-      {error && <p className="m-0 px-3 py-1.5 text-[11px] text-err">{error}</p>}
+      {error && <p className="m-0 px-3 py-1.5 text-caption text-err">{error}</p>}
 
       {root ? (
         <div
+          ref={treeRef}
           role="tree"
           aria-label={baseName(root)}
           className="min-h-0 flex-1 overflow-y-auto px-1 py-1 [scrollbar-width:thin]"
         >
-          <DirChildren path={root} depth={0} />
+          {/* Lista virtual: el alto total es el de todas las filas, pero solo se dibujan las que
+          se ven. Cada fila se suscribe a su propio estado de git, así que tampoco cuestan las
+          que están fuera de la vista. */}
+          <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
+            {rows.slice(range.start, range.end).map((row, i) => (
+              <div
+                key={row.key}
+                className="absolute inset-x-0"
+                style={{ top: (range.start + i) * ROW_HEIGHT }}
+              >
+                <TreeRow row={row} />
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
@@ -112,25 +199,24 @@ export function Explorer() {
   );
 }
 
-/** Contenido de una carpeta abierta (o "cargando…" / el error). */
-function DirChildren({ path, depth }: { path: string; depth: number }) {
+/** Una fila del árbol aplanado. */
+function TreeRow({ row }: { row: FlatRow }) {
   const t = useT().explorer;
-  const dir = useExplorerStore((s) => s.dirs[path]);
-  if (dir === undefined || dir === "loading") {
+  if (row.kind === "loading") {
     return (
-      <Row depth={depth} className="text-ice/60 italic">
+      <Row depth={row.depth} className="text-ice/60 italic">
         {t.loading}
       </Row>
     );
   }
-  if ("error" in dir) {
+  if (row.kind === "error") {
     return (
-      <Row depth={depth} className="text-err/80" title={dir.error}>
+      <Row depth={row.depth} className="text-err/80" title={row.error}>
         {t.openFailed}
       </Row>
     );
   }
-  return dir.map((entry) => <Entry key={entry.name} parent={path} entry={entry} depth={depth} />);
+  return <Entry parent={row.parent} entry={row.entry} depth={row.depth} />;
 }
 
 function DirRow({
@@ -149,43 +235,40 @@ function DirRow({
   const change = useExplorerStore((s) => (s.git ? dirChange(s.git, path) : null));
 
   return (
-    <>
-      <Row
-        depth={depth}
-        onClick={() => void toggleDir(path)}
-        title={path}
-        expanded={open}
-        className={heavy ? "text-ice/60 italic" : "text-ice/85"}
+    <Row
+      depth={depth}
+      onClick={() => void toggleDir(path)}
+      title={path}
+      expanded={open}
+      className={heavy ? "text-ice/60 italic" : "text-ice/85"}
+    >
+      <svg
+        width="12"
+        height="12"
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className={`flex-none text-ice/60 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
       >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          className={`flex-none text-ice/50 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-        >
-          <path d="M4.5 3l3 3-3 3" />
-        </svg>
-        <FolderIcon name={name} open={open} />
-        <span className="truncate" style={change ? { color: GIT_COLOR[change] } : undefined}>
-          {name}
-        </span>
-        {/* Como VS Code: un punto del color del cambio más importante de adentro. */}
-        {change && (
-          <span
-            aria-hidden
-            className="mr-1 ml-auto size-1.5 flex-none rounded-full opacity-80"
-            style={{ background: GIT_COLOR[change] }}
-          />
-        )}
-      </Row>
-      {open && <DirChildren path={path} depth={depth + 1} />}
-    </>
+        <path d="M4.5 3l3 3-3 3" />
+      </svg>
+      <FolderIcon name={name} open={open} />
+      <span className="truncate" style={change ? { color: GIT_COLOR[change] } : undefined}>
+        {name}
+      </span>
+      {/* Como VS Code: un punto del color del cambio más importante de adentro. */}
+      {change && (
+        <span
+          aria-hidden
+          className="mr-1 ml-auto size-1.5 flex-none rounded-full opacity-80"
+          style={{ background: GIT_COLOR[change] }}
+        />
+      )}
+    </Row>
   );
 }
 
@@ -204,9 +287,9 @@ function Entry({ parent, entry, depth }: { parent: string; entry: DirEntry; dept
       title={path}
       className={
         active
-          ? "bg-electric-600/25 text-ice shadow-[inset_0_0_0_1px_rgba(91,155,255,0.55)]"
+          ? "bg-electric-600/25 text-ice shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-electric-400)_55%,transparent)]"
           : entry.name.startsWith(".")
-            ? "text-ice/55"
+            ? "text-ice/60"
             : "text-ice/85"
       }
     >
@@ -221,7 +304,7 @@ function Entry({ parent, entry, depth }: { parent: string; entry: DirEntry; dept
       {change && (
         <span
           title={t.git[change]}
-          className="ml-auto flex-none pr-1 pl-2 font-semibold text-[11px] tracking-wide"
+          className="ml-auto flex-none pr-1 pl-2 font-semibold text-caption tracking-wide"
           style={{ color: GIT_COLOR[change] }}
         >
           {GIT_LETTER[change]}
@@ -256,7 +339,7 @@ function Row({
       style={{ left: 13 + i * INDENT }}
     />
   ));
-  const base = "relative flex h-[22px] w-full items-center gap-1.5 rounded pr-2 text-[12.5px]";
+  const base = "relative flex h-[22px] w-full items-center gap-1.5 rounded pr-2 text-body";
   const style = { paddingLeft: 7 + depth * INDENT };
   if (!onClick) {
     return (
@@ -297,7 +380,7 @@ function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex size-6 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/55 hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400"
+      className="flex size-6 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/60 hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400"
     >
       <svg
         width="14"

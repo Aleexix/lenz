@@ -23,7 +23,7 @@ export function SelectionToolbar() {
 
   return (
     <NodeToolbar nodeId={ids} isVisible position={Position.Top} offset={14}>
-      <div className="flex gap-[3px] rounded-lg border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
+      <div className="flex gap-[3px] rounded-lg border border-electric-400/30 bg-navy-900/95 p-1 shadow-pop">
         <span className="flex items-center px-2 text-ice/60 text-xs whitespace-nowrap">
           {ids.length} seleccionados
         </span>
@@ -33,7 +33,7 @@ export function SelectionToolbar() {
           onClick={groupSelection}
         >
           {t.canvas.selection.group}
-          <kbd className="rounded border border-white/30 px-[5px] font-mono text-[10.5px]">G</kbd>
+          <kbd className="rounded border border-white/30 px-[5px] font-mono text-caption">G</kbd>
         </button>
         {inSquad && (
           <button

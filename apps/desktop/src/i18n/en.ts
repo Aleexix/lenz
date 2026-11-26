@@ -9,6 +9,26 @@ export const en: Messages = {
     reconnect: "Reconnect",
   },
 
+  window: {
+    minimize: "Minimize",
+    maximize: "Maximize",
+    restore: "Restore",
+    fullscreen: "Full screen (F11)",
+    exitFullscreen: "Exit full screen (F11)",
+    close: "Close",
+    closeTitle: "Close (terminals keep running in the daemon)",
+  },
+
+  perf: {
+    title: "Performance",
+    close: "Close the performance meter",
+    fps: "Frames per second",
+    worstFrame: "Slowest frame",
+    longTasks: "Long tasks (10 s)",
+    memory: "JS memory",
+    unavailable: "unavailable",
+  },
+
   home: {
     tagline: "The sixth sense for your code.",
     enter: "Enter",
@@ -72,6 +92,15 @@ export const en: Messages = {
   },
 
   projects: {
+    welcome: {
+      eyebrow: "Lenz · start here",
+      title: "Open a project",
+      subtitle: "and bring all your agents together in one place.",
+      body: "Claude Code, Codex, Gemini, DeepSeek, Hermes and whatever else you use, working side by side. A project is a folder: its terminals, its canvas and its agents live together, and come back just as you left them.",
+      open: "Open a folder",
+      skip: "Use a terminal without a project",
+      features: ["Terminals that survive closing", "An infinite canvas", "Agent squads"],
+    },
     rail: "Projects",
     add: "Open a folder as a project",
     edit: (name) => `Edit ${name}`,
@@ -242,6 +271,18 @@ export const en: Messages = {
     allTabs: (n) =>
       n === 1 ? "Show all tabs (1 out of view)" : `Show all tabs (${n} out of view)`,
     tabsCount: (n) => (n === 1 ? "1 tab" : `${n} tabs`),
+    opening: "Opening terminal…",
+    find: {
+      label: "Find in terminal",
+      placeholder: "Find",
+      results: (index: number, count: number) =>
+        count === 0 ? "No results" : index < 0 ? `${count}+` : `${index + 1} of ${count}`,
+      previous: "Previous (Shift+Enter)",
+      next: "Next (Enter)",
+      caseSensitive: "Match case",
+      regex: "Regular expression",
+      close: "Close (Esc)",
+    },
     groups: {
       menu: "Tab options",
       menuHint: "Right-click to group it",
@@ -251,6 +292,7 @@ export const en: Messages = {
       rename: "Rename",
       closeTab: "Close tab",
       unnamed: "Unnamed",
+      collapsed: "collapsed",
       editor: "Edit group",
       name: "Group name",
       color: "Group color",
@@ -269,7 +311,7 @@ export const en: Messages = {
       closeGroup: "Close group",
       chip: (name: string, n: number, collapsed: boolean) =>
         `Group ${name}, ${n === 1 ? "1 tab" : `${n} tabs`}${collapsed ? ", collapsed" : ""}`,
-      chipHint: "Click to collapse or expand · right-click to edit",
+      chipHint: "Click to collapse or expand · drag to move the group · right-click to edit",
     },
     empty: {
       title: "Open a terminal",
@@ -430,7 +472,9 @@ export const en: Messages = {
       idle: "idle",
       asleep: "Idle",
       exited: "exited",
+      dormant: "dormant",
       close: "Close terminal (ends the process)",
+      forget: "Remove (forgets the saved conversation)",
       focused: "Open in focus mode",
       resumeTitle: "Click to resume",
       stillRunning: "still running · click to resume",
@@ -710,6 +754,7 @@ export const en: Messages = {
       terminalNext: "Next terminal",
       terminalPrevious: "Previous terminal",
       terminalExplorer: "Show or hide the explorer",
+      terminalFind: "Find in terminal",
     },
     about: {
       devVersion: "development build",
@@ -728,6 +773,9 @@ export const en: Messages = {
       openData: "Open data folder",
       openDataHint: "Lenz's database and the daemon log (daemon.log).",
       openDataFailed: "Couldn't open the folder",
+      perfMeter: "Performance meter",
+      perfMeterHint:
+        "Shows frames per second, tasks that freeze the app and memory in the bottom-left corner. Keep it open while you use the terminal or the canvas.",
       updates: "Updates",
       soon: "coming soon",
       checkUpdates: "Check for updates",

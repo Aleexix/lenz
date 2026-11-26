@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { alertAttention } from "@/agents/alerts";
+import { IconButton } from "@/components/ui/IconButton";
 import { CloseIcon } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
 import { useCanvasStore } from "@/stores/canvas-store";
@@ -14,6 +15,7 @@ import { NoteBody } from "./nodes/NoteBody";
 import { TaskBody } from "./nodes/TaskBody";
 import { TimerBody } from "./nodes/TimerNode";
 import { type ContentNode, isContent, isSquad, nodeTitle as titleOf } from "./types";
+import { useTerminalIdentity } from "./use-terminal-identity";
 
 /** Estado resumido de un nodo para la lista lateral. */
 function dotOf(node: ContentNode) {
@@ -22,7 +24,7 @@ function dotOf(node: ContentNode) {
     const { items } = node.data;
     return items.length > 0 && items.every((i) => i.done) ? "bg-ok" : "bg-ice/35";
   }
-  if (node.type === "timer") return node.data.startedAt !== null ? "bg-[#7fe0f0]" : "bg-ice/35";
+  if (node.type === "timer") return node.data.startedAt !== null ? "bg-electric-400" : "bg-ice/35";
   if (node.type === "metrics") return "bg-[#c792ff]";
   return "bg-warn";
 }
@@ -63,7 +65,7 @@ export function FocusView() {
 
   return (
     <div
-      className="absolute inset-0 z-30 flex gap-3.5 bg-navy-975/80 p-[22px] backdrop-blur-[6px]"
+      className="absolute inset-0 z-30 flex gap-3.5 bg-navy-975/92 p-[22px]"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) setFocus(null);
       }}
@@ -77,10 +79,10 @@ export function FocusView() {
                 style={{ background: squad.data.color }}
                 aria-hidden
               />
-              <b className="truncate font-semibold text-[13.5px]">{squad.data.title}</b>
+              <b className="truncate font-semibold text-body">{squad.data.title}</b>
             </>
           ) : (
-            <b className="truncate font-semibold text-[13.5px]">Lienzo</b>
+            <b className="truncate font-semibold text-body">Lienzo</b>
           )}
         </header>
         <ul className="m-0 flex flex-1 list-none flex-col gap-0.5 overflow-y-auto p-1.5">
@@ -88,40 +90,50 @@ export function FocusView() {
             <li key={n.id}>
               <button
                 type="button"
-                className={`flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2 py-[7px] text-left text-[12.5px] ${n.id === node.id ? "border-electric-400/40 bg-navy-800 text-ice" : "border-transparent bg-transparent text-ice/60 hover:bg-navy-900 hover:text-ice"}`}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-lg border px-2 py-[7px] text-left text-body ${n.id === node.id ? "border-electric-400/40 bg-navy-800 text-ice" : "border-transparent bg-transparent text-ice/60 hover:bg-navy-900 hover:text-ice"}`}
                 onClick={() => setFocus(n.id)}
               >
-                <KindBadge kind={n.type} />
-                <span className="min-w-0 flex-1 truncate">{titleOf(n)}</span>
+                <Identity node={n}>
+                  {(provider, title) => (
+                    <>
+                      <KindBadge kind={n.type} provider={provider} />
+                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                    </>
+                  )}
+                </Identity>
                 <span className={`size-[7px] flex-none rounded-full ${dotOf(n)}`} />
               </button>
             </li>
           ))}
         </ul>
-        <footer className="flex items-center gap-1.5 border-electric-400/15 border-t px-3.5 py-2.5 text-[11.5px] text-ice/35">
-          <kbd className="rounded border border-electric-400/30 bg-navy-950 px-[5px] font-mono text-[10.5px]">
+        <footer className="flex items-center gap-1.5 border-electric-400/15 border-t px-3.5 py-2.5 text-caption text-ice/60">
+          <kbd className="rounded border border-electric-400/30 bg-navy-950 px-[5px] font-mono text-caption">
             Esc
           </kbd>
           {t.canvas.focus.escHint}
         </footer>
       </aside>
 
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-electric-400 bg-navy-900 shadow-[0_0_0_3px_rgba(91,155,255,0.25)]">
-        <header className="flex min-w-0 items-center gap-2 border-navy-800 border-b px-3 py-2.5 text-[13.5px]">
-          <KindBadge kind={node.type} />
-          <span className="flex-none font-mono text-[10px] text-ice/35 uppercase tracking-[0.08em]">
-            {t.canvas.kinds[node.type]}
-          </span>
-          <span className="min-w-0 flex-1 truncate font-semibold">{titleOf(node)}</span>
-          <button
-            type="button"
-            className="flex-none cursor-pointer rounded-md border-0 bg-transparent p-1 text-ice/35 hover:bg-ice/10 hover:text-ice"
-            aria-label={t.canvas.focus.close}
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-electric-400 bg-navy-900 shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_25%,transparent)]">
+        <header className="flex min-w-0 items-center gap-2 border-navy-800 border-b px-3 py-2.5 text-body">
+          <Identity node={node}>
+            {(provider, title) => (
+              <>
+                <KindBadge kind={node.type} provider={provider} />
+                <span className="flex-none text-micro text-ice/60 uppercase tracking-[0.08em]">
+                  {t.canvas.kinds[node.type]}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
+              </>
+            )}
+          </Identity>
+          <IconButton
+            label={t.canvas.focus.close}
             title={t.canvas.focus.closeTitle}
             onClick={() => setFocus(null)}
           >
             <CloseIcon className="size-4" />
-          </button>
+          </IconButton>
         </header>
         {node.type === "terminal" ? (
           <div className="lenz-term min-h-0 flex-1 bg-navy-950 p-3">
@@ -157,4 +169,17 @@ export function FocusView() {
       </section>
     </div>
   );
+}
+
+/** Logo y nombre de un nodo: en las terminales, los del agente que corre (como en el lienzo). */
+function Identity({
+  node,
+  children,
+}: {
+  node: ContentNode;
+  children: (provider: string | null, title: string) => ReactNode;
+}) {
+  const terminal = node.type === "terminal" ? node.data.sessionId : "";
+  const identity = useTerminalIdentity(terminal, titleOf(node));
+  return children(identity.provider, identity.title);
 }

@@ -1,5 +1,15 @@
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import {
+  memo,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { alertAttention } from "@/agents/alerts";
+import { sessionProvider } from "@/agents/session-provider";
 import { Toast } from "@/components/ui/Toast";
 import { Explorer } from "@/explorer/Explorer";
 import { FileEditor } from "@/explorer/FileEditor";
@@ -11,7 +21,7 @@ import { isShortcut } from "@/lib/use-shortcuts";
 import { Mascot } from "@/mascot/Mascot";
 import type { MascotAgent } from "@/mascot/mascot-mood";
 import { switchProject } from "@/projects/project-actions";
-import { projectOfSession } from "@/projects/project-sessions";
+import { projectOfSession, sessionsOfActiveProject } from "@/projects/project-sessions";
 import { projectForPath } from "@/projects/projects";
 import { useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
 import { useMascotStore } from "@/stores/mascot-store";
@@ -23,18 +33,22 @@ import { EmptyTerminal } from "./EmptyTerminal";
 import { type DropZone, leaves, paneRects, type Rect, splitters, zoneAt } from "./pane-layout";
 import { ResumeCard } from "./ResumeCard";
 import { DropPreview, pct, Splitters } from "./SplitOverlay";
-import { type StripTab, TabIcon, TerminalTabs } from "./TerminalTabs";
+import { TerminalSearch } from "./TerminalSearch";
+import { type StripTab, type TabBarHandlers, TabIcon, TerminalTabs } from "./TerminalTabs";
 import { TerminalView } from "./TerminalView";
 import { activeSession, visibleSessions } from "./tab-groups";
 import { insertIndex, sessionTitle, tabLabel } from "./tab-identity";
 import { tabStatus } from "./tab-status";
 import { attachTerminalExtras } from "./terminal-extras";
+import { attachSearch } from "./terminal-search";
 
 /** Alto de la barra de pestañas de cada panel (px); la terminal va debajo. */
 const STRIP_HEIGHT = 34;
 
 type Drag = {
-  sessionId: string;
+  /** Lo que se arrastra: una pestaña, o un grupo del navegador entero (su etiqueta). */
+  sessionId: string | null;
+  clusterId: string | null;
   title: string;
   provider: string | null;
   x: number;
@@ -54,6 +68,7 @@ const TERMINAL_ACTIONS: TerminalAction[] = [
   "terminalNext",
   "terminalPrevious",
   "terminalExplorer",
+  "terminalFind",
 ];
 
 /** Rectángulo de la terminal de un panel: el del panel menos su barra de pestañas. */
@@ -75,6 +90,108 @@ const bodyStyle = (r: Rect) => ({
 /** Hay un `<dialog>` abierto (p. ej. Ajustes) encima: la vista de atrás no reacciona a teclas. */
 const modalOpen = () => document.querySelector("dialog[open]") !== null;
 
+/** La mascota solo se redibuja si cambian sus agentes (ver `mascotAgents`). */
+const MemoMascot = memo(Mascot);
+
+/** Mismos valores en las mismas claves (para reusar objetos que no cambiaron). */
+function shallowEqual<T extends object>(a: T, b: T): boolean {
+  const ka = Object.keys(a) as (keyof T)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.is(a[k], b[k]));
+}
+
+/** Terminal que se está abriendo: su pestaña provisional, en el panel `groupId`. */
+type PendingTerminal = {
+  id: string;
+  /** Proyecto donde se pidió: en otro no se muestra. */
+  project: string;
+  groupId: string;
+  label: string;
+  provider: string | null;
+};
+
+/** Lo que hace el cuerpo de una sesión. Identidad estable: lo da la vista una sola vez. */
+type PaneHandlers = {
+  select: (sessionId: string) => void;
+  resume: (session: SessionInfo) => void;
+  exit: (session: SessionInfo, code: number | null) => void;
+  attention: (sessionId: string) => void;
+  userInput: (sessionId: string) => void;
+  closeSearch: () => void;
+};
+
+type SessionPaneProps = {
+  session: SessionInfo;
+  /** Rectángulo de su panel, si es la activa de uno; si no, va oculta. */
+  rect: Rect | undefined;
+  /** Su panel tiene el foco. */
+  focused: boolean;
+  /** Tiene la barra de búsqueda abierta. */
+  searching: boolean;
+  findSignal: number;
+  termFocus: number;
+  h: PaneHandlers;
+};
+
+/**
+ * El cuerpo de una sesión (su terminal). Memo: solo se vuelve a dibujar si cambia su sesión, su
+ * lugar o su foco, no por lo que pase en las demás.
+ */
+const SessionPane = memo(function SessionPane({
+  session: s,
+  rect,
+  focused,
+  searching,
+  findSignal,
+  termFocus,
+  h,
+}: SessionPaneProps) {
+  return (
+    <div
+      role="tabpanel"
+      aria-hidden={!rect}
+      // Las que no se ven van con `hidden` (display: none): xterm deja de dibujarlas,
+      // aunque sigan recibiendo salida. `TerminalView` ignora el tamaño 0.
+      className={`absolute ${rect ? "flex" : "hidden"}`}
+      style={rect ? bodyStyle(rect) : undefined}
+      onPointerDownCapture={() => {
+        if (!focused) h.select(s.id);
+      }}
+    >
+      {/* Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia,
+      portapapeles y avisos. Sin marco: la terminal ocupa todo el panel. */}
+      <div className="lenz-term relative min-h-0 min-w-0 flex-1 bg-navy-950 pt-3 pr-2 pb-1 pl-4">
+        {s.exited && s.conversation && (
+          <ResumeCard dormant={!!s.dormant} onResume={() => h.resume(s)} />
+        )}
+        {searching && rect && !s.dormant && (
+          <TerminalSearch sessionId={s.id} focusSignal={findSignal} onClose={h.closeSearch} />
+        )}
+        {!s.dormant && (
+          <TerminalView
+            sessionId={s.id}
+            gpu={rect !== undefined}
+            active={rect !== undefined && focused}
+            focusSignal={termFocus}
+            onExit={(code) => h.exit(s, code)}
+            onUserInput={() => h.userInput(s.id)}
+            onReady={(term) => {
+              const stopExtras = attachTerminalExtras(term, {
+                notify: showToast,
+                onAttention: () => h.attention(s.id),
+              });
+              const stopSearch = attachSearch(s.id, term);
+              return () => {
+                stopSearch();
+                stopExtras?.();
+              };
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+});
+
 export function TerminalScreen() {
   const messages = useT();
   const t = messages.terminal;
@@ -82,7 +199,6 @@ export function TerminalScreen() {
   const sessions = useSessionsStore((s) => s.sessions);
   const createSession = useSessionsStore((s) => s.create);
   const closeSession = useSessionsStore((s) => s.close);
-  const renameSession = useSessionsStore((s) => s.rename);
   const markExited = useSessionsStore((s) => s.markExited);
   const programTitles = useSessionsStore((s) => s.programTitles);
   const groups = useWorkspaceStore((s) => s.groups);
@@ -91,21 +207,36 @@ export function TerminalScreen() {
   const providers = useWorkspaceStore((s) => s.providers);
   const profiles = useSettingsStore((s) => s.settings.profiles);
   const [drag, setDrag] = useState<Drag | null>(null);
-  /** Se está abriendo una terminal: mientras, no se muestran los accesos de "sin terminales". */
-  const [opening, setOpening] = useState(false);
+  /**
+   * Terminales que se están abriendo: su pestaña aparece al instante (la shell puede tardar en
+   * arrancar). Solo viven aquí: no se guardan ni se ajustan a las sesiones del daemon.
+   */
+  const [pending, setPending] = useState<PendingTerminal[]>([]);
+  const pendingSeq = useRef(0);
+  const opening = pending.length > 0;
   const areaRef = useRef<HTMLDivElement>(null);
+  /** Sesión con la barra de búsqueda abierta (una a la vez: la de la pestaña activa). */
+  const [find, setFind] = useState<string | null>(null);
+  const [findSignal, setFindSignal] = useState(0);
+  /** Sube para devolverle el foco a la terminal activa (al cerrar la búsqueda). */
+  const [termFocus, setTermFocus] = useState(0);
+  // La búsqueda es de la pestaña activa del panel con el foco: si cambia, se cierra.
+  const findTarget = groups[focus]?.active ?? null;
+  useEffect(() => {
+    if (find && find !== findTarget) setFind(null);
+  }, [find, findTarget]);
   const workRef = useRef<HTMLDivElement>(null);
   const root = useExplorerRoot();
   const explorerOpen = useExplorerStore((s) => s.explorerOpen);
   const toggleExplorer = useExplorerStore((s) => s.toggleExplorer);
   const sidebarView = useExplorerStore((s) => s.sidebar);
-  const showSidebar = useExplorerStore((s) => s.showSidebar);
   const hasFiles = useExplorerStore((s) => s.files.length > 0);
   const editorRatio = useExplorerStore((s) => s.editorRatio);
   const setEditorRatio = useExplorerStore((s) => s.setEditorRatio);
   const mascotOn = useSettingsStore((s) => s.settings.mascot);
   const attention = useMascotStore((s) => s.attention);
   const loadStatus = useSessionsStore((s) => s.status);
+  const restoredAt = useWorkspaceStore((s) => s.restoredAt);
   const sessionsError = useSessionsStore((s) => s.error);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   const projects = useSettingsStore((s) => s.settings.projects);
@@ -113,6 +244,7 @@ export function TerminalScreen() {
   const assigned = useWorkspaceStore((s) => s.assigned);
   /** Proyecto que se está viendo (`""` si todavía no hay ninguno). */
   const projectKey = activeProject ?? "";
+  const pendingHere = pending.filter((x) => x.project === projectKey);
   /** Proyectos en los que ya se intentó abrir una terminal porque no tenían ninguna. */
   const autoOpened = useRef(new Set<string>());
   /**
@@ -131,10 +263,12 @@ export function TerminalScreen() {
   const projectSessions = sessions.filter((s) => (keyOf(s) ?? projectKey) === projectKey);
   const projectIds = projectSessions.map((s) => s.id).join(" ");
 
-  // Las pestañas del proyecto a la vista (al cambiar de proyecto, se cambian sus pestañas).
+  // Las pestañas del proyecto a la vista (al cambiar de proyecto, se cambian sus pestañas, y la
+  // primera vez se trae del daemon cómo las dejó el usuario). Espera los ajustes: antes no se sabe
+  // cuál es el proyecto.
   useEffect(() => {
-    useWorkspaceStore.getState().switchProject(projectKey);
-  }, [projectKey]);
+    if (settingsLoaded) useWorkspaceStore.getState().switchProject(projectKey);
+  }, [projectKey, settingsLoaded]);
 
   // Las sesiones fuera de todo proyecto quedan en el que se está viendo. Espera los ajustes
   // (ahí están los proyectos): antes, todas parecerían no tener proyecto.
@@ -158,11 +292,14 @@ export function TerminalScreen() {
     if (free.length > 0) useWorkspaceStore.getState().assign(free, projectKey);
   }, [sessions, projects, assigned, projectKey, settingsLoaded]);
 
-  // Las pestañas siguen a las sesiones vivas del daemon (las del proyecto a la vista).
+  // Las pestañas siguen a las sesiones vivas del daemon (las del proyecto a la vista). Hasta tener
+  // la lista del daemon no se ajusta nada: si no, la vista guardada se quedaría sin pestañas.
+  // También al llegar la vista guardada (`restoredAt`): se van las que ya no existen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `projectIds` resume la lista.
   useEffect(() => {
+    if (loadStatus !== "ready") return;
     useWorkspaceStore.getState().syncTabs(projectIds ? projectIds.split(" ") : []);
-  }, [projectIds, projectKey]);
+  }, [projectIds, projectKey, loadStatus, restoredAt]);
 
   useEffect(() => {
     const ids = sessions.map((s) => s.id);
@@ -174,14 +311,9 @@ export function TerminalScreen() {
   const label = (s: SessionInfo) =>
     tabLabel(sessionTitle(s, programTitles[s.id]), sessions.indexOf(s), t.untitled);
   /** Agente de la sesión: el que se eligió al abrirla, o el perfil con ese nombre. */
-  const providerOf = (s: SessionInfo) =>
-    providers[s.id] ??
-    // Escrito a mano en la shell: lo dicen los hooks del agente.
-    s.agent ??
-    profiles.find((p) => p.name.trim() === s.title.trim())?.provider ??
-    null;
+  const providerOf = (s: SessionInfo) => sessionProvider(s, providers, profiles);
 
-  const rects = paneRects(layout);
+  const rects = useMemo(() => paneRects(layout), [layout]);
   const split = leaves(layout).length > 1;
   const activeId = groups[focus]?.active ?? null;
   /** Panel de cada sesión. */
@@ -227,12 +359,22 @@ export function TerminalScreen() {
     });
   };
 
-  const mascotAgents: MascotAgent[] = sessions.flatMap((s) => {
+  const nextAgents: MascotAgent[] = sessions.flatMap((s) => {
     const since = attention[s.id];
     return since === undefined
       ? []
       : [{ sessionId: s.id, name: label(s), state: "waiting", since }];
   });
+  // La misma lista mientras no cambie: así la mascota no se redibuja con cada evento.
+  const agentsRef = useRef<MascotAgent[]>([]);
+  const prevAgents = agentsRef.current;
+  if (
+    nextAgents.length !== prevAgents.length ||
+    nextAgents.some((a, i) => !shallowEqual(a, prevAgents[i] as MascotAgent))
+  ) {
+    agentsRef.current = nextAgents;
+  }
+  const mascotAgents = agentsRef.current;
 
   /**
    * Abre una terminal en el panel `groupId` (la shell, o el agente de `launch`), en la carpeta del
@@ -241,14 +383,32 @@ export function TerminalScreen() {
   const open = async (groupId: string, launch?: LaunchSpec, provider?: string, zone?: DropZone) => {
     const store = useWorkspaceStore.getState();
     store.focusGroup(groupId);
-    setOpening(true);
-    const session = await createSession(launch, root).finally(() => setOpening(false));
-    if (!session) return;
-    // Sin esperar al efecto: así la pestaña ya está en el panel cuando se elige. La sesión nueva
-    // arranca en la carpeta del proyecto, así que es suya.
-    store.syncTabs([...projectSessions.map((s) => s.id), session.id]);
+    const project = projectKey;
+    // La pestaña provisional, al final del panel: la real entra en el mismo lugar.
+    const id = `pending-${++pendingSeq.current}`;
+    const name = launch?.title?.trim() || t.untitled(sessions.length + pending.length + 1);
+    setPending((list) => [
+      ...list,
+      { id, project, groupId, label: name, provider: provider ?? null },
+    ]);
+    const session = await createSession(launch, root);
+    // En el mismo cuadro: sale la provisional y entra la real (sin parpadeo).
+    setPending((list) => list.filter((x) => x.id !== id));
+    if (!session) {
+      showToast(t.openFailed);
+      return;
+    }
     if (provider) store.setProvider(session.id, provider);
     if (!launch) untouched.current.add(session.id);
+    // Es del proyecto donde se abrió (aunque arranque en otra carpeta, como un agente con la suya).
+    store.assign([session.id], project);
+    // Si mientras tanto se cambió de proyecto, no se toca el que está a la vista: la pestaña
+    // aparece al volver (al ajustarse a las sesiones vivas).
+    if (useWorkspaceStore.getState().project !== project) return;
+    // Sin esperar al efecto: así la pestaña ya está en el panel cuando se elige. Con la lista de
+    // ahora, no la de antes de abrir: entretanto pudieron llegar otras (p. ej. las que no tenían
+    // proyecto pasan al primero que se abre).
+    store.syncTabs(sessionsOfActiveProject(useSessionsStore.getState().sessions).map((s) => s.id));
     if (zone) store.splitWithTab(session.id, groupId, zone);
     else store.selectTab(session.id);
   };
@@ -314,20 +474,22 @@ export function TerminalScreen() {
     const gid = groupBySession.get(old.id) ?? store.focus;
     const index = store.groups[gid]?.tabs.indexOf(old.id) ?? -1;
     store.focusGroup(gid);
-    const session = await createSession(
-      { command: ["claude", "--resume", old.conversation], cwd: old.cwd },
-      old.cwd,
-    );
+    closing.current.add(old.id);
+    untouched.current.delete(old.id);
+    // El store cambia la vieja por la nueva en un solo paso (y lo anota en `replacedBy`), así el
+    // lienzo pasa el nodo a la nueva en vez de crear otro. También la renombra y cierra la vieja.
+    const session = await useSessionsStore.getState().resume(old);
     if (!session) {
+      closing.current.delete(old.id);
       showToast(t.resume.failed);
       return;
     }
-    store.syncTabs([...projectSessions.map((s) => s.id), session.id]);
+    // La vieja ya salió de `sessions`: quitarla y sumar la nueva en el mismo paso deja la nueva en
+    // el panel `gid` (no se vacía ni se cierra) y `index` vuelve a ser el lugar de la vieja.
+    store.syncTabs([...projectSessions.map((s) => s.id).filter((id) => id !== old.id), session.id]);
     store.setProvider(session.id, "claude");
     if (index >= 0) store.moveTab(session.id, gid, index);
     store.selectTab(session.id);
-    if (old.renamed) void renameSession(session.id, old.title);
-    close(old.id);
   };
 
   const actions: Record<TerminalAction, () => void> = {
@@ -339,6 +501,13 @@ export function TerminalScreen() {
     terminalNext: () => useWorkspaceStore.getState().cycleTab(1),
     terminalPrevious: () => useWorkspaceStore.getState().cycleTab(-1),
     terminalExplorer: toggleExplorer,
+    terminalFind: () => {
+      const id = activeSession(useWorkspaceStore.getState());
+      const session = sessions.find((x) => x.id === id);
+      if (!id || !session || session.dormant) return;
+      setFind(id);
+      setFindSignal((n) => n + 1);
+    },
   };
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
@@ -349,6 +518,16 @@ export function TerminalScreen() {
       if (modalOpen()) return;
       const action = TERMINAL_ACTIONS.find((a) => isShortcut(e, a));
       if (!action) return;
+      // Buscar es de la terminal: en el editor de archivos, `Mod+F` es la búsqueda del editor.
+      const at = document.activeElement;
+      if (
+        action === "terminalFind" &&
+        at &&
+        at !== document.body &&
+        !areaRef.current?.contains(at)
+      ) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       actionsRef.current[action]();
@@ -418,10 +597,27 @@ export function TerminalScreen() {
   };
 
   const startTabDrag = (e: ReactPointerEvent, sessionId: string) => {
-    if (e.button !== 0) return;
     const session = byId.get(sessionId);
-    const title = session ? label(session) : "";
-    const provider = session ? providerOf(session) : null;
+    startDrag(e, {
+      sessionId,
+      clusterId: null,
+      title: session ? label(session) : "",
+      provider: session ? providerOf(session) : null,
+    });
+  };
+
+  const startClusterDrag = (e: ReactPointerEvent, clusterId: string) => {
+    const cluster = useWorkspaceStore.getState().clusters[clusterId];
+    if (!cluster) return;
+    const title = cluster.name.trim() || t.groups.unnamed;
+    startDrag(e, { sessionId: null, clusterId, title, provider: null });
+  };
+
+  const startDrag = (
+    e: ReactPointerEvent,
+    what: Pick<Drag, "sessionId" | "clusterId" | "title" | "provider">,
+  ) => {
+    if (e.button !== 0) return;
     const sx = e.clientX;
     const sy = e.clientY;
     let started = false;
@@ -430,9 +626,7 @@ export function TerminalScreen() {
       if (!started) document.body.classList.add("lenz-dragging");
       started = true;
       setDrag({
-        sessionId,
-        title,
-        provider,
+        ...what,
         x: ev.clientX,
         y: ev.clientY,
         ...hitTest(ev.clientX, ev.clientY),
@@ -445,11 +639,24 @@ export function TerminalScreen() {
       if (!started) return;
       document.body.classList.remove("lenz-dragging");
       setDrag(null);
+      // El clic que sigue a soltar no cuenta (si no, la etiqueta del grupo se contraería).
+      const swallow = (click: MouseEvent) => {
+        click.stopPropagation();
+        click.preventDefault();
+      };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
       if (ev.type !== "pointerup") return;
       const { target, zone, reorder } = hitTest(ev.clientX, ev.clientY);
       const store = useWorkspaceStore.getState();
-      if (reorder) store.moveTab(sessionId, reorder.group, reorder.index);
-      else if (target && zone) store.splitWithTab(sessionId, target, zone);
+      const { sessionId, clusterId } = what;
+      if (clusterId) {
+        if (reorder) store.moveCluster(clusterId, reorder.group, reorder.index);
+        else if (target && zone) store.splitWithCluster(clusterId, target, zone);
+      } else if (sessionId) {
+        if (reorder) store.moveTab(sessionId, reorder.group, reorder.index);
+        else if (target && zone) store.splitWithTab(sessionId, target, zone);
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
@@ -459,24 +666,105 @@ export function TerminalScreen() {
   // Los botones del explorador y de git van en el panel de arriba a la izquierda.
   const cornerGroup = [...rects].find(([, r]) => r.x === 0 && r.y === 0)?.[0] ?? null;
 
-  const tabsOf = (groupId: string): StripTab[] =>
-    (groups[groupId]?.tabs ?? []).flatMap((id) => {
+  // Se reusan los objetos que no cambiaron: `TerminalTabs` y `Tab` (memo) solo se redibujan si
+  // cambia lo suyo (un título nuevo de otra pestaña no los toca).
+  const tabCache = useRef(new Map<string, StripTab>());
+  const barCache = useRef(new Map<string, StripTab[]>());
+  const stripTab = (s: SessionInfo): StripTab => {
+    const next: StripTab = {
+      sessionId: s.id,
+      label: label(s),
+      title: s.title,
+      cwd: s.cwd,
+      exited: s.exited,
+      exitCode: s.exitCode,
+      provider: providerOf(s),
+      status: tabStatus(s),
+    };
+    const prev = tabCache.current.get(s.id);
+    if (prev && shallowEqual(prev, next)) return prev;
+    tabCache.current.set(s.id, next);
+    return next;
+  };
+  const tabsOf = (groupId: string): StripTab[] => {
+    const next = (groups[groupId]?.tabs ?? []).flatMap((id) => {
       const s = byId.get(id);
-      return s
-        ? [
-            {
-              sessionId: s.id,
-              label: label(s),
-              title: s.title,
-              cwd: s.cwd,
-              exited: s.exited,
-              exitCode: s.exitCode,
-              provider: providerOf(s),
-              status: tabStatus(s),
-            },
-          ]
-        : [];
+      return s ? [stripTab(s)] : [];
     });
+    const prev = barCache.current.get(groupId);
+    if (prev && prev.length === next.length && prev.every((x, i) => x === next[i])) return prev;
+    barCache.current.set(groupId, next);
+    return next;
+  };
+
+  /** La provisional más nueva del panel (es la que se ve mientras se abre). */
+  const pendingIn = (groupId: string) => pendingHere.filter((x) => x.groupId === groupId).at(-1);
+  const withPending = (groupId: string, tabs: StripTab[]): StripTab[] => {
+    const mine = pendingHere.filter((x) => x.groupId === groupId);
+    if (mine.length === 0) return tabs;
+    return [
+      ...tabs,
+      ...mine.map((x) => ({
+        sessionId: x.id,
+        label: x.label,
+        title: x.label,
+        cwd: root ?? "",
+        exited: false,
+        exitCode: null,
+        provider: x.provider,
+        status: null,
+        pending: true,
+      })),
+    ];
+  };
+
+  // Lo que se pasa a los hijos memo: siempre las mismas funciones, que llaman a la versión de
+  // este render (así no se redibujan solo porque las funciones de aquí son nuevas).
+  const latest = useRef({
+    open,
+    close,
+    resume,
+    onExit,
+    onAttention,
+    startTabDrag,
+    startClusterDrag,
+  });
+  latest.current = { open, close, resume, onExit, onAttention, startTabDrag, startClusterDrag };
+  const barHandlers = useMemo<TabBarHandlers>(
+    () => ({
+      select: (id) => useWorkspaceStore.getState().selectTab(id),
+      close: (id) => latest.current.close(id),
+      rename: (id, title) => void useSessionsStore.getState().rename(id, title),
+      newTerminal: (gid, launch, provider) => void latest.current.open(gid, launch, provider),
+      split: (gid, zone) => void latest.current.open(gid, undefined, undefined, zone),
+      merge: (gid) => useWorkspaceStore.getState().mergeGroup(gid),
+      showSidebar: (view) => useExplorerStore.getState().showSidebar(view),
+      tabPointerDown: (e, id) => latest.current.startTabDrag(e, id),
+      clusterPointerDown: (e, id) => latest.current.startClusterDrag(e, id),
+    }),
+    [],
+  );
+  const paneHandlers = useMemo<PaneHandlers>(
+    () => ({
+      select: (id) => useWorkspaceStore.getState().selectTab(id),
+      resume: (session) => void latest.current.resume(session),
+      exit: (session, code) => latest.current.onExit(session, code),
+      attention: (id) => latest.current.onAttention(id),
+      userInput: (id) => untouched.current.delete(id),
+      closeSearch: () => {
+        setFind(null);
+        setTermFocus((n) => n + 1);
+      },
+    }),
+    [],
+  );
+  const goToRef = useRef(goTo);
+  goToRef.current = goTo;
+  const mascotGoTo = useCallback((id: string) => goToRef.current(id), []);
+  const mascotNew = useCallback(
+    () => void latest.current.open(useWorkspaceStore.getState().focus),
+    [],
+  );
 
   return (
     <div className="flex h-full min-h-0 bg-navy-950">
@@ -506,7 +794,7 @@ export function TerminalScreen() {
           </>
         )}
         <div ref={areaRef} className="relative min-h-0 min-w-0 flex-1">
-          {projectSessions.length === 0 ? (
+          {projectSessions.length === 0 && pendingHere.length === 0 ? (
             // Mientras se abre la primera terminal del proyecto no se muestra nada (evita un parpadeo).
             (!hasBackend() || (!opening && autoOpened.current.has(projectKey))) && (
               <EmptyTerminal
@@ -527,25 +815,16 @@ export function TerminalScreen() {
                   >
                     <TerminalTabs
                       groupId={groupId}
-                      tabs={tabsOf(groupId)}
-                      activeId={group?.active ?? null}
+                      tabs={withPending(groupId, tabsOf(groupId))}
+                      activeId={pendingIn(groupId)?.id ?? group?.active ?? null}
                       focused={!split || groupId === focus}
-                      onSelect={(id) => useWorkspaceStore.getState().selectTab(id)}
-                      onClose={close}
-                      onRename={(id, title) => void renameSession(id, title)}
-                      onNew={(launch, provider) => void open(groupId, launch, provider)}
-                      onSplitRight={() => void open(groupId, undefined, undefined, "right")}
-                      onSplitDown={() => void open(groupId, undefined, undefined, "bottom")}
-                      onMerge={
-                        split ? () => useWorkspaceStore.getState().mergeGroup(groupId) : null
+                      handlers={barHandlers}
+                      canMerge={split}
+                      sidebarView={
+                        groupId === cornerGroup ? (explorerOpen ? sidebarView : null) : undefined
                       }
-                      sidebar={
-                        groupId === cornerGroup
-                          ? { view: explorerOpen ? sidebarView : null, onShow: showSidebar }
-                          : null
-                      }
-                      onTabPointerDown={startTabDrag}
                       draggingId={drag?.sessionId ?? null}
+                      draggingClusterId={drag?.clusterId ?? null}
                       dropIndex={drag?.reorder?.group === groupId ? drag.reorder.index : null}
                     />
                   </div>
@@ -555,47 +834,40 @@ export function TerminalScreen() {
               {sessions.map((s) => {
                 const gid = groupBySession.get(s.id);
                 const rect = gid && groups[gid]?.active === s.id ? rects.get(gid) : undefined;
-                const isFocused = gid === focus;
+                const searching = find === s.id;
                 return (
-                  <div
+                  <SessionPane
                     key={s.id}
-                    role="tabpanel"
-                    aria-hidden={!rect}
-                    // Las que no se ven van con `hidden` (display: none): xterm deja de dibujarlas,
-                    // aunque sigan recibiendo salida. `TerminalView` ignora el tamaño 0.
-                    className={`absolute ${rect ? "flex" : "hidden"}`}
-                    style={rect ? bodyStyle(rect) : undefined}
-                    onPointerDownCapture={() => {
-                      if (!isFocused) {
-                        useWorkspaceStore.getState().selectTab(s.id);
-                      }
-                    }}
-                  >
-                    {/* Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia,
-                    portapapeles y avisos. Sin marco: la terminal ocupa todo el panel. */}
-                    <div className="lenz-term relative min-h-0 min-w-0 flex-1 bg-navy-950 pt-3 pr-2 pb-1 pl-4">
-                      {s.exited && s.conversation && (
-                        <ResumeCard dormant={!!s.dormant} onResume={() => void resume(s)} />
-                      )}
-                      {!s.dormant && (
-                        <TerminalView
-                          sessionId={s.id}
-                          gpu={rect !== undefined}
-                          active={rect !== undefined && isFocused}
-                          onExit={(code) => onExit(s, code)}
-                          onUserInput={() => untouched.current.delete(s.id)}
-                          onReady={(term) =>
-                            attachTerminalExtras(term, {
-                              notify: showToast,
-                              onAttention: () => onAttention(s.id),
-                            })
-                          }
-                        />
-                      )}
-                    </div>
-                  </div>
+                    session={s}
+                    rect={rect}
+                    // Solo importa en la que se ve (las ocultas no reciben clics ni foco).
+                    focused={rect !== undefined && gid === focus}
+                    searching={searching}
+                    findSignal={searching ? findSignal : 0}
+                    termFocus={termFocus}
+                    h={paneHandlers}
+                  />
                 );
               })}
+
+              {[...rects].map(([groupId, rect]) =>
+                pendingIn(groupId) ? (
+                  <div
+                    key={`pending-${groupId}`}
+                    aria-hidden
+                    className="absolute z-[5] grid place-items-center bg-navy-950"
+                    style={bodyStyle(rect)}
+                  >
+                    <span className="flex items-center gap-2 text-ice/60 text-small">
+                      <LoaderCircle
+                        strokeWidth={2.25}
+                        className="size-4 animate-spin motion-reduce:animate-none"
+                      />
+                      {t.opening}
+                    </span>
+                  </div>
+                ) : null,
+              )}
 
               {split && (
                 <Splitters
@@ -618,11 +890,7 @@ export function TerminalScreen() {
               )}
 
               {mascotOn && (
-                <Mascot
-                  agents={mascotAgents}
-                  onGoTo={goTo}
-                  onNewTerminal={() => void open(focus)}
-                />
+                <MemoMascot agents={mascotAgents} onGoTo={mascotGoTo} onNewTerminal={mascotNew} />
               )}
             </>
           )}

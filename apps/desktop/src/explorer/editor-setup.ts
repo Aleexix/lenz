@@ -9,22 +9,30 @@ import { bracketColors } from "./bracket-colors";
 import { htmlTagColors } from "./html-tags";
 import { createSearchWidget, openReplace } from "./search-widget";
 
-/** Colores de marca (styles.css). CodeMirror necesita valores literales. */
+/**
+ * Colores del editor: tokens del tema (`styles.css`), así sigue al tema, al acento y al modo claro.
+ * Los de resaltado (`--syn-*`) tienen su versión para fondo claro en `styles.css`.
+ */
 const C = {
-  bg: "#050b22",
-  panel: "#0d1a45",
-  line: "#1a2f6e",
-  blue: "#5b9bff",
-  blueDeep: "#2f6bf0",
-  ice: "#eef3fd",
-  muted: "#8fa3cf",
-  green: "#7ee0b0",
-  amber: "#f5c46b",
-  orange: "#ff9e64",
-  pink: "#f59ac0",
-  violet: "#b9a4ff",
-  cyan: "#6ee6ff",
+  bg: "var(--color-navy-975)",
+  panel: "var(--color-navy-900)",
+  line: "var(--color-navy-800)",
+  blue: "var(--color-electric-400)",
+  blueDeep: "var(--color-electric-600)",
+  ice: "var(--color-ice)",
+  muted: "var(--syn-muted)",
+  green: "var(--syn-green)",
+  amber: "var(--syn-amber)",
+  orange: "var(--syn-orange)",
+  pink: "var(--syn-pink)",
+  violet: "var(--syn-violet)",
+  cyan: "var(--syn-cyan)",
+  attr: "var(--syn-attr)",
+  invalid: "var(--color-err)",
 };
+
+/** `color` con `pct` % de opacidad (los tokens son variables CSS: no se les puede sumar `55`). */
+const alpha = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 
 /**
  * Interfaz del editor. El fondo es transparente (se ven los tiburones de `TerminalBackdrop`);
@@ -47,22 +55,28 @@ const theme = EditorView.theme(
     ".cm-gutterElement": { padding: "0 10px 0 14px !important" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: C.blue, borderLeftWidth: "2px" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-      backgroundColor: `${C.blueDeep}55 !important`,
+      backgroundColor: `${alpha(C.blueDeep, 33)} !important`,
     },
-    ".cm-activeLine": { backgroundColor: `${C.panel}55` },
+    ".cm-activeLine": { backgroundColor: `${alpha(C.panel, 33)}` },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: C.blue },
     ".cm-gutters": {
       backgroundColor: "transparent",
-      color: `${C.muted}88`,
+      color: `${alpha(C.muted, 53)}`,
       border: "none",
       borderRight: "none",
     },
     ".cm-foldPlaceholder": { backgroundColor: C.panel, border: "none", color: C.muted },
-    ".cm-selectionMatch": { backgroundColor: `${C.blue}22` },
-    ".cm-matchingBracket": { backgroundColor: `${C.blue}33`, outline: `1px solid ${C.blue}88` },
-    ".cm-searchMatch": { backgroundColor: `${C.amber}30`, outline: `1px solid ${C.amber}55` },
+    ".cm-selectionMatch": { backgroundColor: `${alpha(C.blue, 13)}` },
+    ".cm-matchingBracket": {
+      backgroundColor: `${alpha(C.blue, 20)}`,
+      outline: `1px solid ${alpha(C.blue, 53)}`,
+    },
+    ".cm-searchMatch": {
+      backgroundColor: `${alpha(C.amber, 19)}`,
+      outline: `1px solid ${alpha(C.amber, 33)}`,
+    },
     ".cm-searchMatch.cm-searchMatch-selected": {
-      backgroundColor: `${C.amber}88`,
+      backgroundColor: `${alpha(C.amber, 53)}`,
       outline: `1px solid ${C.amber}`,
     },
     // El panel de búsqueda flota arriba a la derecha, como en VS Code.
@@ -89,10 +103,10 @@ const theme = EditorView.theme(
     ".lenz-tag-custom, .lenz-tag-custom *": { color: `${C.orange} !important` },
     ".lenz-tag-other, .lenz-tag-other *": { color: `${C.violet} !important` },
     // Paréntesis de colores por nivel.
-    ".lenz-bracket-0": { color: "#ffd166" },
-    ".lenz-bracket-1": { color: "#ff7ab6" },
+    ".lenz-bracket-0": { color: "var(--syn-bracket-0)" },
+    ".lenz-bracket-1": { color: "var(--syn-bracket-1)" },
     ".lenz-bracket-2": { color: C.cyan },
-    ".lenz-bracket-3": { color: "#9be564" },
+    ".lenz-bracket-3": { color: "var(--syn-bracket-3)" },
   },
   { dark: true },
 );
@@ -119,8 +133,8 @@ const highlight = HighlightStyle.define([
   { tag: [t.tagName], color: C.blue },
   { tag: [t.documentMeta, t.processingInstruction], color: C.violet, fontWeight: "bold" },
   { tag: [t.character], color: C.cyan },
-  { tag: [t.angleBracket], color: `${C.muted}cc` },
-  { tag: [t.attributeName], color: "#c3a6ff" },
+  { tag: [t.angleBracket], color: `${alpha(C.muted, 80)}` },
+  { tag: [t.attributeName], color: C.attr },
   { tag: [t.attributeValue], color: C.green },
   { tag: [t.propertyName], color: C.cyan },
   { tag: [t.operator, t.compareOperator, t.logicOperator], color: C.pink },
@@ -128,7 +142,7 @@ const highlight = HighlightStyle.define([
   { tag: [t.link, t.url], color: C.green, textDecoration: "underline" },
   { tag: [t.emphasis], fontStyle: "italic" },
   { tag: [t.strong], fontWeight: "bold" },
-  { tag: [t.invalid], color: "#ff6b6b" },
+  { tag: [t.invalid], color: C.invalid },
 ]);
 
 /** Textos de CodeMirror en español (ir a línea, plegado, avisos de reemplazo). */
@@ -175,9 +189,9 @@ export function lenzEditorExtensions(handlers: EditorHandlers, wrap: boolean): E
       highlightActiveBlock: true,
       colors: {
         light: C.line,
-        dark: `${C.line}cc`,
+        dark: `${alpha(C.line, 80)}`,
         activeLight: C.blue,
-        activeDark: `${C.blue}99`,
+        activeDark: `${alpha(C.blue, 60)}`,
       },
     }),
     wrapCompartment.of(wrapExtension(wrap)),

@@ -16,6 +16,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_canvas.sql"),
     include_str!("../migrations/0002_settings.sql"),
     include_str!("../migrations/0003_resumable_sessions.sql"),
+    include_str!("../migrations/0004_workspace.sql"),
 ];
 
 /// Por ahora hay un solo documento de ajustes.
@@ -73,6 +74,28 @@ impl Storage {
         let now = now_ms();
         self.conn.lock().unwrap().execute(
             "INSERT INTO canvas (id, document, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at",
+            params![id, document, now],
+        )?;
+        Ok(())
+    }
+
+    /// Vista Terminal del proyecto `id` (paneles, orden de las pestañas y grupos).
+    pub fn load_workspace(&self, id: &str) -> anyhow::Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT document FROM workspace WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn save_workspace(&self, id: &str, document: &str) -> anyhow::Result<()> {
+        let now = now_ms();
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO workspace (id, document, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(id) DO UPDATE SET document = excluded.document, updated_at = excluded.updated_at",
             params![id, document, now],
         )?;
@@ -205,6 +228,25 @@ mod tests {
 
         storage.delete_resumable(&info.id).unwrap();
         assert!(storage.load_resumable().unwrap().is_empty());
+    }
+
+    #[test]
+    fn workspace_roundtrip() {
+        let storage = Storage::in_memory().unwrap();
+        assert_eq!(storage.load_workspace("p-1").unwrap(), None);
+        storage.save_workspace("p-1", r#"{"v":1}"#).unwrap();
+        storage.save_workspace("p-1", r#"{"v":2}"#).unwrap();
+        storage.save_workspace("", r#"{"v":3}"#).unwrap();
+        assert_eq!(
+            storage.load_workspace("p-1").unwrap().as_deref(),
+            Some(r#"{"v":2}"#)
+        );
+        assert_eq!(
+            storage.load_workspace("").unwrap().as_deref(),
+            Some(r#"{"v":3}"#)
+        );
+        // No se mezcla con el lienzo del mismo proyecto.
+        assert_eq!(storage.load_canvas("p-1").unwrap(), None);
     }
 
     #[test]

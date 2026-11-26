@@ -301,7 +301,19 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
             return;
         }
         Event::Output { session, bytes } => (session, tagged(TAG_OUTPUT, &bytes)),
-        Event::Snapshot { session, bytes } => (session, tagged(TAG_SNAPSHOT, &bytes)),
+        // Snapshot: `[1, cols u16 BE, rows u16 BE, ...bytes]`.
+        Event::Snapshot {
+            session,
+            cols,
+            rows,
+            bytes,
+        } => {
+            let mut body = Vec::with_capacity(4 + bytes.len());
+            body.extend_from_slice(&cols.to_be_bytes());
+            body.extend_from_slice(&rows.to_be_bytes());
+            body.extend_from_slice(&bytes);
+            (session, tagged(TAG_SNAPSHOT, &body))
+        }
         Event::Exited { session, exit_code } => {
             let code = exit_code.map(i32::to_be_bytes);
             (

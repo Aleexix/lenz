@@ -280,6 +280,34 @@ async fn sessions_survive_client_disconnect() {
         }
     );
 
+    // La vista Terminal de un proyecto se guarda aparte del lienzo.
+    let workspace = r#"{"version":1,"groups":{}}"#.to_string();
+    assert_eq!(
+        client
+            .call(
+                Request::SaveWorkspace {
+                    workspace: "p-1".into(),
+                    document: workspace.clone()
+                },
+                &mut events
+            )
+            .await,
+        Response::Ok
+    );
+    assert_eq!(
+        client
+            .call(
+                Request::LoadWorkspace {
+                    workspace: "p-1".into()
+                },
+                &mut events
+            )
+            .await,
+        Response::Workspace {
+            document: Some(workspace)
+        }
+    );
+
     // La imagen de fondo del lienzo se guarda, vuelve igual y se puede quitar.
     assert_eq!(
         client

@@ -60,7 +60,7 @@ function SwitchButton({
       aria-pressed={on}
       title={`${label} (${shortcut})`}
       onClick={() => onSelect(item.id)}
-      className={`relative z-[1] flex h-[26px] min-w-[104px] cursor-pointer items-center justify-center gap-[7px] rounded-[7px] border-0 bg-transparent px-3 font-medium text-[12.5px] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${on ? "text-ice" : "text-ice/45 hover:text-ice/80"}`}
+      className={`relative z-[1] flex h-[26px] min-w-[104px] cursor-pointer items-center justify-center gap-[7px] rounded-[7px] border-0 bg-transparent px-3 font-medium text-body transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${on ? "text-ice" : "text-ice/60 hover:text-ice/85"}`}
     >
       {item.icon}
       {label}

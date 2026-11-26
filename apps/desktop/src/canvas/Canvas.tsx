@@ -1,4 +1,6 @@
 import {
+  applyEdgeChanges,
+  applyNodeChanges,
   Background,
   BackgroundVariant,
   ConnectionLineType,
@@ -17,7 +19,12 @@ import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut } from "@/lib/use-shortcuts";
 import { resolveAppearance } from "@/settings/apply-appearance";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
-import { nodeSize, useCanvasStore } from "@/stores/canvas-store";
+import {
+  nodeSize,
+  registerChangeAppliers,
+  resumeTerminal,
+  useCanvasStore,
+} from "@/stores/canvas-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import "./canvas.css";
 import { Toast } from "@/components/ui/Toast";
@@ -48,9 +55,14 @@ export function Canvas() {
 /** Marco de un grupo sin los nodos que se arrastran (para saber si el puntero está encima). */
 type SquadFrame = { id: string; x: number; y: number; width: number; height: number };
 
+// El store aplica los cambios de React Flow con sus funciones (ver registerChangeAppliers).
+registerChangeAppliers({ nodes: applyNodeChanges, edges: applyEdgeChanges });
+
 const DROP_MARGIN = 30;
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 1.5;
+/** Quietud tras el último movimiento para dar el gesto por terminado y dejar la vista nítida. */
+const SETTLE_MS = 200;
 
 /** ¿El evento viene de un campo de texto o de una terminal? Entonces no es un atajo. */
 const isTyping = (target: EventTarget | null) =>
@@ -104,8 +116,12 @@ function FlowCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [connecting, setConnecting] = useState(false);
   const frames = useRef<SquadFrame[]>([]);
-  /** Zoom al empezar a mover la vista (ver crispViewport). */
-  const moveFromZoom = useRef(1);
+  /** Zoom al empezar el gesto (ver crispViewport); `null` mientras la vista está quieta. */
+  const gestureFromZoom = useRef<number | null>(null);
+  /** Ajuste nítido pendiente: corre cuando el gesto lleva un rato quieto. */
+  const settleTimer = useRef<number | undefined>(undefined);
+  /** Última posición del cursor dentro del lienzo, en píxeles del contenedor. */
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const dropTarget = useRef<string | null>(null);
 
   /** Centro visible del lienzo, en coordenadas del lienzo. */
@@ -149,6 +165,47 @@ function FlowCanvas() {
     return () => el.removeEventListener("wheel", onWheel, { capture: true });
   }, [getViewport, moveViewport]);
 
+  // Dónde está el cursor: ahí se ancla el ajuste nítido, para que el punto que se mira no salte.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const track = (e: PointerEvent | WheelEvent) => {
+      const rect = el.getBoundingClientRect();
+      lastPointer.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
+    const forget = () => {
+      lastPointer.current = null;
+    };
+    el.addEventListener("pointermove", track, { passive: true });
+    el.addEventListener("wheel", track, { capture: true, passive: true });
+    el.addEventListener("pointerleave", forget);
+    return () => {
+      el.removeEventListener("pointermove", track);
+      el.removeEventListener("wheel", track, { capture: true });
+      el.removeEventListener("pointerleave", forget);
+      window.clearTimeout(settleTimer.current);
+    };
+  }, []);
+
+  /**
+   * Deja la vista nítida cuando el gesto terminó de verdad. React Flow avisa `onMoveEnd` entre
+   * tandas de la rueda o del trackpad (y en cada paso de nuestro zoom sobre terminales): ajustar
+   * ahí hacía saltar la vista al 100 % en medio del gesto.
+   */
+  const settleViewport = useCallback(() => {
+    const vp = getViewport();
+    const fromZoom = gestureFromZoom.current ?? vp.zoom;
+    gestureFromZoom.current = null;
+    const rect = containerRef.current?.getBoundingClientRect();
+    const anchor =
+      lastPointer.current ?? (rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 0, y: 0 });
+    const crisp = crispViewport(vp, anchor, window.devicePixelRatio || 1, fromZoom);
+    if (crisp.x !== vp.x || crisp.y !== vp.y || crisp.zoom !== vp.zoom) {
+      void moveViewport(crisp);
+    }
+    setViewport(crisp);
+  }, [getViewport, moveViewport, setViewport]);
+
   // Atajos de una tecla (sin modificadores) mientras no se escribe en ningún lado.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -168,6 +225,15 @@ function FlowCanvas() {
         // Mod+Y rehace también, como en Windows.
         e.preventDefault();
         redo();
+      } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && !hasMod(e)) {
+        // Enter reanuda la terminal seleccionada si es una conversación que ya no corre (lo
+        // anuncia su tarjeta), igual que en la vista Terminal.
+        const picked = useCanvasStore.getState().nodes.filter((n) => n.selected);
+        const [only] = picked;
+        if (picked.length !== 1 || only?.type !== "terminal") return;
+        if (!only.data.exited || !only.data.conversation) return;
+        e.preventDefault();
+        void resumeTerminal(only.data.sessionId);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -269,6 +335,8 @@ function FlowCanvas() {
             // Doble clic en la barra de título de un nodo: modo foco.
             const target = e.target as HTMLElement;
             if (!isContent(node) || target.closest("button, input, textarea")) return;
+            // Una dormida no tiene proceso que mostrar en grande: se reanuda desde su tarjeta.
+            if (node.type === "terminal" && node.data.dormant) return;
             if (target.closest(".node-drag-handle")) setFocus(node.id);
           }}
           onPaneClick={(e) => {
@@ -281,22 +349,13 @@ function FlowCanvas() {
             openMenu({ clientX: e.clientX, clientY: e.clientY, place: { kind: "point", ...p } });
           }}
           onMoveStart={(_e, vp) => {
-            moveFromZoom.current = vp.zoom;
+            // Una tanda nueva del mismo gesto: se cancela el ajuste y se conserva el zoom inicial.
+            window.clearTimeout(settleTimer.current);
+            gestureFromZoom.current ??= vp.zoom;
           }}
-          onMoveEnd={(_e, vp) => {
-            // Al soltar, la vista queda nítida (ver crispViewport); el ajuste vuelve a llamar aquí.
-            const rect = containerRef.current?.getBoundingClientRect();
-            const anchor = rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 0, y: 0 };
-            const crisp = crispViewport(
-              vp,
-              anchor,
-              window.devicePixelRatio || 1,
-              moveFromZoom.current,
-            );
-            if (crisp.x !== vp.x || crisp.y !== vp.y || crisp.zoom !== vp.zoom) {
-              void moveViewport(crisp);
-            }
-            setViewport(crisp);
+          onMoveEnd={() => {
+            window.clearTimeout(settleTimer.current);
+            settleTimer.current = window.setTimeout(settleViewport, SETTLE_MS);
           }}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
@@ -312,6 +371,10 @@ function FlowCanvas() {
           // Panel táctil: dos dedos mueven el lienzo y pellizcar hace zoom (como Figma o n8n).
           // Con mouse: la rueda mueve y Ctrl + rueda hace zoom.
           panOnScroll
+          // Sin `onlyRenderVisibleElements`, a propósito: medido con 60 nodos, montar y medir
+          // cada nodo que entra a la vista durante el paneo costaba más que dibujarlos todos
+          // (cuadros de hasta 500 ms contra ninguno). Lo caro de las terminales fuera de la
+          // vista (xterm y WebGL) ya lo ahorra el pool: ver TerminalNode.
           zoomOnPinch
           elevateNodesOnSelect={false}
           selectionKeyCode="Shift"

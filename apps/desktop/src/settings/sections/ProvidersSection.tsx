@@ -27,7 +27,7 @@ const Chip = ({ tone, children }: { tone: "ok" | "info" | "warn"; children: stri
     warn: "border-warn/35 bg-warn/12 text-warn",
   };
   return (
-    <span className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] ${tones[tone]}`}>
+    <span className={`rounded-md border px-2 py-0.5 font-medium text-caption ${tones[tone]}`}>
       {children}
     </span>
   );
@@ -152,13 +152,11 @@ function ProfileCard({ profile, open, isDefault, onOpen, onRemove }: ProfileCard
       <div className="flex items-center gap-3 px-4 py-3">
         <ProviderLogo provider={profile.provider} size={open ? 22 : 18} />
         <div className="min-w-0 flex-1">
-          <div
-            className={`truncate ${open ? "font-semibold text-[14.5px]" : "font-medium text-[13.5px]"}`}
-          >
+          <div className={`truncate ${open ? "font-semibold text-ui" : "font-medium text-body"}`}>
             {profile.name}
           </div>
           <div
-            className={`truncate font-mono text-[11.5px] ${status === "missing" ? "text-warn" : "text-ice/60"}`}
+            className={`truncate font-mono text-caption ${status === "missing" ? "text-warn" : "text-ice/60"}`}
             title={path ?? undefined}
           >
             {summary}
@@ -187,7 +185,7 @@ function ProfileCard({ profile, open, isDefault, onOpen, onRemove }: ProfileCard
       {open && (
         <>
           <ProfileEditor profile={profile} commandRef={commandRef} />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-electric-400/15 border-t bg-navy-975 px-4 py-3 text-[12.5px]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-electric-400/15 border-t bg-navy-975 px-4 py-3 text-body">
             {profile.provider === "claude" && <StatuslineRow />}
             <div className="ml-auto flex items-center gap-2">
               {!isDefault && (
@@ -316,7 +314,7 @@ function Field({ label, htmlFor, hint, children }: FieldProps) {
         {label}
       </label>
       {children}
-      {hint && <span className="text-[11.5px] text-ice/60">{hint}</span>}
+      {hint && <span className="text-caption text-ice/60">{hint}</span>}
     </div>
   );
 }
@@ -339,11 +337,11 @@ function EnvEditor({ env, onChange }: { env: EnvVar[]; onChange: (env: EnvVar[])
     <div className="col-span-2 flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-ice/70 text-xs">{p.env}</span>
-        {env.length > 0 && <span className="text-[11.5px] text-ice/60">{p.envNote}</span>}
+        {env.length > 0 && <span className="text-caption text-ice/60">{p.envNote}</span>}
       </div>
       {env.length === 0 ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-electric-400/30 border-dashed px-3 py-2.5">
-          <span className="text-[12.5px] text-ice/60">{p.noEnv}</span>
+          <span className="text-body text-ice/60">{p.noEnv}</span>
           <Button variant="ghost" onClick={() => onChange([{ key: "", value: "" }])}>
             {p.addVariable}
           </Button>
@@ -391,7 +389,7 @@ function EnvEditor({ env, onChange }: { env: EnvVar[]; onChange: (env: EnvVar[])
                     <CloseIcon className="size-3.5" />
                   </button>
                 </div>
-                {invalid && <span className="text-[11.5px] text-err">{p.envInvalid}</span>}
+                {invalid && <span className="text-caption text-err">{p.envInvalid}</span>}
               </div>
             );
           })}
@@ -437,13 +435,13 @@ function StatuslineRow() {
     <span className="flex items-center gap-2">
       <span className={`size-[7px] rounded-full ${connected ? "bg-ok" : "bg-ice/30"}`} />
       {p.limits}
-      <span className="font-mono text-[11px] text-ice/50">· {state}</span>
+      <span className="text-caption text-ice/60">· {state}</span>
       {!limits?.conflict && (
         <button
           type="button"
           disabled={busy || !limits}
           onClick={toggle}
-          className="cursor-pointer bg-transparent text-[12.5px] text-electric-400 hover:text-ice disabled:opacity-40"
+          className="cursor-pointer bg-transparent text-body text-electric-400 hover:text-ice disabled:opacity-40"
         >
           {connected ? p.disconnect : p.connect}
         </button>

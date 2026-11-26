@@ -62,9 +62,7 @@ export function GitPanel() {
       className="flex h-full w-full select-none flex-col border-navy-800 border-r bg-navy-975"
     >
       <header className="flex h-[34px] shrink-0 items-center gap-0.5 border-navy-800 border-b pr-1.5 pl-3">
-        <span className="min-w-0 flex-1 truncate font-semibold text-[12.5px] text-ice">
-          {t.title}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-body text-ice">{t.title}</span>
         {panel && (
           <IconButton label={t.refresh} onClick={() => root && void git.refresh(root)}>
             <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.7h-2.7" />
@@ -98,7 +96,7 @@ export function GitPanel() {
                     void git.commit(true);
                   }
                 }}
-                className="block w-full resize-none rounded-md border border-navy-800 bg-navy-950 py-1.5 pr-8 pl-2 font-sans text-[12.5px] text-ice leading-snug placeholder:text-ice/40 focus:border-electric-400 focus:outline-none disabled:opacity-60"
+                className="block w-full resize-none rounded-md border border-navy-800 bg-navy-950 py-1.5 pr-8 pl-2 font-sans text-body text-ice leading-snug placeholder:text-ice/60 focus:border-electric-400 focus:outline-none disabled:opacity-60"
               />
               <button
                 type="button"
@@ -116,7 +114,7 @@ export function GitPanel() {
                 type="button"
                 disabled={!canCommit}
                 onClick={() => void git.commit(true)}
-                className="flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-electric-600 px-2 font-medium text-[12px] text-white hover:bg-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-40"
+                className="flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-electric-600 px-2 font-medium text-small text-white hover:bg-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-40"
               >
                 {busy === "push" && <Spinner />}
                 {t.commitPush}
@@ -125,24 +123,24 @@ export function GitPanel() {
                 type="button"
                 disabled={!canCommit}
                 onClick={() => void git.commit(false)}
-                className="flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-navy-800 bg-transparent px-2.5 text-[12px] text-ice hover:bg-ice/[0.06] focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:opacity-40"
+                className="flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-navy-800 bg-transparent px-2.5 text-small text-ice hover:bg-ice/[0.06] focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:opacity-40"
               >
                 {busy === "commit" && <Spinner />}
                 {t.commit}
               </button>
             </div>
             {hasChanges && panel.staged.length === 0 && (
-              <p className="m-0 text-[11px] text-ice/60 leading-snug">{t.allHint}</p>
+              <p className="m-0 text-caption text-ice/60 leading-snug">{t.allHint}</p>
             )}
             {error && (
-              <p className="m-0 whitespace-pre-wrap break-words text-[11px] text-err leading-snug">
+              <p className="m-0 whitespace-pre-wrap break-words text-caption text-err leading-snug">
                 {error}
               </p>
             )}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto py-1 [scrollbar-width:thin]">
-            {!hasChanges && <p className="m-0 px-3 py-2 text-ice/50 text-xs">{t.clean}</p>}
+            {!hasChanges && <p className="m-0 px-3 py-2 text-ice/60 text-xs">{t.clean}</p>}
             {panel.staged.length > 0 && (
               <FileGroup
                 title={t.staged}
@@ -184,7 +182,7 @@ function Branch({ panel }: { panel: GitPanelData }) {
   const busy = useGitStore((s) => s.busy);
   const push = useGitStore((s) => s.push);
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 border-navy-800 border-b px-3 text-[12px]">
+    <div className="flex h-9 shrink-0 items-center gap-2 border-navy-800 border-b px-3 text-small">
       <svg
         width="13"
         height="13"
@@ -253,9 +251,9 @@ function FileGroup({
   const t = useT().explorer;
   return (
     <section className="pb-1">
-      <div className="group flex h-6 items-center gap-1 pr-1.5 pl-3 font-semibold text-[10.5px] text-ice/55 uppercase tracking-wider">
+      <div className="group flex h-6 items-center gap-1 pr-1.5 pl-3 font-semibold text-caption text-ice/60 uppercase tracking-wider">
         <span className="flex-1">{title}</span>
-        <span className="rounded-full bg-ice/10 px-1.5 font-mono text-[10px] text-ice/70 normal-case tracking-normal">
+        <span className="rounded-full bg-ice/10 px-1.5 font-mono text-micro text-ice/70 normal-case tracking-normal">
           {files.length}
         </span>
         <RowAction label={allLabel} sign={sign} disabled={disabled} onClick={onAll} />
@@ -265,7 +263,7 @@ function FileGroup({
         return (
           <div
             key={file.path}
-            className="group relative flex h-[22px] items-center gap-1.5 pr-1.5 pl-3 text-[12.5px] hover:bg-ice/[0.06]"
+            className="group relative flex h-[22px] items-center gap-1.5 pr-1.5 pl-3 text-body hover:bg-ice/[0.06]"
           >
             <button
               type="button"
@@ -281,7 +279,7 @@ function FileGroup({
               >
                 {name}
               </span>
-              {dir && <span className="min-w-0 truncate text-[11px] text-ice/60">{dir}</span>}
+              {dir && <span className="min-w-0 truncate text-caption text-ice/60">{dir}</span>}
             </button>
             <RowAction
               label={fileLabel(name)}
@@ -291,7 +289,7 @@ function FileGroup({
             />
             <span
               title={t.git[file.change]}
-              className="w-3 flex-none text-center font-semibold text-[11px]"
+              className="w-3 flex-none text-center font-semibold text-caption"
               style={{ color: GIT_COLOR[file.change] }}
             >
               {GIT_LETTER[file.change]}
@@ -392,7 +390,7 @@ function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex size-6 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/55 hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400"
+      className="flex size-6 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/60 hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400"
     >
       <svg
         width="14"

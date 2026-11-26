@@ -123,7 +123,7 @@ export function FlowEdgeView({
       />
       <EdgeLabelRenderer>
         <div
-          className={`lenz-edge-label nodrag nopan group/label absolute flex items-center transition-opacity duration-200 ${dimmed ? "opacity-25" : ""} gap-[5px] rounded-md border bg-navy-900 py-[3px] pr-[3px] pl-2 font-mono text-[10.5px] whitespace-nowrap shadow-[0_2px_8px_rgba(0,0,0,0.22)] ${selected ? "border-electric-400 text-ice" : "border-navy-800 text-ice/60 hover:border-electric-400 hover:text-ice"}`}
+          className={`lenz-edge-label nodrag nopan group/label absolute flex items-center transition-opacity duration-200 ${dimmed ? "opacity-25" : ""} gap-[5px] rounded-md border bg-navy-900 py-[3px] pr-[3px] pl-2 text-caption whitespace-nowrap shadow-raised focus-within:border-electric-400 ${selected ? "border-electric-400 text-ice" : "border-navy-800 text-ice/60 hover:border-electric-400 hover:text-ice"}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
         >
           {editing ? (
@@ -139,7 +139,7 @@ export function FlowEdgeView({
             <button
               type="button"
               title={t.canvas.edge.editTitle}
-              className={`cursor-text border-0 bg-transparent p-0 font-mono text-[10.5px] text-inherit ${custom ? "italic" : ""}`}
+              className={`cursor-text border-0 bg-transparent p-0 text-caption text-inherit ${custom ? "italic" : ""}`}
               onDoubleClick={() => setEditing(true)}
             >
               {label}
@@ -232,7 +232,7 @@ function LabelEditor({ initial, placeholder, onDone }: LabelEditorProps) {
       maxLength={60}
       size={Math.max(6, value.length + 1)}
       aria-label={t.canvas.edge.textLabel}
-      className="nokey min-w-0 border-0 bg-transparent p-0 font-mono text-[10.5px] text-ice outline-none placeholder:text-ice/35"
+      className="nokey min-w-0 border-0 bg-transparent p-0 text-caption text-ice outline-none placeholder:text-ice/60"
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(value)}
       onKeyDown={(e) => {

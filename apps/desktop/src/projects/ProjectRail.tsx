@@ -81,7 +81,7 @@ export function ProjectRail() {
                 </span>
                 <span
                   title={project.name}
-                  className={`block w-full truncate text-center font-medium text-[10px] leading-[1.2] tracking-[-0.01em] transition-colors duration-150 ${on ? "text-ice" : "text-ice/60 group-hover:text-ice"}`}
+                  className={`block w-full truncate text-center font-medium text-micro leading-[1.2] tracking-[-0.01em] transition-colors duration-150 ${on ? "text-ice" : "text-ice/60 group-hover:text-ice"}`}
                 >
                   {project.name}
                 </span>
@@ -172,21 +172,21 @@ function ProjectCard({
   return (
     <div
       role="tooltip"
-      className="pointer-events-none fixed z-50 flex w-[256px] flex-col gap-2 rounded-xl border border-navy-800 bg-navy-900 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.5)]"
+      className="pointer-events-none fixed z-50 flex w-[256px] flex-col gap-2 rounded-xl border border-navy-800 bg-navy-900 p-3 shadow-pop"
       style={{ top, left }}
     >
       <div className="flex items-center gap-2.5">
         <ProjectAvatar {...avatarOf(project)} size={28} />
         <div className="min-w-0">
-          <p className="m-0 truncate font-semibold text-[13px] text-ice">{project.name}</p>
-          <p className="m-0 truncate font-mono text-[11px] text-ice/60">{project.path}</p>
+          <p className="m-0 truncate font-semibold text-body text-ice">{project.name}</p>
+          <p className="m-0 truncate font-mono text-caption text-ice/60">{project.path}</p>
         </div>
       </div>
       {badge ? (
-        <div className="flex flex-col gap-1 text-[12px] text-ice/80">
+        <div className="flex flex-col gap-1 text-small text-ice/85">
           {badge.needsYou > 0 && (
             <span className="flex items-center gap-2">
-              <span className="grid size-3.5 place-items-center rounded-full bg-warn font-bold text-[9px] text-navy-975">
+              <span className="grid size-3.5 place-items-center rounded-full bg-warn font-bold text-micro text-navy-975">
                 !
               </span>
               {t.needsYou(badge.needsYou)}
@@ -200,9 +200,9 @@ function ProjectCard({
           )}
         </div>
       ) : (
-        <p className="m-0 text-[12px] text-ice/60">{t.noAlerts}</p>
+        <p className="m-0 text-small text-ice/60">{t.noAlerts}</p>
       )}
-      <p className="m-0 border-navy-800 border-t pt-2 text-[11px] text-ice/60">{t.hint}</p>
+      <p className="m-0 border-navy-800 border-t pt-2 text-caption text-ice/60">{t.hint}</p>
     </div>
   );
 }
@@ -223,7 +223,7 @@ function Badge({ badge }: { badge: AgentBadge }) {
     return (
       <span
         aria-hidden
-        className="pointer-events-none absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 font-mono font-semibold text-[10px] text-navy-975 leading-none shadow-[0_0_0_2px_var(--color-navy-975)]"
+        className="pointer-events-none absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 font-mono font-semibold text-micro text-navy-975 leading-none shadow-[0_0_0_2px_var(--color-navy-975)]"
       >
         {badge.needsYou}
       </span>

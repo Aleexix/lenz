@@ -1,19 +1,27 @@
-import { useEffect } from "react";
-import { Canvas } from "@/canvas/Canvas";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BelltechLogo } from "@/components/ui/BelltechLogo";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { CanvasIcon, SettingsIcon, TerminalIcon } from "@/components/ui/icons";
+import { preloadFileEditor } from "@/explorer/FileEditor";
 import { useT } from "@/i18n/i18n";
+import { whenIdle } from "@/lib/idle";
+import { hasBackend } from "@/lib/ipc";
 import { isMac } from "@/lib/platform";
 import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
+import { NoProjects } from "@/projects/NoProjects";
 import { ProjectRail } from "@/projects/ProjectRail";
-import { SettingsDialog } from "@/settings/SettingsDialog";
+import { preloadSettings, SettingsDialog } from "@/settings/SettingsDialog";
 import { useSettingsDialog } from "@/stores/settings-dialog-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore, type WorkspaceView } from "@/stores/workspace-store";
 import { TerminalScreen } from "@/terminal/TerminalScreen";
 import { useWindowDrag } from "./use-window-drag";
 import { type ViewItem, ViewSwitch } from "./ViewSwitch";
+import { WindowControls } from "./WindowControls";
+
+/** El lienzo (React Flow) va en su propio chunk: la app arranca sin esperarlo. */
+const loadCanvas = () => import("@/canvas/Canvas");
+const Canvas = lazy(() => loadCanvas().then((m) => ({ default: m.Canvas })));
 
 const VIEWS: ViewItem[] = [
   { id: "terminal", action: "viewTerminal", icon: <TerminalIcon className="size-[14px]" /> },
@@ -38,6 +46,13 @@ export function Workspace() {
   const themeId = useSettingsStore((s) => s.settings.theme);
   const settingsOpen = useSettingsDialog((s) => s.open);
   const windowDrag = useWindowDrag();
+  // Sin ningún proyecto, en lugar de la Terminal o el Lienzo va la bienvenida, que invita a abrir
+  // una carpeta (aunque haya terminales vivas de antes: pasan al primer proyecto que se abra).
+  // "Usar una terminal sin proyecto" la oculta hasta que se cierre la app.
+  const [skipWelcome, setSkipWelcome] = useState(false);
+  const noProjects = useSettingsStore((s) => s.loaded && s.settings.projects.length === 0);
+  const welcome = hasBackend() && noProjects && !skipWelcome;
+
   const projectName = useSettingsStore(
     (s) => s.settings.projects.find((p) => p.id === s.settings.activeProject)?.name ?? "",
   );
@@ -46,6 +61,18 @@ export function Workspace() {
   useEffect(() => {
     if (view !== "settings") useSettingsStore.getState().update({ lastView: view });
   }, [view]);
+
+  // Con la app ya dibujada, se descargan las vistas pesadas en un momento libre: así el primer
+  // cambio al lienzo, a un archivo o a Ajustes no espera la descarga.
+  useEffect(
+    () =>
+      whenIdle(() => {
+        void loadCanvas();
+        preloadFileEditor();
+        preloadSettings();
+      }),
+    [],
+  );
 
   // Mod+1 / Mod+2 cambian de vista (y cierran Ajustes); Mod+, abre o cierra Ajustes.
   useEffect(() => {
@@ -74,7 +101,7 @@ export function Workspace() {
       <header
         onPointerDown={windowDrag.onPointerDown}
         onDoubleClick={windowDrag.onDoubleClick}
-        className={`grid h-11 flex-none select-none grid-cols-[1fr_auto_1fr] items-center gap-4 bg-navy-975 ${isMac ? "pl-20" : "pl-4"} pr-4`}
+        className={`grid h-11 flex-none select-none grid-cols-[1fr_auto_1fr] items-center gap-4 bg-navy-975 ${isMac ? "pl-20" : "pl-4"} ${hasBackend() && !isMac ? "pr-0" : "pr-4"}`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <BrandMark className="pointer-events-none w-5 flex-none text-ice opacity-90" />
@@ -83,7 +110,7 @@ export function Workspace() {
             {/* Con el tema Belltech: "Lenz × Belltech". */}
             {themeId === "belltech" && (
               <>
-                <span className="font-normal text-[13px] text-ice/60">×</span>
+                <span className="font-normal text-body text-ice/60">×</span>
                 <BelltechLogo className="pointer-events-none h-5 w-auto self-baseline text-ice" />
               </>
             )}
@@ -97,9 +124,11 @@ export function Workspace() {
             setView(v);
           }}
         />
-        <span className="min-w-0 justify-self-end truncate font-mono text-[12px] text-ice/60">
-          {projectName}
-        </span>
+        {/* Proyecto activo y, en Windows, los botones de la ventana pegados a la esquina. */}
+        <div className="flex min-w-0 items-center gap-3 justify-self-end self-stretch">
+          <span className="min-w-0 truncate text-small text-ice/60">{projectName}</span>
+          <WindowControls />
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -121,8 +150,20 @@ export function Workspace() {
         {/* La vista va en una tarjeta con las esquinas redondeadas, apoyada sobre el fondo de la
         barra lateral y la superior. */}
         <main className="relative mr-1.5 mb-1.5 min-w-0 flex-1 overflow-hidden rounded-lg border border-navy-800 bg-navy-950">
-          {view === "terminal" && <TerminalScreen />}
-          {view === "canvas" && <Canvas />}
+          {welcome ? (
+            <NoProjects
+              onSkip={() => {
+                setSkipWelcome(true);
+                setView("terminal");
+              }}
+            />
+          ) : null}
+          {!welcome && view === "terminal" && <TerminalScreen />}
+          {!welcome && view === "canvas" && (
+            <Suspense fallback={null}>
+              <Canvas />
+            </Suspense>
+          )}
         </main>
         <SettingsDialog open={settingsOpen} onClose={() => useSettingsDialog.getState().close()} />
       </div>

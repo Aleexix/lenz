@@ -52,7 +52,7 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
   const now = useUsageStore((s) => s.now);
   useUsagePolling();
 
-  if (!hasBackend()) return <p className="m-0 p-4 text-[12px] text-ice/45">{m.desktopOnly}</p>;
+  if (!hasBackend()) return <p className="m-0 p-4 text-small text-ice/60">{m.desktopOnly}</p>;
 
   const shown = data.provider ? usage.filter((u) => u.provider === data.provider) : usage;
   const sum = (pick: (u: (typeof shown)[number]) => number) =>
@@ -114,13 +114,13 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
               )}
             </div>
           ) : (
-            <p className="m-0 text-[11px] text-ice/45 leading-relaxed">{m.notConnected}</p>
+            <p className="m-0 text-caption text-ice/60 leading-relaxed">{m.notConnected}</p>
           )}
         </Section>
       )}
 
       {shown.length === 0 ? (
-        <p className="m-0 text-[12px] text-ice/45">{m.empty}</p>
+        <p className="m-0 text-small text-ice/60">{m.empty}</p>
       ) : (
         <>
           <Section label={m.today}>
@@ -128,7 +128,7 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
               <span className="font-semibold text-[28px] tabular-nums leading-none tracking-[-0.03em]">
                 {formatTokens(today)}
               </span>
-              <span className="text-[11px] text-ice/45">
+              <span className="text-caption text-ice/60">
                 {delta === null
                   ? m.noYesterday
                   : delta === 0
@@ -141,7 +141,7 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
               yesterday={yesterdayHourly}
               current={new Date(now).getHours()}
             />
-            <div className="flex items-center gap-3 font-mono text-[10px] text-ice/40">
+            <div className="flex items-center gap-3 text-micro text-ice/60">
               <span className="flex items-center gap-1.5">
                 <i className="size-2 rounded-[2px]" style={{ background: TONE }} />
                 {m.today.toLowerCase()}
@@ -170,8 +170,8 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
           {models.length > 0 && (
             <Section label={m.models}>
               {models.map((model) => (
-                <div key={model.model} className="flex items-center gap-2 text-[11.5px]">
-                  <span className="min-w-0 flex-1 truncate text-ice/75">
+                <div key={model.model} className="flex items-center gap-2 text-caption">
+                  <span className="min-w-0 flex-1 truncate text-ice/70">
                     {modelName(model.model)}
                   </span>
                   <span className="h-1 w-20 overflow-hidden rounded-full bg-ice/[0.08]">
@@ -183,7 +183,7 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
                       }}
                     />
                   </span>
-                  <span className="w-9 text-right font-mono text-[10.5px] text-ice/45 tabular-nums">
+                  <span className="w-9 text-right font-mono text-caption text-ice/60 tabular-nums">
                     {today > 0 ? `${Math.round((model.tokens / today) * 100)}%` : ""}
                   </span>
                 </div>
@@ -199,7 +199,7 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <span className="font-mono text-[10px] text-ice/40 uppercase tracking-[0.08em]">{label}</span>
+      <span className="text-micro text-ice/60 uppercase tracking-[0.08em]">{label}</span>
       {children}
     </section>
   );
@@ -218,10 +218,10 @@ function FilterChip({
     <button
       type="button"
       aria-pressed={on}
-      className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${
+      className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption ${
         on
           ? "border-[#c792ff]/60 bg-[#c792ff]/10 text-ice"
-          : "border-navy-800 bg-transparent text-ice/50 hover:text-ice"
+          : "border-navy-800 bg-transparent text-ice/60 hover:text-ice"
       }`}
       onClick={onClick}
     >
@@ -236,7 +236,7 @@ function Stat({ label, hint, value }: { label: string; hint: string; value: stri
       title={hint}
       className="flex flex-col gap-0.5 rounded-lg border border-navy-800 bg-navy-950/60 px-2.5 py-2"
     >
-      <span className="font-mono text-[10px] text-ice/40 uppercase tracking-[0.08em]">{label}</span>
+      <span className="text-micro text-ice/60 uppercase tracking-[0.08em]">{label}</span>
       <span className="font-semibold text-[17px] tabular-nums tracking-[-0.02em]">{value}</span>
     </div>
   );
@@ -273,11 +273,11 @@ function PaceMeter({ label, window, span, now }: PaceMeterProps) {
           : m.paceHitsDay(day.format(pace.at).replace(".", ""))
         : m.paceOk(Math.round(pace.percent));
   const tone =
-    pace?.kind === "full" ? "text-err" : pace?.kind === "hits" ? "text-warn" : "text-ice/45";
+    pace?.kind === "full" ? "text-err" : pace?.kind === "hits" ? "text-warn" : "text-ice/60";
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline gap-2 text-[11.5px]">
+      <div className="flex items-baseline gap-2 text-caption">
         <span className="text-ice/70">{label}</span>
         <span
           className="ml-auto font-mono tabular-nums"
@@ -299,7 +299,7 @@ function PaceMeter({ label, window, span, now }: PaceMeterProps) {
           />
         )}
       </span>
-      <span className={`text-[11px] ${tone}`}>{text}</span>
+      <span className={`text-caption ${tone}`}>{text}</span>
     </div>
   );
 }
@@ -342,7 +342,7 @@ function HourBars({ today, yesterday, current }: HourBarsProps) {
           );
         })}
       </div>
-      <div className="flex justify-between font-mono text-[9.5px] text-ice/30">
+      <div className="flex justify-between font-mono text-micro text-ice/60">
         <span>0</span>
         <span>6</span>
         <span>12</span>

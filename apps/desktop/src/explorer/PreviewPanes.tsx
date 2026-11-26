@@ -58,7 +58,7 @@ export function ImagePreview({ path, modified }: { path: string; modified: numbe
 
   if (error) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-ice/50 text-sm">
+      <div className="flex h-full items-center justify-center p-6 text-center text-ice/60 text-sm">
         {t.failed(error)}
       </div>
     );
@@ -88,7 +88,7 @@ export function ImagePreview({ path, modified }: { path: string; modified: numbe
           </button>
         )}
       </div>
-      <div className="flex h-6 shrink-0 items-center gap-3 border-navy-800 border-t px-2.5 font-mono text-[10.5px] text-ice/60">
+      <div className="flex h-6 shrink-0 items-center gap-3 border-navy-800 border-t px-2.5 font-mono text-caption text-ice/60">
         {dims ? (
           <>
             <span>
@@ -220,7 +220,7 @@ export function MarkdownPreview({ text, path, root, onOpen }: MarkdownPreviewPro
         dangerouslySetInnerHTML={{ __html: html }}
       />
       {notice && (
-        <output className="lenz-toast absolute right-3 bottom-3 max-w-[80%] truncate rounded-lg border border-electric-400/30 bg-navy-900/95 px-3 py-1.5 text-[11.5px] text-ice/85 shadow-lg">
+        <output className="lenz-toast absolute right-3 bottom-3 max-w-[80%] truncate rounded-lg border border-electric-400/30 bg-navy-900/95 px-3 py-1.5 text-caption text-ice/85 shadow-lg">
           {notice}
         </output>
       )}

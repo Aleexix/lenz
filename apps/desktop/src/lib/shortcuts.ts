@@ -20,7 +20,8 @@ export type ShortcutAction =
   | "terminalClose"
   | "terminalNext"
   | "terminalPrevious"
-  | "terminalExplorer";
+  | "terminalExplorer"
+  | "terminalFind";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
@@ -65,6 +66,8 @@ export const SHORTCUTS: readonly {
       : bind("Tab", { mod: true, shift: true }),
   },
   { action: "terminalExplorer", scope: "terminal", binding: bind("e", { mod: true, shift: true }) },
+  // `Ctrl+F` es de la terminal en Windows (avanzar un carácter): ahí lleva Shift, como los demás.
+  { action: "terminalFind", scope: "terminal", binding: bind("f", { mod: true, shift: !isMac }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },
   { action: "newNote", scope: "canvas", binding: bind("n") },

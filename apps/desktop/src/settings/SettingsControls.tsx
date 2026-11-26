@@ -3,7 +3,7 @@ import { useT } from "@/i18n/i18n";
 
 /** Clases de los campos de texto y listas de Ajustes. */
 export const fieldClass =
-  "h-[34px] rounded-lg border border-electric-400/25 bg-navy-975 px-2.5 text-[13px] text-ice hover:border-electric-400/50 focus-visible:outline-2 focus-visible:outline-electric-400";
+  "h-[34px] rounded-lg border border-navy-800 bg-navy-975 px-2.5 text-body text-ice outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-ice/60 hover:border-ice/25 focus-visible:border-electric-400 focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_25%,transparent)] motion-reduce:transition-none";
 
 type SectionHeaderProps = { title: string; description: string };
 
@@ -12,7 +12,7 @@ export function SectionHeader({ title, description }: SectionHeaderProps) {
   return (
     <header className="mb-3">
       <h2 className="m-0 font-semibold text-lg">{title}</h2>
-      <p className="m-0 mt-1 text-[13px] text-ice/60">{description}</p>
+      <p className="m-0 mt-1 text-body text-ice/60">{description}</p>
     </header>
   );
 }
@@ -37,7 +37,7 @@ export function SettingRow({ label, description, htmlFor, children }: SettingRow
         ) : (
           <div className="font-medium text-sm">{label}</div>
         )}
-        {description && <div className="mt-0.5 text-[12.5px] text-ice/60">{description}</div>}
+        {description && <div className="mt-0.5 text-body text-ice/60">{description}</div>}
       </div>
       {children}
     </div>
@@ -97,7 +97,7 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`rounded-md px-3 py-1.5 text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-navy-800 text-ice" : "text-ice/70 hover:text-ice"}`}
+            className={`rounded-md px-3 py-1.5 text-body transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-navy-800 text-ice" : "text-ice/70 hover:text-ice"}`}
           >
             {o.label}
           </button>
@@ -135,7 +135,7 @@ export function Stepper({ value, min, max, step = 1, format, onChange, label }: 
       >
         −
       </button>
-      <span className="min-w-[52px] text-center font-mono text-[13px]" aria-live="polite">
+      <span className="min-w-[52px] text-center font-mono text-body" aria-live="polite">
         {format ? format(value) : value}
       </span>
       <button
@@ -277,7 +277,7 @@ export function SelectField({
       >
         <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
         {selected?.hint && (
-          <span className="font-mono text-[10.5px] text-ice/60">{selected.hint}</span>
+          <span className="font-mono text-caption text-ice/60">{selected.hint}</span>
         )}
         <Chevron open={open} />
       </button>
@@ -291,7 +291,7 @@ export function SelectField({
           aria-labelledby={id}
           aria-activedescendant={optionId(active)}
           onKeyDown={onListKey}
-          className="absolute top-[calc(100%+6px)] right-0 left-0 z-30 flex max-h-64 min-w-full flex-col gap-0.5 overflow-y-auto rounded-xl border border-electric-400/30 bg-navy-900 p-1 shadow-[0_18px_44px_rgba(0,0,0,0.5)] outline-none transition-[opacity,translate] duration-150 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+          className="absolute top-[calc(100%+6px)] right-0 left-0 z-30 flex max-h-64 min-w-full flex-col gap-0.5 overflow-y-auto rounded-xl border border-electric-400/30 bg-navy-900 p-1 shadow-pop outline-none transition-[opacity,translate] duration-150 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
         >
           {options.map((o, i) => {
             const isSelected = o.value === value;
@@ -305,7 +305,7 @@ export function SelectField({
                 aria-selected={isSelected}
                 onPointerEnter={() => setActive(i)}
                 onClick={() => choose(i)}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${i === active ? "bg-electric-400/12 text-ice" : "text-ice/75"}`}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-body ${i === active ? "bg-electric-400/12 text-ice" : "text-ice/70"}`}
               >
                 <svg
                   aria-hidden="true"
@@ -323,7 +323,7 @@ export function SelectField({
                   {o.label}
                 </span>
                 {o.hint && (
-                  <span className="rounded border border-electric-400/25 px-1.5 py-px font-mono text-[10px] text-ice/55">
+                  <span className="rounded border border-electric-400/25 px-1.5 py-px font-mono text-micro text-ice/60">
                     {o.hint}
                   </span>
                 )}

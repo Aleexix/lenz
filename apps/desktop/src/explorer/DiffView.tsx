@@ -49,14 +49,14 @@ export function DiffView({
 
   if (load.status !== "ready") {
     return (
-      <p className="m-0 flex flex-1 items-center justify-center p-6 text-[13px] text-ice/60">
+      <p className="m-0 flex flex-1 items-center justify-center p-6 text-body text-ice/60">
         {load.status === "loading" ? t.loading : t.failed}
       </p>
     );
   }
   if (load.lines.length === 0) {
     return (
-      <p className="m-0 flex flex-1 items-center justify-center p-6 text-[13px] text-ice/60">
+      <p className="m-0 flex flex-1 items-center justify-center p-6 text-body text-ice/60">
         {t.none}
       </p>
     );

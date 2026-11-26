@@ -27,6 +27,7 @@ use tokio::{
 };
 
 use crate::{
+    agent_detect::AgentDetector,
     files,
     session::{CreateSpec, Session, SessionManager, SessionOutput},
     storage::Storage,
@@ -51,6 +52,8 @@ pub struct Daemon {
     events: broadcast::Sender<Event>,
     /// Pestañas de la ejecución anterior con una conversación por reanudar (sin proceso).
     dormant: Mutex<Vec<SessionInfo>>,
+    /// Ve qué agente corre en cada terminal después de un Enter (ADR 0007).
+    agents: AgentDetector,
 }
 
 impl Daemon {
@@ -69,7 +72,9 @@ impl Daemon {
                     .ok()
             })
             .unwrap_or_default();
+        let events = broadcast::channel(256).0;
         Arc::new(Self {
+            agents: AgentDetector::new(events.clone()),
             sessions: SessionManager::default(),
             dormant: Mutex::new(dormant),
             storage,
@@ -78,7 +83,7 @@ impl Daemon {
             clients: AtomicUsize::new(0),
             idle_since: Mutex::new(Instant::now()),
             shutdown: watch::Sender::new(false),
-            events: broadcast::channel(256).0,
+            events,
         })
     }
 
@@ -323,7 +328,14 @@ fn handle_request(
             }
         }
         Request::WriteInput { session, bytes } => {
-            with_session(daemon, &session, |s| s.write(&bytes))
+            let response = with_session(daemon, &session, |s| s.write(&bytes));
+            // Con Enter puede haber arrancado un agente: el logo de la pestaña no espera al hook.
+            if bytes.iter().any(|b| matches!(b, b'\r' | b'\n')) {
+                if let Some(s) = daemon.sessions.get(&session) {
+                    daemon.agents.check(s);
+                }
+            }
+            response
         }
         Request::Resize {
             session,
@@ -411,6 +423,19 @@ fn handle_request(
                 Err(e) => error(e),
             }
         }
+        Request::LoadWorkspace { workspace } => {
+            match storage(daemon).and_then(|s| s.load_workspace(&workspace)) {
+                Ok(document) => Response::Workspace { document },
+                Err(e) => error(e),
+            }
+        }
+        Request::SaveWorkspace {
+            workspace,
+            document,
+        } => match storage(daemon).and_then(|s| s.save_workspace(&workspace, &document)) {
+            Ok(()) => Response::Ok,
+            Err(e) => error(e),
+        },
         Request::LoadCanvasBackground => {
             let path = lenz_protocol::paths::canvas_background();
             match tokio::task::block_in_place(|| crate::canvas_background::load(&path)) {
@@ -583,8 +608,11 @@ fn spawn_forwarder(session: Arc<Session>, out: mpsc::Sender<ServerMessage>) -> J
         'resync: loop {
             let sub = session.subscribe();
             let mut rx = sub.rx;
+            let (cols, rows) = sub.size;
             let snapshot = Event::Snapshot {
                 session: id.clone(),
+                cols,
+                rows,
                 bytes: sub.snapshot,
             };
             if send(&out, snapshot).await.is_err() {

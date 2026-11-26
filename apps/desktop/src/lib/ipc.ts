@@ -136,6 +136,14 @@ export const loadCanvas = (canvas: string) => invoke<string | null>("load_canvas
 export const saveCanvas = (canvas: string, document: string) =>
   invoke<void>("save_canvas", { canvas, document });
 
+/** Vista Terminal guardada de un proyecto (JSON), o `null` si nunca se guardó. */
+export const loadWorkspace = (workspace: string) =>
+  invoke<string | null>("load_workspace", { workspace });
+
+/** Guarda la vista Terminal de un proyecto en el daemon (paneles, orden y grupos). */
+export const saveWorkspace = (workspace: string, document: string) =>
+  invoke<void>("save_workspace", { workspace, document });
+
 /** Ajustes guardados en el daemon (JSON), o `null` si nunca se guardaron. */
 /** Imagen de fondo del lienzo guardada en el daemon, o `null` si no hay. */
 export const loadCanvasBackground = async (): Promise<Uint8Array<ArrayBuffer> | null> => {

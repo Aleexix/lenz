@@ -10,7 +10,7 @@ pub mod transport;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 16;
+pub const PROTOCOL_VERSION: u32 = 18;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -244,6 +244,17 @@ pub enum Request {
         canvas: String,
         document: String,
     },
+    /// Devuelve la vista Terminal guardada de un proyecto ([`Response::Workspace`]): paneles,
+    /// orden de las pestañas y grupos. Hay una por proyecto (el id es el del proyecto).
+    LoadWorkspace {
+        workspace: String,
+    },
+    /// Guarda la vista Terminal de un proyecto. `document` es JSON opaco para el daemon: el
+    /// esquema lo define la UI.
+    SaveWorkspace {
+        workspace: String,
+        document: String,
+    },
     /// Devuelve la imagen de fondo del lienzo ([`Response::CanvasBackground`]).
     LoadCanvasBackground,
     /// Guarda la imagen de fondo del lienzo (PNG, JPG o WebP). `None` la quita.
@@ -372,6 +383,10 @@ pub enum Response {
     Canvas {
         document: Option<String>,
     },
+    /// `None` si todavía no se guardó la vista Terminal de ese proyecto.
+    Workspace {
+        document: Option<String>,
+    },
     /// `None` si no hay imagen de fondo del lienzo.
     CanvasBackground {
         #[serde(with = "serde_bytes")]
@@ -413,8 +428,12 @@ pub enum Response {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     /// Contenido completo del scrollback. La UI debe limpiar la terminal antes de escribirlo.
+    /// `cols`/`rows` es el tamaño actual del PTY: el scrollback se reproduce a ese tamaño (si no,
+    /// las filas de más del repintado de ConPTY se van al historial como líneas vacías).
     Snapshot {
         session: SessionId,
+        cols: u16,
+        rows: u16,
         #[serde(with = "serde_bytes")]
         bytes: Vec<u8>,
     },

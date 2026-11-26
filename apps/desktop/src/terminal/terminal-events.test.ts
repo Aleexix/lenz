@@ -7,7 +7,13 @@ describe("decodeTerminalEvent", () => {
       kind: "output",
       data: new Uint8Array([104, 105]),
     });
-    expect(decodeTerminalEvent([1, 65])).toEqual({ kind: "snapshot", data: new Uint8Array([65]) });
+    expect(decodeTerminalEvent([1, 0, 120, 0, 30, 65])).toEqual({
+      kind: "snapshot",
+      cols: 120,
+      rows: 30,
+      data: new Uint8Array([65]),
+    });
+    expect(decodeTerminalEvent([1, 0, 120])).toBeNull();
   });
 
   it("decodifica el código de salida (i32 big-endian)", () => {

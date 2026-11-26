@@ -22,7 +22,7 @@ import { SectionHeader, SettingRow } from "../SettingsControls";
 const MODES: ThemeMode[] = ["dark", "light", "system"];
 
 const cardClass = (on: boolean) =>
-  `flex w-full cursor-pointer flex-col gap-2 rounded-xl border bg-transparent p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "border-electric-400 text-ice shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_18%,transparent)]" : "border-electric-400/20 text-ice/80 hover:border-electric-400/50"}`;
+  `flex w-full cursor-pointer flex-col gap-2 rounded-xl border bg-transparent p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "border-electric-400 text-ice shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_18%,transparent)]" : "border-electric-400/20 text-ice/85 hover:border-electric-400/50"}`;
 
 type ImportStatus = { ok: boolean; text: string } | null;
 
@@ -86,7 +86,7 @@ export function AppearanceSection() {
 
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
         <div className="font-medium text-sm">{text.themes}</div>
-        <div className="text-[12.5px] text-ice/60">{text.themesHint}</div>
+        <div className="text-body text-ice/60">{text.themesHint}</div>
       </div>
       <fieldset
         aria-label={text.themes}
@@ -107,8 +107,8 @@ export function AppearanceSection() {
                   accent={accentColors(theme.accent, appearance.mode).strong}
                 />
                 <span className="flex items-center justify-between gap-2 px-1 pb-0.5">
-                  <span className="min-w-0 truncate text-[13px]">{theme.name}</span>
-                  <span className="flex-none font-mono text-[10.5px] text-ice/55">
+                  <span className="min-w-0 truncate text-body">{theme.name}</span>
+                  <span className="flex-none text-caption text-ice/60">
                     {themeModes(theme)
                       .map((m) => text.modeShort[m])
                       .join(" · ")}
@@ -132,11 +132,11 @@ export function AppearanceSection() {
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-electric-400/30 border-dashed bg-transparent text-[13px] text-electric-400 transition-colors hover:border-electric-400/60 focus-visible:outline-2 focus-visible:outline-electric-400"
+          className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-electric-400/30 border-dashed bg-transparent text-body text-electric-400 transition-colors hover:border-electric-400/60 focus-visible:outline-2 focus-visible:outline-electric-400"
         >
           <PlusIcon className="size-5" />
           {text.importTheme}
-          <span className="font-mono text-[10.5px] text-ice/55">.json</span>
+          <span className="font-mono text-caption text-ice/60">.json</span>
         </button>
         <input
           ref={fileRef}
@@ -148,7 +148,7 @@ export function AppearanceSection() {
       </fieldset>
       <p
         role="status"
-        className={`m-0 min-h-[18px] border-electric-400/10 border-b pt-2 pb-[18px] text-[12.5px] ${status?.ok === false ? "text-err" : "text-ice/60"}`}
+        className={`m-0 min-h-[18px] border-electric-400/10 border-b pt-2 pb-[18px] text-body ${status?.ok === false ? "text-err" : "text-ice/60"}`}
       >
         {status?.text}
       </p>
@@ -156,7 +156,7 @@ export function AppearanceSection() {
       <div className="mt-[18px] mb-2.5 flex items-baseline justify-between gap-3">
         <div className="font-medium text-sm">{text.mode}</div>
         {modes.length === 1 && modes[0] && (
-          <div className="text-[12.5px] text-ice/60">{text.onlyMode(text.modeShort[modes[0]])}</div>
+          <div className="text-body text-ice/60">{text.onlyMode(text.modeShort[modes[0]])}</div>
         )}
       </div>
       <fieldset
@@ -172,7 +172,7 @@ export function AppearanceSection() {
             className={cardClass(m === settings.mode)}
           >
             <ModePreview mode={m} theme={current} accent={settings.accent} />
-            <span className="px-1 pb-0.5 text-[13px]">{text.modes[m]}</span>
+            <span className="px-1 pb-0.5 text-body">{text.modes[m]}</span>
           </button>
         ))}
       </fieldset>

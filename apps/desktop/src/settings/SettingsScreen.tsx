@@ -49,7 +49,7 @@ export function SettingsScreen() {
           <label htmlFor="settings-search" className="sr-only">
             {t.settings.search}
           </label>
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ice/55" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ice/60" />
           <input
             id="settings-search"
             type="search"
@@ -68,11 +68,11 @@ export function SettingsScreen() {
                 type="button"
                 aria-current={on ? "page" : undefined}
                 onClick={() => setSectionId(s.id)}
-                className={`flex min-h-9 cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13.5px] transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-electric-400/12 text-electric-400" : "bg-transparent text-ice/70 hover:bg-navy-900 hover:text-ice"}`}
+                className={`flex min-h-9 cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-body transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-electric-400/12 text-electric-400" : "bg-transparent text-ice/70 hover:bg-navy-900 hover:text-ice"}`}
               >
                 <span>{label(s.id)}</span>
                 {badge(s.id) && (
-                  <span className="font-mono text-[10.5px] text-ice/50">{badge(s.id)}</span>
+                  <span className="text-caption text-ice/60 tabular-nums">{badge(s.id)}</span>
                 )}
               </button>
             );

@@ -23,7 +23,7 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
   const redo = useCanvasStore((s) => s.redo);
   const label = useShortcutLabels();
   return (
-    <div className="absolute bottom-4 left-1/2 z-[6] flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
+    <div className="absolute bottom-4 left-1/2 z-[6] flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-pop">
       {ITEMS.map((kind) => {
         const Icon = KIND_ICON[kind];
         const action = KIND_ACTION[kind];
@@ -67,17 +67,17 @@ function DockButton({ label, shortcut, disabled, onClick, children }: DockButton
     <button
       type="button"
       disabled={disabled}
-      className="group relative grid size-10 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ice/65 hover:bg-navy-800 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:text-ice/25 disabled:hover:bg-transparent"
+      className="group relative grid size-10 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-ice/70 hover:bg-navy-800 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 disabled:cursor-default disabled:text-ice/25 disabled:hover:bg-transparent"
       aria-label={shortcut ? `${label} (${shortcut})` : label}
       onClick={onClick}
     >
       {children}
       {shortcut && (
-        <kbd className="absolute right-[3px] bottom-0.5 font-mono text-[8.5px] text-ice/35">
+        <kbd className="absolute right-[3px] bottom-0.5 font-mono text-micro text-ice/60">
           {shortcut}
         </kbd>
       )}
-      <span className="pointer-events-none absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 rounded-md border border-electric-400/30 bg-navy-900 px-2 py-[3px] text-[11.5px] whitespace-nowrap opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="pointer-events-none absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 rounded-md border border-electric-400/30 bg-navy-900 px-2 py-[3px] text-caption whitespace-nowrap opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
         {label}
       </span>
     </button>

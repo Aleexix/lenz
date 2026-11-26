@@ -26,7 +26,7 @@ export function CanvasEmpty({ onMenu }: CanvasEmptyProps) {
         >
           <PlusIcon className="size-[18px]" />
         </button>
-        <span className="text-[12px] text-ice/40">{t.canvas.empty.firstNode}</span>
+        <span className="text-small text-ice/60">{t.canvas.empty.firstNode}</span>
       </div>
     </div>
   );

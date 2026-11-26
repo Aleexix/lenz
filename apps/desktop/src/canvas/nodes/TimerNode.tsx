@@ -19,7 +19,15 @@ const LATE_ALERT_MS = 15_000;
 /** Rayitas de la regla de abajo. */
 const TICKS = 48;
 
-const TONE = "#7fe0f0";
+/**
+ * Monocromo con acento: quieto, el temporizador va en el color del texto; el acento del tema solo
+ * aparece mientras corre, y el verde al terminar. Todo sale de los tokens, así sigue al tema y se
+ * lee también en modo claro.
+ */
+const ACCENT = "var(--color-electric-400)";
+const INK = "var(--color-ice)";
+/** Partes apagadas (pista del anillo, rayitas consumidas). */
+const FAINT = "color-mix(in srgb, var(--color-ice) 12%, transparent)";
 
 /** Vueltas que ya avisaron (el cuerpo puede estar a la vez en el nodo y en el foco). */
 const alerted = new Set<string>();
@@ -111,7 +119,8 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
     });
 
   const remaining = data.durationMs > 0 ? left / data.durationMs : 0;
-  const color = done ? "var(--color-ok)" : TONE;
+  const paused = !running && !idle && !done;
+  const color = done ? "var(--color-ok)" : running ? ACCENT : INK;
   const endsAt = new Intl.DateTimeFormat(t.locale, { hour: "2-digit", minute: "2-digit" }).format(
     now + left,
   );
@@ -126,7 +135,7 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
   return (
     <div className={`flex flex-col ${big ? "gap-6 p-10" : "gap-3 px-4 pt-3 pb-4"}`}>
       <input
-        className={`nodrag w-full border-0 bg-transparent outline-none placeholder:text-ice/30 ${big ? "text-[17px]" : "text-[12.5px]"}`}
+        className={`nodrag w-full border-0 border-transparent border-b bg-transparent font-medium text-ice outline-none transition-colors focus:border-electric-400 motion-reduce:transition-none placeholder:font-normal placeholder:text-ice/60 ${big ? "text-lg" : "text-sm"}`}
         placeholder={m.labelPlaceholder}
         aria-label={m.label}
         value={data.label}
@@ -137,17 +146,28 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
       <div className="flex items-center gap-4">
         <div className="flex min-w-0 flex-1 flex-col">
           <span
-            className={`font-light font-mono tabular-nums leading-none tracking-[-0.04em] transition-[color,text-shadow] duration-300 ${big ? "text-[104px]" : "text-[58px]"}`}
+            className={`font-light font-mono tabular-nums leading-none tracking-[-0.04em] transition-[color,opacity,text-shadow] duration-300 motion-reduce:transition-none ${big ? "text-[104px]" : "text-[58px]"} ${paused ? "opacity-55" : ""}`}
             style={{
-              color: done ? "var(--color-ok)" : running ? TONE : undefined,
-              textShadow: running ? "0 0 28px rgba(127,224,240,0.35)" : undefined,
+              color: done ? "var(--color-ok)" : running ? ACCENT : INK,
+              textShadow: running
+                ? "0 0 28px color-mix(in srgb, var(--color-electric-400) 35%, transparent)"
+                : undefined,
             }}
           >
             {clock(left)}
           </span>
           <span
-            className={`mt-1.5 font-mono ${big ? "text-[14px]" : "text-[11px]"} ${done ? "text-ok" : "text-ice/40"}`}
+            className={`mt-2 flex items-center gap-1.5 ${big ? "text-sm" : "text-xs"} tabular-nums ${done ? "text-ok" : "text-ice/60"}`}
           >
+            {/* Estado de un vistazo: punto de acento corriendo, hueco en pausa, verde al terminar. */}
+            {!idle && (
+              <span
+                aria-hidden
+                className={`size-1.5 flex-none rounded-full ${
+                  done ? "bg-ok" : running ? "bg-electric-400" : "border border-ice/50"
+                }`}
+              />
+            )}
             {caption}
           </span>
         </div>
@@ -172,7 +192,7 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
               cy={button / 2}
               r={r}
               fill="none"
-              stroke="rgba(238,243,253,0.1)"
+              stroke={FAINT}
               strokeWidth={stroke}
             />
             <circle
@@ -185,11 +205,11 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
               strokeLinecap="round"
               strokeDasharray={length}
               strokeDashoffset={length * (1 - (done ? 1 : remaining))}
-              className="transition-[stroke-dashoffset] duration-300 ease-linear"
+              className="transition-[stroke-dashoffset,stroke] duration-300 ease-linear motion-reduce:transition-none"
             />
           </svg>
           <span
-            className="grid place-items-center rounded-full text-navy-975 transition-transform group-hover:scale-105 group-active:scale-95"
+            className="grid place-items-center rounded-full text-navy-975 transition-[scale,background-color] duration-150 group-hover:scale-105 group-active:scale-95 motion-reduce:transition-none"
             style={{ width: button - 16, height: button - 16, background: color }}
           >
             {running ? (
@@ -210,18 +230,19 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
             <span
               // biome-ignore lint/suspicious/noArrayIndexKey: rayitas fijas
               key={i}
-              className="w-[2px] rounded-full transition-[background-color,opacity] duration-300"
+              className="w-[2px] rounded-full transition-[background-color,opacity] duration-300 motion-reduce:transition-none"
               style={{
                 height: major ? "100%" : "55%",
-                background: lit ? color : "rgba(238,243,253,0.12)",
-                opacity: lit ? (major ? 1 : 0.7) : 1,
+                background: lit ? color : FAINT,
+                // Quieto, la regla va más tenue: el foco es el número.
+                opacity: lit ? (major ? 1 : 0.7) * (running || done ? 1 : 0.5) : 1,
               }}
             />
           );
         })}
       </div>
 
-      <div className="nodrag flex items-center gap-1.5">
+      <div className="nodrag flex items-center gap-1">
         {idle ? (
           <>
             {PRESETS.map((min) => (
@@ -229,10 +250,10 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
                 key={min}
                 type="button"
                 aria-pressed={minutes === min}
-                className={`rounded-full border px-2 py-0.5 font-mono text-[10.5px] ${
+                className={`whitespace-nowrap rounded-full border px-1.5 py-0.5 font-mono text-caption tabular-nums transition-colors motion-reduce:transition-none ${
                   minutes === min
-                    ? "border-[#7fe0f0]/60 bg-[#7fe0f0]/10 text-[#7fe0f0]"
-                    : "border-navy-800 bg-transparent text-ice/50 hover:text-ice"
+                    ? "border-electric-400/60 bg-electric-400/10 text-electric-400"
+                    : "border-navy-800 bg-transparent text-ice/60 hover:text-ice"
                 }`}
                 onClick={() => setMinutes(min)}
               >
@@ -251,7 +272,7 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
         ) : (
           <button
             type="button"
-            className="ml-auto flex items-center gap-1.5 rounded-full border border-navy-800 bg-transparent px-2.5 py-1 text-[11px] text-ice/55 hover:text-ice"
+            className="ml-auto flex items-center gap-1.5 rounded-full border border-navy-800 bg-transparent px-2.5 py-1 text-xs text-ice/60 transition-colors hover:text-ice motion-reduce:transition-none"
             onClick={reset}
           >
             <ResetIcon className="size-3" />
@@ -277,7 +298,7 @@ function StepButton({
       type="button"
       title={label}
       aria-label={label}
-      className="grid size-6 place-items-center rounded-full border border-navy-800 bg-transparent font-mono text-[13px] text-ice/55 leading-none hover:border-[#7fe0f0]/60 hover:text-[#7fe0f0]"
+      className="grid size-6 place-items-center rounded-full border border-navy-800 bg-transparent font-mono text-sm text-ice/60 leading-none transition-colors hover:border-electric-400/60 hover:text-electric-400 motion-reduce:transition-none"
       onClick={onClick}
     >
       {children}

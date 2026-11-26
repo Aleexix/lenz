@@ -453,3 +453,74 @@ export function ungroup(state: TabGroups, clusterId: string): TabGroups {
   );
   return { ...state, clusters: without(state.clusters, clusterId), clusterOf };
 }
+
+/** Saca las pestañas `members` del panel; si la activa era una de ellas, pasa a la vecina de fuera. */
+function withoutTabs(group: TabGroup, members: Set<string>): TabGroup {
+  const first = group.tabs.findIndex((id) => members.has(id));
+  const tabs = group.tabs.filter((id) => !members.has(id));
+  const active =
+    group.active && members.has(group.active)
+      ? (tabs[Math.min(Math.max(first, 0), tabs.length - 1)] ?? null)
+      : group.active;
+  return { tabs, active };
+}
+
+/**
+ * Mueve el grupo del navegador entero (como al arrastrar su etiqueta) al panel `to`, antes de la
+ * pestaña que hoy está en `index` (en la barra completa, contando las del propio grupo). Sigue
+ * contraído si lo estaba; la pestaña que se veía del grupo es la que se ve en el panel de destino.
+ */
+export function moveCluster(
+  state: TabGroups,
+  clusterId: string,
+  to: string,
+  index: number,
+): TabGroups {
+  const members = clusterTabs(state, clusterId);
+  const from = members[0] ? groupOf(state, members[0]) : null;
+  const source = from ? state.groups[from] : undefined;
+  const target = state.groups[to];
+  if (!from || !source || !target) return state;
+  const inCluster = new Set(members);
+  // Dónde cae, contando solo las pestañas que no se mueven.
+  const at = target.tabs.slice(0, Math.max(0, index)).filter((id) => !inCluster.has(id)).length;
+  const groups = { ...state.groups };
+  const shown = source.active && inCluster.has(source.active) ? source.active : members[0];
+  if (from !== to) groups[from] = withoutTabs(source, inCluster);
+  const rest = (groups[to] as TabGroup).tabs.filter((id) => !inCluster.has(id));
+  const tabs = [...rest.slice(0, at), ...members, ...rest.slice(at)];
+  const active = from === to ? target.active : (shown ?? null);
+  groups[to] = { tabs, active };
+  return tidy(prune({ ...state, groups, focus: to }));
+}
+
+/**
+ * Lleva el grupo del navegador entero al borde `zone` del panel `target`: crea un panel nuevo a
+ * ese lado con sus pestañas. `center` lo mueve al final de ese panel. No hace nada si ya hay 4
+ * paneles o si el grupo es todo lo que tiene su panel y se suelta en él mismo.
+ */
+export function splitWithCluster(
+  state: TabGroups,
+  clusterId: string,
+  target: string,
+  zone: DropZone,
+): TabGroups {
+  const members = clusterTabs(state, clusterId);
+  const from = members[0] ? groupOf(state, members[0]) : null;
+  const source = from ? state.groups[from] : undefined;
+  const targetGroup = state.groups[target];
+  if (!from || !source || !targetGroup) return state;
+  if (zone === "center") {
+    return from === target ? state : moveCluster(state, clusterId, target, targetGroup.tabs.length);
+  }
+  if (leaves(state.layout).length >= MAX_PANES) return state;
+  if (from === target && source.tabs.length === members.length) return state;
+  const inCluster = new Set(members);
+  const id = `g${state.seq}`;
+  const groups = { ...state.groups };
+  groups[from] = withoutTabs(source, inCluster);
+  const shown = source.active && inCluster.has(source.active) ? source.active : members[0];
+  groups[id] = { tabs: members, active: shown ?? null };
+  const layout = dropOnPane(state.layout, target, id, zone);
+  return tidy(prune({ ...state, groups, layout, focus: id, seq: state.seq + 1 }));
+}

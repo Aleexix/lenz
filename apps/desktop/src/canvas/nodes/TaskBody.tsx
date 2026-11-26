@@ -32,11 +32,11 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
   return (
     <div className={`nodrag flex cursor-default flex-col ${big ? "gap-4 p-5" : "gap-2.5 p-3"}`}>
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[10.5px] text-ice/35">{data.code}</span>
+        <span className="font-mono text-caption text-ice/60">{data.code}</span>
         <button
           type="button"
           title={t.canvas.task.changePriority}
-          className="flex items-center gap-1.5 rounded-full border px-2 py-px font-mono text-[10px] transition-colors"
+          className="flex items-center gap-1.5 rounded-full border px-2 py-px text-micro transition-colors"
           style={{
             color: priority.color,
             borderColor: `color-mix(in srgb, ${priority.color} 45%, transparent)`,
@@ -48,7 +48,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
           {t.canvas.priority[data.priority]}
         </button>
         {data.items.length > 0 && (
-          <span className="ml-auto font-mono text-[10.5px] text-ice/35">
+          <span className="ml-auto font-mono text-caption text-ice/60">
             {done}/{data.items.length}
           </span>
         )}
@@ -72,8 +72,8 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
       {data.items.length > 0 && (
         <div className="h-1 overflow-hidden rounded bg-ice/10">
           <i
-            className="block h-full rounded bg-ok transition-[width] duration-300 motion-reduce:transition-none"
-            style={{ width: `${(done / data.items.length) * 100}%` }}
+            className="block h-full origin-left rounded bg-ok transition-transform duration-300 motion-reduce:transition-none"
+            style={{ transform: `scaleX(${done / data.items.length})` }}
           />
         </div>
       )}
@@ -81,7 +81,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
         {data.items.map((item) => (
           <li key={item.id}>
             <label
-              className={`flex items-start gap-2 leading-[1.4] ${big ? "text-sm" : "text-xs"} ${item.done ? "text-ice/35 line-through" : "text-ice/60"}`}
+              className={`flex items-start gap-2 leading-[1.4] ${big ? "text-sm" : "text-xs"} ${item.done ? "text-ice/60 line-through" : "text-ice/60"}`}
             >
               <input
                 type="checkbox"
@@ -99,7 +99,7 @@ export function TaskBody({ id, data, size = "node" }: TaskBodyProps) {
         ))}
       </ul>
       <input
-        className={`w-full border-0 border-navy-800 border-b border-dashed bg-transparent py-1 outline-none placeholder:text-ice/35 ${big ? "text-sm" : "text-xs"}`}
+        className={`w-full border-0 border-navy-800 border-b border-dashed bg-transparent py-1 outline-none focus:border-solid focus:border-electric-400 placeholder:text-ice/60 ${big ? "text-sm" : "text-xs"}`}
         placeholder={t.canvas.task.subtaskPlaceholder}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -136,7 +136,7 @@ type DescriptionProps = { value: string; big: boolean; onChange: (value: string)
 const EXPANDED_PX = 240;
 
 const BOX =
-  "w-full rounded-lg border bg-ice/[0.04] px-2.5 py-2 leading-[1.5] text-ice/75 outline-none";
+  "w-full rounded-lg border bg-ice/[0.04] px-2.5 py-2 leading-[1.5] text-ice/70 outline-none";
 
 /**
  * Detalle de la tarea. En el nodo se lee como texto: largo, muestra tres líneas completas
@@ -182,7 +182,7 @@ function Description({ value, big, onChange }: DescriptionProps) {
         value={value}
         placeholder={t.canvas.task.detailPlaceholder}
         aria-label={t.canvas.task.detailLabel}
-        className={`nowheel lenz-scroll resize-none overflow-y-auto border-transparent placeholder:text-ice/30 hover:border-navy-800 focus:border-electric-400/50 ${BOX} ${big ? "max-h-[45vh] text-[14px]" : "text-xs"}`}
+        className={`nowheel lenz-scroll resize-none overflow-y-auto border-transparent placeholder:text-ice/60 hover:border-navy-800 focus:border-electric-400/50 ${BOX} ${big ? "max-h-[45vh] text-ui" : "text-xs"}`}
         onFocus={() => setEditing(true)}
         onBlur={() => setEditing(false)}
         onChange={(e) => onChange(e.target.value)}
@@ -205,7 +205,7 @@ function Description({ value, big, onChange }: DescriptionProps) {
       {(clamped || expanded) && (
         <button
           type="button"
-          className="flex items-center gap-1 border-0 bg-transparent p-0 font-mono text-[10.5px] text-electric-400/80 hover:text-electric-400"
+          className="flex items-center gap-1 border-0 bg-transparent p-0 text-caption text-electric-400/80 hover:text-electric-400"
           onClick={() => setExpanded((v) => !v)}
         >
           {expanded ? t.canvas.task.showLess : t.canvas.task.showMore}
@@ -245,7 +245,7 @@ function Tags({ tags, big, onChange }: TagsProps) {
       {tags.map((tag) => (
         <span
           key={tag}
-          className={`group/tag flex items-center gap-1 rounded-md py-0.5 pr-1 pl-2 font-mono ${big ? "text-[12px]" : "text-[10.5px]"}`}
+          className={`group/tag flex items-center gap-1 rounded-md py-0.5 pr-1 pl-2 ${big ? "text-small" : "text-caption"}`}
           style={
             {
               color: tagColor(tag),
@@ -269,7 +269,7 @@ function Tags({ tags, big, onChange }: TagsProps) {
         placeholder={t.canvas.task.tagPlaceholder}
         aria-label={t.canvas.task.newTag}
         size={Math.max(8, draft.length + 1)}
-        className={`min-w-0 border-0 bg-transparent py-0.5 font-mono text-ice/70 outline-none placeholder:text-ice/30 ${big ? "text-[12px]" : "text-[10.5px]"}`}
+        className={`min-w-0 border-0 bg-transparent py-0.5 text-ice/70 outline-none focus:shadow-[0_1px_0_var(--color-electric-400)] placeholder:text-ice/60 ${big ? "text-small" : "text-caption"}`}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={add}
         onKeyDown={(e) => {

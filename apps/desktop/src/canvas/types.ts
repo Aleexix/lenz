@@ -7,6 +7,10 @@ type TerminalNodeData = {
   sessionId: string;
   exited: boolean;
   exitCode: number | null;
+  /** De antes de reiniciar el daemon: sin proceso, solo se reanuda o se quita. */
+  dormant?: boolean;
+  /** Conversación de Claude Code con la que se reanuda (`claude --resume`). */
+  conversation?: string | null;
 };
 
 type TaskItem = { id: string; text: string; done: boolean };

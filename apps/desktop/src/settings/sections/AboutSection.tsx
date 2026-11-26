@@ -11,6 +11,7 @@ import {
   openDataFolder,
 } from "@/lib/ipc";
 import { diagnostics } from "@/settings/diagnostics";
+import { usePerfStore } from "@/stores/perf-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { SettingRow, Toggle } from "../SettingsControls";
 
@@ -22,6 +23,7 @@ export function AboutSection() {
   const [app, setApp] = useState<AppInfo | null>(null);
   const [daemon, setDaemon] = useState<DaemonInfo | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const perfOpen = usePerfStore((s) => s.open);
 
   useEffect(() => {
     if (!backend) return;
@@ -62,13 +64,13 @@ export function AboutSection() {
         </div>
       </div>
 
-      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 rounded-xl border border-electric-400/20 p-4 text-[13px]">
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 rounded-xl border border-electric-400/20 p-4 text-body">
         <dt className="text-ice/60">{a.app}</dt>
         <dd className="m-0 flex flex-wrap items-center gap-2 font-mono">
           {app ? `v${app.version}` : a.devVersion}
           {app && (
             <span
-              className={`rounded-md border px-1.5 py-px text-[10.5px] ${app.dev ? "border-warn/35 bg-warn/12 text-warn" : "border-ok/35 bg-ok/12 text-ok"}`}
+              className={`rounded-md border px-1.5 py-px text-caption ${app.dev ? "border-warn/35 bg-warn/12 text-warn" : "border-ok/35 bg-ok/12 text-ok"}`}
             >
               {app.dev ? a.dev : a.release}
             </span>
@@ -87,10 +89,17 @@ export function AboutSection() {
       </dl>
 
       <div className="flex flex-col">
+        <SettingRow label={a.perfMeter} description={a.perfMeterHint}>
+          <Toggle
+            checked={perfOpen}
+            onChange={(on) => usePerfStore.getState().setOpen(on)}
+            label={a.perfMeter}
+          />
+        </SettingRow>
         <SettingRow label={a.copyDiagnostics} description={a.diagnosticsHint}>
           <span className="flex items-center gap-3">
             {status && (
-              <span role="status" className={`text-[12px] ${status.ok ? "text-ok" : "text-err"}`}>
+              <span role="status" className={`text-small ${status.ok ? "text-ok" : "text-err"}`}>
                 {status.text}
               </span>
             )}
@@ -111,7 +120,7 @@ export function AboutSection() {
       <div className="flex flex-col">
         <div className="flex items-center gap-2 font-medium text-sm">
           {a.updates}
-          <span className="rounded-md border border-electric-400/30 bg-electric-400/10 px-1.5 py-px font-mono text-[10.5px] text-electric-400">
+          <span className="rounded-md border border-electric-400/30 bg-electric-400/10 px-1.5 py-px font-mono text-caption text-electric-400">
             {a.soon}
           </span>
         </div>

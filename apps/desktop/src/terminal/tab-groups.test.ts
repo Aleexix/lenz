@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { leaves } from "./pane-layout";
 import {
   addToCluster,
   cycleTab,
   emptyGroups,
+  moveCluster,
   moveTab,
   newCluster,
   removeFromCluster,
   selectTab,
+  splitWithCluster,
   splitWithTab,
   syncSessions,
   type TabGroups,
@@ -130,5 +133,59 @@ describe("grupos de pestañas del navegador", () => {
     s = ungroup(s, "c1");
     expect(s.clusters).toEqual({});
     expect(tabs(s)).toEqual(["a", "b"]);
+  });
+});
+
+describe("arrastrar un grupo del navegador entero", () => {
+  const twoGroups = () => {
+    // [a] [c1: b c] [d] [c2: e]
+    let s = syncSessions(emptyGroups(), ["a", "b", "c", "d", "e"]);
+    s = newCluster(s, "b");
+    s = addToCluster(s, "c", "c1");
+    s = newCluster(s, "e");
+    return s;
+  };
+
+  it("reordena dentro del panel con el índice de la barra completa", () => {
+    let s = twoGroups();
+    s = moveCluster(s, "c1", "g0", 5);
+    expect(tabs(s)).toEqual(["a", "d", "e", "b", "c"]);
+    s = moveCluster(s, "c1", "g0", 0);
+    expect(tabs(s)).toEqual(["b", "c", "a", "d", "e"]);
+    expect(s.clusterOf).toEqual({ b: "c1", c: "c1", e: "c2" });
+  });
+
+  it("soltado dentro de otro grupo, queda a su lado sin partirlo", () => {
+    let s = syncSessions(emptyGroups(), ["a", "b", "x", "y"]);
+    s = newCluster(s, "a");
+    s = addToCluster(s, "b", "c1");
+    s = newCluster(s, "x");
+    // Entre `a` y `b` (índice 1 de la barra).
+    s = moveCluster(s, "c2", "g0", 1);
+    expect(tabs(s)).toEqual(["a", "b", "x", "y"]);
+    expect(s.clusterOf.x).toBe("c2");
+  });
+
+  it("a otro panel: se lleva sus pestañas, sigue contraído y deja la activa fuera del grupo", () => {
+    let s = twoGroups();
+    s = splitWithTab(s, "a", "g0", "right");
+    s = selectTab(s, "c");
+    s = toggleCluster(s, "c1");
+    expect(active(s)).toBe("d");
+    const right = leaves(s.layout)[1] as string;
+    s = moveCluster(s, "c1", right, 1);
+    expect(tabs(s)).toEqual(["d", "e"]);
+    expect(tabs(s, right)).toEqual(["a", "b", "c"]);
+    expect(s.clusters.c1?.collapsed).toBe(true);
+    expect(s.focus).toBe(right);
+  });
+
+  it("al borde de un panel crea uno nuevo con el grupo; no divide si el grupo es todo el panel", () => {
+    let s = twoGroups();
+    s = splitWithCluster(s, "c1", "g0", "bottom");
+    const bottom = leaves(s.layout)[1] as string;
+    expect(tabs(s)).toEqual(["a", "d", "e"]);
+    expect(tabs(s, bottom)).toEqual(["b", "c"]);
+    expect(splitWithCluster(s, "c1", bottom, "right")).toBe(s);
   });
 });

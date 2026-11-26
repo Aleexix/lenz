@@ -10,6 +10,26 @@ export const es = {
     reconnect: "Reconectar",
   },
 
+  window: {
+    minimize: "Minimizar",
+    maximize: "Maximizar",
+    restore: "Restaurar",
+    fullscreen: "Pantalla completa (F11)",
+    exitFullscreen: "Salir de pantalla completa (F11)",
+    close: "Cerrar",
+    closeTitle: "Cerrar (las terminales siguen vivas en el daemon)",
+  },
+
+  perf: {
+    title: "Rendimiento",
+    close: "Cerrar el medidor de rendimiento",
+    fps: "Cuadros por segundo",
+    worstFrame: "Cuadro más lento",
+    longTasks: "Tareas largas (10 s)",
+    memory: "Memoria de JS",
+    unavailable: "no disponible",
+  },
+
   home: {
     tagline: "El sexto sentido de tu código.",
     enter: "Entrar",
@@ -75,6 +95,15 @@ export const es = {
   },
 
   projects: {
+    welcome: {
+      eyebrow: "Lenz · empieza aquí",
+      title: "Abre un proyecto",
+      subtitle: "y reúne a todos tus agentes en un mismo lugar.",
+      body: "Claude Code, Codex, Gemini, DeepSeek, Hermes y los que uses, trabajando lado a lado. Un proyecto es una carpeta: sus terminales, su lienzo y sus agentes viven juntos, y vuelven como los dejaste.",
+      open: "Abrir una carpeta",
+      skip: "Usar una terminal sin proyecto",
+      features: ["Terminales que sobreviven al cierre", "Un lienzo infinito", "Squads de agentes"],
+    },
     rail: "Proyectos",
     add: "Abrir una carpeta como proyecto",
     edit: (name: string) => `Editar ${name}`,
@@ -250,6 +279,18 @@ export const es = {
         ? "Ver todas las pestañas (1 fuera de vista)"
         : `Ver todas las pestañas (${n} fuera de vista)`,
     tabsCount: (n: number) => (n === 1 ? "1 pestaña" : `${n} pestañas`),
+    opening: "Abriendo la terminal…",
+    find: {
+      label: "Buscar en la terminal",
+      placeholder: "Buscar",
+      results: (index: number, count: number) =>
+        count === 0 ? "Sin resultados" : index < 0 ? `${count}+` : `${index + 1} de ${count}`,
+      previous: "Anterior (Shift+Enter)",
+      next: "Siguiente (Enter)",
+      caseSensitive: "Distinguir mayúsculas",
+      regex: "Expresión regular",
+      close: "Cerrar (Esc)",
+    },
     groups: {
       menu: "Opciones de la pestaña",
       menuHint: "Clic derecho para agruparla",
@@ -259,6 +300,7 @@ export const es = {
       rename: "Cambiar el nombre",
       closeTab: "Cerrar la pestaña",
       unnamed: "Sin nombre",
+      collapsed: "contraído",
       editor: "Editar el grupo",
       name: "Nombre del grupo",
       color: "Color del grupo",
@@ -277,7 +319,8 @@ export const es = {
       closeGroup: "Cerrar el grupo",
       chip: (name: string, n: number, collapsed: boolean) =>
         `Grupo ${name}, ${n === 1 ? "1 pestaña" : `${n} pestañas`}${collapsed ? ", contraído" : ""}`,
-      chipHint: "Clic para contraer o expandir · clic derecho para editar",
+      chipHint:
+        "Clic para contraer o expandir · arrastra para mover el grupo · clic derecho para editar",
     },
     empty: {
       title: "Abre una terminal",
@@ -438,7 +481,9 @@ export const es = {
       idle: "en reposo",
       asleep: "En reposo",
       exited: "terminó",
+      dormant: "dormida",
       close: "Cerrar terminal (termina el proceso)",
+      forget: "Quitar (olvida la conversación guardada)",
       focused: "Abierta en modo foco",
       resumeTitle: "Clic para reanudar",
       stillRunning: "sigue corriendo · clic para reanudar",
@@ -719,6 +764,7 @@ export const es = {
       terminalNext: "Terminal siguiente",
       terminalPrevious: "Terminal anterior",
       terminalExplorer: "Mostrar u ocultar el explorador",
+      terminalFind: "Buscar en la terminal",
     },
     about: {
       devVersion: "versión de desarrollo",
@@ -738,6 +784,9 @@ export const es = {
       openData: "Abrir carpeta de datos",
       openDataHint: "La base de datos de Lenz y el registro del daemon (daemon.log).",
       openDataFailed: "No se pudo abrir la carpeta",
+      perfMeter: "Medidor de rendimiento",
+      perfMeterHint:
+        "Muestra abajo a la izquierda los cuadros por segundo, las tareas que traban la app y la memoria. Déjalo abierto mientras usas la terminal o el lienzo.",
       updates: "Actualizaciones",
       soon: "próximamente",
       checkUpdates: "Buscar actualizaciones",

@@ -36,8 +36,8 @@ export function EmptyTerminal({
         <h2 className="m-0 font-semibold text-[20px] text-ice tracking-[-0.02em]">
           {t.empty.title}
         </h2>
-        {failed && <p className="m-0 font-mono text-[12px] text-err">{t.openFailed}</p>}
-        <p className="m-0 mb-5 text-[14px] text-ice/60">
+        {failed && <p className="m-0 text-small text-err">{t.openFailed}</p>}
+        <p className="m-0 mb-5 text-ui text-ice/60">
           {backend ? t.empty.body(project) : t.desktopOnly}
         </p>
         {backend && (
@@ -47,7 +47,7 @@ export function EmptyTerminal({
                 key={agent.id}
                 icon={<ProviderLogo provider={agent.provider} size={19} />}
                 label={agent.name}
-                detail={<span className="font-mono text-[11px] text-ice/60">{agent.command}</span>}
+                detail={<span className="font-mono text-caption text-ice/60">{agent.command}</span>}
                 onClick={() => onOpen(launchSpec(agent), agent.provider)}
               />
             ))}
@@ -55,7 +55,7 @@ export function EmptyTerminal({
               icon={<SquareTerminal aria-hidden="true" className="size-[19px] text-ice" />}
               label={t.newTerminal}
               detail={
-                <kbd className="rounded bg-navy-800 px-1.5 py-px font-mono text-[11px] text-ice/80">
+                <kbd className="rounded bg-navy-800 px-1.5 py-px font-mono text-caption text-ice/85">
                   {newKeys}
                 </kbd>
               }
@@ -83,7 +83,7 @@ function OpenCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-[136px] cursor-pointer flex-col items-center gap-2 rounded-xl border border-navy-800 bg-navy-900 px-3 py-4 text-[13px] text-ice transition-[background-color,border-color,scale] duration-150 ease-out hover:border-ice/20 hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-electric-400 active:scale-[0.96] motion-reduce:transition-none"
+      className="flex w-[136px] cursor-pointer flex-col items-center gap-2 rounded-xl border border-navy-800 bg-navy-900 px-3 py-4 text-body text-ice transition-[background-color,border-color,scale] duration-150 ease-out hover:border-ice/20 hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-electric-400 active:scale-[0.96] motion-reduce:transition-none"
     >
       <span className="grid size-9 place-items-center rounded-lg bg-navy-800">{icon}</span>
       <span className="font-medium">{label}</span>

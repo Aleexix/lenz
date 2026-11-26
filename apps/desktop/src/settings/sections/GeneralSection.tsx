@@ -53,7 +53,7 @@ export function GeneralSection() {
       <SettingRow label={g.notify} description={notifyDenied ? undefined : g.notifyHint}>
         <Toggle checked={settings.notify} onChange={setNotify} label={g.notify} />
         {notifyDenied && (
-          <p role="alert" className="m-0 w-full text-[12.5px] text-err">
+          <p role="alert" className="m-0 w-full text-body text-err">
             {g.notifyDenied}
           </p>
         )}

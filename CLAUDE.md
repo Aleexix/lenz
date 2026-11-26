@@ -19,6 +19,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                             |
 | Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                     |
 | Estado de los agentes por hooks (pestañas de Terminal)     | `crates/lenz-daemon/src/hooks.rs`, `src/terminal/tab-status.ts`       |
+| Qué agente corre en una terminal (por sus procesos)        | `crates/lenz-daemon/src/agent_detect.rs` (ADR 0007)                   |
 | Servidor del pipe/socket del daemon                        | `crates/lenz-daemon/src/ipc.rs`                                       |
 | **Mensajes app ↔ daemon** (`Request`, `Response`, `Event`) | `crates/lenz-protocol/src/lib.rs`                                     |
 | Frames, conexión cliente, rutas y nombre del pipe/socket   | `crates/lenz-protocol/src/frame.rs`, `transport.rs`, `paths.rs`       |

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { hasBackend, loadWorkspace, saveWorkspace } from "@/lib/ipc";
 import type { DropZone, PaneNode, SplitPath } from "@/terminal/pane-layout";
 import { setRatio } from "@/terminal/pane-layout";
 import {
@@ -7,11 +8,13 @@ import {
   emptyGroups,
   focusGroup,
   mergeGroup,
+  moveCluster,
   moveTab,
   newCluster,
   nextClusterId,
   removeFromCluster,
   selectTab,
+  splitWithCluster,
   splitWithTab,
   syncSessions,
   type TabCluster,
@@ -20,6 +23,7 @@ import {
   ungroup,
   updateCluster,
 } from "@/terminal/tab-groups";
+import { parseWorkspace, serializeWorkspace } from "@/terminal/workspace-persistence";
 
 export type WorkspaceView = "terminal" | "canvas" | "settings";
 
@@ -40,6 +44,11 @@ type WorkspaceState = TabGroups & {
    * agente con carpeta fija): el que se estaba viendo cuando aparecieron.
    */
   assigned: Record<string, string>;
+  /**
+   * Sube cada vez que llega del daemon la vista guardada del proyecto a la vista: la pantalla
+   * vuelve a ajustar las pestañas a las sesiones vivas (las guardadas que ya no existen se van).
+   */
+  restoredAt: number;
   setView: (view: WorkspaceView) => void;
   /** Ajusta las pestañas a las sesiones vivas del proyecto a la vista (ver `syncSessions`). */
   syncTabs: (aliveIds: string[]) => void;
@@ -58,6 +67,9 @@ type WorkspaceState = TabGroups & {
   updateCluster: (clusterId: string, patch: Partial<Pick<TabCluster, "name" | "color">>) => void;
   toggleCluster: (clusterId: string) => void;
   ungroup: (clusterId: string) => void;
+  /** Mueve el grupo del navegador entero (al arrastrar su etiqueta). */
+  moveCluster: (clusterId: string, groupId: string, index: number) => void;
+  splitWithCluster: (clusterId: string, groupId: string, zone: DropZone) => void;
   setRatio: (path: SplitPath, ratio: number) => void;
   setProvider: (sessionId: string, provider: string) => void;
   /** Cambia las pestañas a las del proyecto `key` (guarda las del actual). */
@@ -91,6 +103,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => {
     project: "",
     byProject: {},
     assigned: {},
+    restoredAt: 0,
 
     setView: (view) => set({ view }),
     // Solo las pestañas del proyecto a la vista: lo que se recuerda de las sesiones (agente,
@@ -127,6 +140,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => {
     updateCluster: (clusterId, patch) => apply((s) => updateCluster(s, clusterId, patch)),
     toggleCluster: (clusterId) => apply((s) => toggleCluster(s, clusterId)),
     ungroup: (clusterId) => apply((s) => ungroup(s, clusterId)),
+    moveCluster: (clusterId, groupId, index) =>
+      apply((s) => moveCluster(s, clusterId, groupId, index)),
+    splitWithCluster: (clusterId, groupId, zone) =>
+      apply((s) => splitWithCluster(s, clusterId, groupId, zone)),
     setRatio: (path, ratio) =>
       set((s) => {
         const layout: PaneNode = setRatio(s.layout, path, ratio);
@@ -134,13 +151,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => {
       }),
     setProvider: (sessionId, provider) =>
       set((s) => ({ providers: { ...s.providers, [sessionId]: provider } })),
-    switchProject: (key) =>
+    switchProject: (key) => {
       set((s) => {
         if (key === s.project) return s;
         const byProject = { ...s.byProject, [s.project]: pickGroups(s) };
         const next = byProject[key] ?? emptyGroups();
         return { ...next, byProject, project: key };
-      }),
+      });
+      void restore(key);
+    },
     assign: (sessionIds, key) =>
       set((s) => {
         const fresh = sessionIds.filter((id) => s.assigned[id] !== key);
@@ -151,3 +170,77 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => {
       }),
   };
 });
+
+// ---------------------------------------------------------------------------------------------
+// Guardado en el daemon: la vista Terminal de cada proyecto (ver ADR 0006)
+// ---------------------------------------------------------------------------------------------
+
+/** Proyectos cuya vista guardada ya se leyó del daemon: solo esos se guardan (no se pisa una buena). */
+const restored = new Set<string>();
+const loading = new Set<string>();
+
+const allTabs = (s: TabGroups) => Object.values(s.groups).flatMap((g) => g.tabs);
+
+/**
+ * Trae del daemon la vista guardada del proyecto `key` (una vez por arranque) y la junta con lo
+ * que ya hay: manda lo guardado (paneles, orden, grupos) y las pestañas que no estaban se suman
+ * al final del panel con el foco. Las sesiones que ya no existen se quitan después, al ajustar a
+ * las vivas (`restoredAt`).
+ */
+async function restore(key: string) {
+  if (!hasBackend() || restored.has(key) || loading.has(key)) return;
+  loading.add(key);
+  let saved: TabGroups | null = null;
+  try {
+    const json = await loadWorkspace(key);
+    saved = json ? parseWorkspace(json) : null;
+  } catch (error) {
+    // Sin leer lo guardado no se guarda nada (se reintenta al volver a este proyecto).
+    console.warn("load_workspace", error);
+    return;
+  } finally {
+    loading.delete(key);
+  }
+  restored.add(key);
+  if (!saved) return;
+  const from = saved;
+  const merge = (current: TabGroups) => syncSessions(from, [...allTabs(from), ...allTabs(current)]);
+  useWorkspaceStore.setState((s) => {
+    if (s.project === key) return { ...pickGroups(merge(s)), restoredAt: s.restoredAt + 1 };
+    const other = s.byProject[key];
+    return { byProject: { ...s.byProject, [key]: other ? merge(other) : from } };
+  });
+}
+
+// Un momento después del último cambio, la vista del proyecto va al daemon.
+const SAVE_DELAY_MS = 600;
+let pending: { key: string; document: string } | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  const job = pending;
+  pending = null;
+  if (!job) return;
+  saveWorkspace(job.key, job.document).catch((error: unknown) =>
+    console.warn("save_workspace", error),
+  );
+}
+
+useWorkspaceStore.subscribe((s, prev) => {
+  const changed =
+    s.groups !== prev.groups ||
+    s.clusters !== prev.clusters ||
+    s.clusterOf !== prev.clusterOf ||
+    s.layout !== prev.layout ||
+    s.focus !== prev.focus;
+  // Lo pendiente del proyecto que se deja sale ya (aunque el nuevo todavía no se haya leído).
+  if (pending && pending.key !== s.project) flushSave();
+  if (!changed || !restored.has(s.project)) return;
+  pending = { key: s.project, document: serializeWorkspace(s) };
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, SAVE_DELAY_MS);
+});
+
+if (typeof window !== "undefined") window.addEventListener("pagehide", flushSave);

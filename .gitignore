@@ -21,3 +21,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Ajustes personales de Claude Code (no se comparten)
+.claude/settings.local.json

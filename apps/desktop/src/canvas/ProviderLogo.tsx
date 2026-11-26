@@ -1,4 +1,4 @@
-import claudeSvg from "@/assets/providers/claude.svg?raw";
+import claudeCodeSvg from "@/assets/providers/claude-code.svg?raw";
 import geminiSvg from "@/assets/providers/googlegemini.svg?raw";
 import openaiSvg from "@/assets/providers/openai.svg?raw";
 
@@ -9,14 +9,17 @@ export const PROVIDERS: Record<string, { name: string; color: string }> = {
   gemini: { name: "Gemini CLI", color: "#8E75B2" },
 };
 
-/** Saca el trazo de un SVG de Simple Icons (todos tienen un único `<path d="…">`). */
+/** Saca el trazo de un SVG con un único `<path d="…">` (ver `assets/providers/README.md`). */
 const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
 
 const PATHS: Record<string, string> = {
-  claude: pathOf(claudeSvg),
+  claude: pathOf(claudeCodeSvg),
   gemini: pathOf(geminiSvg),
   codex: pathOf(openaiSvg),
 };
+
+/** Logos cuyo trazo tiene huecos. */
+const EVEN_ODD = new Set(["codex", "claude"]);
 
 type ProviderLogoProps = { provider: string; size?: number; className?: string };
 
@@ -34,10 +37,10 @@ export function ProviderLogo({ provider, size = 13, className = "" }: ProviderLo
       style={{ color }}
     >
       {path ? (
-        // El trazo de OpenAI tiene huecos: necesita `evenodd`; los de Simple Icons, el normal.
+        // Los trazos de OpenAI y de Claude Code (los ojos) tienen huecos: necesitan `evenodd`.
         <path
           fill="currentColor"
-          fillRule={provider === "codex" ? "evenodd" : undefined}
+          fillRule={EVEN_ODD.has(provider) ? "evenodd" : undefined}
           d={path}
         />
       ) : (

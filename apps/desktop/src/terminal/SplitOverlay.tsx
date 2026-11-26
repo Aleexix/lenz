@@ -88,6 +88,16 @@ export function Splitters({
   );
 }
 
+/** `inset()` que deja ver solo `zone` dentro de `pane` (los dos en fracciones del área). */
+function zoneClip(pane: Rect, zone: Rect): string {
+  const pc = (v: number) => `${Math.max(0, v * 100).toFixed(2)}%`;
+  const top = (zone.y - pane.y) / pane.h;
+  const left = (zone.x - pane.x) / pane.w;
+  const bottom = (pane.y + pane.h - (zone.y + zone.h)) / pane.h;
+  const right = (pane.x + pane.w - (zone.x + zone.w)) / pane.w;
+  return `inset(${pc(top)} ${pc(right)} ${pc(bottom)} ${pc(left)} round 8px)`;
+}
+
 /** Zona resaltada mientras se arrastra una pestaña, y la etiqueta que sigue al puntero. */
 export function DropPreview({
   target,
@@ -113,15 +123,17 @@ export function DropPreview({
   return (
     <>
       {target && zone && (
-        <div
-          className="pointer-events-none absolute z-30 p-1 transition-[left,top,width,height] duration-100 ease-out motion-reduce:transition-none"
-          style={pct(zoneRect(target, zone))}
-        >
-          <div className="h-full w-full rounded-lg border-2 border-electric-400 bg-electric-400/10 shadow-[0_0_24px] shadow-electric-400/20" />
+        // La caja ocupa todo el panel y la zona se recorta con `clip-path` (va en el compositor):
+        // al pasar de un borde a otro no se recalcula el layout en cada cuadro.
+        <div className="pointer-events-none absolute z-30 p-1" style={pct(target)}>
+          <div
+            className="h-full w-full rounded-lg border-2 border-electric-400 bg-electric-400/10 transition-[clip-path] duration-100 ease-out motion-reduce:transition-none"
+            style={{ clipPath: zoneClip(target, zoneRect(target, zone)) }}
+          />
         </div>
       )}
       <div
-        className="pointer-events-none fixed z-50 flex -rotate-2 items-center gap-2 rounded-md border border-electric-400/60 bg-navy-900/95 px-2 py-1 font-mono text-ice text-xs shadow-electric-400/20 shadow-xl"
+        className="pointer-events-none fixed z-50 flex -rotate-2 items-center gap-2 rounded-md border border-electric-400/60 bg-navy-900/95 px-2 py-1 text-ice text-small shadow-electric-400/20 shadow-xl"
         style={{ left: x + 14, top: y + 14 }}
       >
         {icon}

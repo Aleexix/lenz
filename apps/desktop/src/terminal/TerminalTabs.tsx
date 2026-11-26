@@ -21,24 +21,29 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
+  Fragment,
   type KeyboardEvent,
+  memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { launchSpec } from "@/agents/profiles";
 import { useInstalledAgents } from "@/agents/use-installed-agents";
 import { ProviderLogo } from "@/canvas/ProviderLogo";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
 import { useT } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec } from "@/lib/ipc";
 import { useShortcutLabel } from "@/lib/use-shortcuts";
 import type { SidebarView } from "@/stores/explorer-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { TAB_COLORS, type TabCluster, type TabColor } from "./tab-groups";
+import { clusterTabs, TAB_COLORS, type TabCluster, type TabColor } from "./tab-groups";
 import type { TabStatus } from "./tab-status";
 
 /**
@@ -80,6 +85,29 @@ export type StripTab = {
   /** Agente (`claude`, `codex`…) o `null` si es una shell. */
   provider: string | null;
   status: TabStatus | null;
+  /** Se está abriendo: la pestaña aparece al instante, antes de que responda el daemon. */
+  pending?: boolean;
+};
+
+/**
+ * Lo que la barra le pide a la vista. Las funciones no cambian entre renders (las da la vista con
+ * identidad estable): así la barra y sus pestañas solo se vuelven a dibujar si cambian sus datos.
+ */
+export type TabBarHandlers = {
+  select: (sessionId: string) => void;
+  close: (sessionId: string) => void;
+  rename: (sessionId: string, title: string) => void;
+  /** Abre una terminal en el panel: la shell, o el agente de `launch`. */
+  newTerminal: (groupId: string, launch?: LaunchSpec, provider?: string) => void;
+  /** Abre una shell en un panel nuevo a ese lado. */
+  split: (groupId: string, zone: "right" | "bottom") => void;
+  /** Une el panel con el vecino. */
+  merge: (groupId: string) => void;
+  showSidebar: (view: SidebarView) => void;
+  /** Empieza a arrastrar una pestaña (a otro panel, a un borde para dividir, o para reordenar). */
+  tabPointerDown: (e: ReactPointerEvent, sessionId: string) => void;
+  /** Empieza a arrastrar un grupo del navegador entero desde su etiqueta. */
+  clusterPointerDown: (e: ReactPointerEvent, clusterId: string) => void;
 };
 
 type TerminalTabsProps = {
@@ -88,23 +116,16 @@ type TerminalTabsProps = {
   activeId: string | null;
   /** El panel tiene el foco: su pestaña activa lleva la línea azul. */
   focused: boolean;
-  onSelect: (sessionId: string) => void;
-  onClose: (sessionId: string) => void;
-  onRename: (sessionId: string, title: string) => void;
-  /** Abre una terminal en este panel: la shell, o el agente de `launch`. */
-  onNew: (launch?: LaunchSpec, provider?: string) => void;
-  onSplitRight: () => void;
-  onSplitDown: () => void;
-  /** Une este panel con el vecino; `null` si no hay vista dividida. */
-  onMerge: (() => void) | null;
+  handlers: TabBarHandlers;
+  /** Hay vista dividida: se puede unir este panel con el vecino. */
+  canMerge: boolean;
   /**
-   * Botones del explorador y de git (solo en el panel de arriba a la izquierda): `view` es lo que
-   * muestra la barra lateral, o `null` si está cerrada.
+   * Botones del explorador y de git (solo en el panel de arriba a la izquierda): lo que muestra
+   * la barra lateral, o `null` si está cerrada. Sin definir en los demás paneles.
    */
-  sidebar: { view: SidebarView | null; onShow: (view: SidebarView) => void } | null;
-  /** Empieza a arrastrar una pestaña (a otro panel, a un borde para dividir, o para reordenar). */
-  onTabPointerDown: (e: ReactPointerEvent, sessionId: string) => void;
+  sidebarView?: SidebarView | null;
   draggingId: string | null;
+  draggingClusterId: string | null;
   /** Dónde caería en esta barra la pestaña arrastrada (se marca con una línea). */
   dropIndex: number | null;
 };
@@ -122,21 +143,14 @@ function SidebarButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={on}
-      title={label}
-      onClick={onClick}
-      className={`my-[5px] grid w-[30px] flex-none cursor-pointer place-items-center rounded-md border-0 transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-navy-800 text-ice" : "bg-transparent text-ice/60 hover:bg-ice/[0.06] hover:text-ice"}`}
-    >
+    <IconButton label={label} pressed={on} onClick={onClick} className="my-auto">
       {children}
-    </button>
+    </IconButton>
   );
 }
 
 const actionButton =
-  "flex h-6 min-w-6 flex-none cursor-pointer items-center justify-center gap-0.5 rounded-md border-0 bg-transparent px-1 text-ice/60 transition-[background-color,color,scale] duration-150 ease-out hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-35 motion-reduce:transition-none";
+  "flex h-6 min-w-6 flex-none cursor-pointer items-center justify-center gap-0.5 rounded-md border-0 bg-transparent px-1 text-ice/70 transition-[background-color,color,scale] duration-150 ease-out hover:bg-ice/10 hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none";
 
 /** Tamaño de los íconos de la barra (Lucide, trazo 2). */
 const glyph = "size-[15px]";
@@ -146,23 +160,24 @@ const glyph = "size-[15px]";
  * caben, se desplazan con la rueda del mouse; un degradado avisa de qué lado hay más y "⌄ +N" abre
  * la lista completa.
  */
-export function TerminalTabs({
+export const TerminalTabs = memo(function TerminalTabs({
   groupId,
   tabs,
   activeId,
   focused,
-  onSelect,
-  onClose,
-  onRename,
-  onNew,
-  onSplitRight,
-  onSplitDown,
-  onMerge,
-  sidebar,
-  onTabPointerDown,
+  handlers,
+  canMerge,
+  sidebarView,
   draggingId,
+  draggingClusterId,
   dropIndex,
 }: TerminalTabsProps) {
+  const { select: onSelect, close: onClose } = handlers;
+  const onNew = (launch?: LaunchSpec, provider?: string) =>
+    handlers.newTerminal(groupId, launch, provider);
+  const onMerge = canMerge ? () => handlers.merge(groupId) : null;
+  const sidebar =
+    sidebarView === undefined ? null : { view: sidebarView, onShow: handlers.showSidebar };
   const messages = useT();
   const t = messages.terminal;
   const explorerKeys = useShortcutLabel("terminalExplorer");
@@ -209,7 +224,9 @@ export function TerminalTabs({
   // La pestaña activa siempre a la vista.
   useEffect(() => {
     if (!activeId) return;
-    const el = stripRef.current?.querySelector<HTMLElement>(`[data-tab-id="${activeId}"]`);
+    const el = stripRef.current?.querySelector<HTMLElement>(
+      `[data-tab-id="${activeId}"], [data-pending-id="${activeId}"]`,
+    );
     el?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId]);
 
@@ -237,6 +254,45 @@ export function TerminalTabs({
     else segments.push({ kind: "cluster", id: cid, cluster, tabs: [{ tab, index }] });
   });
 
+  // Al expandir un grupo, sus pestañas entran deslizándose desde la etiqueta (salvo la activa, que
+  // ya se veía). Sin dependencias: compara con lo que se dibujó en la pasada anterior.
+  const seenRef = useRef<{ ids: Set<string>; collapsed: Record<string, boolean> } | null>(null);
+  useLayoutEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const nodes = [...el.querySelectorAll<HTMLElement>("[data-tab-id]")];
+    const prev = seenRef.current;
+    seenRef.current = {
+      ids: new Set(nodes.map((n) => n.dataset.tabId ?? "")),
+      collapsed: Object.fromEntries(Object.entries(clusters).map(([id, c]) => [id, c.collapsed])),
+    };
+    if (!prev || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const expanded = new Set(
+      Object.entries(clusters)
+        .filter(([id, c]) => prev.collapsed[id] && !c.collapsed)
+        .map(([id]) => id),
+    );
+    if (expanded.size === 0) return;
+    let order = 0;
+    for (const node of nodes) {
+      const id = node.dataset.tabId ?? "";
+      const cid = clusterOf[id];
+      if (prev.ids.has(id) || !cid || !expanded.has(cid)) continue;
+      node.animate(
+        [
+          { opacity: 0, transform: "translateX(-8px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        {
+          duration: 180,
+          delay: Math.min(order++, 5) * 25,
+          easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+          fill: "backwards",
+        },
+      );
+    }
+  });
+
   /** Contraído: solo la etiqueta (y la activa, si no hubo otra a la que pasar). */
   const shownOf = (seg: Extract<Segment, { kind: "cluster" }>) =>
     seg.tabs.filter(({ tab }) => !seg.cluster.collapsed || tab.sessionId === activeId);
@@ -244,33 +300,70 @@ export function TerminalTabs({
   const lastShown =
     lastSeg?.kind === "tab" ? lastSeg.index : lastSeg ? shownOf(lastSeg).at(-1)?.index : undefined;
 
-  const renderTab = (tab: StripTab, index: number) => (
-    <Tab
-      key={tab.sessionId}
-      tab={tab}
-      index={index}
-      last={index === lastShown}
-      indicator={tab.sessionId === activeId && !single}
-      focused={focused}
-      dragging={tab.sessionId === draggingId}
-      dropBefore={dropIndex === index}
-      dropAfter={dropIndex === tabs.length && index === lastShown}
-      selected={tab.sessionId === activeId}
-      editing={tab.sessionId === editingId}
-      onSelect={() => onSelect(tab.sessionId)}
-      onClose={() => onClose(tab.sessionId)}
-      onPointerDown={(e) => onTabPointerDown(e, tab.sessionId)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setPopup({ kind: "tab", sessionId: tab.sessionId, x: e.clientX, y: e.clientY });
-      }}
-      onStartEditing={() => setEditingId(tab.sessionId)}
-      onFinishEditing={(title) => {
+  /**
+   * Flechas, Inicio y Fin mueven el foco entre las pestañas y las etiquetas de grupo (patrón
+   * `tablist`: solo la activa está en el orden de Tab). Enter o Espacio la elige.
+   */
+  const onStripKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const items = [...(stripRef.current?.querySelectorAll<HTMLElement>("[data-tab-nav]") ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (at === -1 || items.length === 0) return;
+    e.preventDefault();
+    const last = items.length - 1;
+    const next =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? last
+          : (at + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  // Estables mientras no cambien los de la vista: así `Tab` (memo) no se redibuja por ellos.
+  const tabHandlers = useMemo<TabHandlers>(
+    () => ({
+      select: handlers.select,
+      close: handlers.close,
+      pointerDown: handlers.tabPointerDown,
+      menu: (sessionId, x, y) => setPopup({ kind: "tab", sessionId, x, y }),
+      startEditing: setEditingId,
+      finishEditing: (sessionId, title) => {
         setEditingId(null);
-        if (title !== null) onRename(tab.sessionId, title);
-      }}
-    />
+        if (title !== null) handlers.rename(sessionId, title);
+      },
+    }),
+    [handlers],
   );
+
+  const renderTab = (tab: StripTab, index: number) =>
+    tab.pending ? (
+      <PendingTab
+        key={tab.sessionId}
+        tab={tab}
+        last={index === lastShown}
+        selected={tab.sessionId === activeId}
+        indicator={tab.sessionId === activeId && !single}
+        focused={focused && tab.sessionId === activeId}
+      />
+    ) : (
+      <Tab
+        key={tab.sessionId}
+        tab={tab}
+        index={index}
+        last={index === lastShown}
+        indicator={tab.sessionId === activeId && !single}
+        // Solo lo usa la línea de la activa: a las demás no les cambia nada.
+        focused={focused && tab.sessionId === activeId}
+        dragging={tab.sessionId === draggingId}
+        dropBefore={dropIndex === index}
+        dropAfter={dropIndex === tabs.length && index === lastShown}
+        selected={tab.sessionId === activeId}
+        editing={tab.sessionId === editingId}
+        h={tabHandlers}
+      />
+    );
 
   return (
     <div className="flex h-[34px] select-none items-stretch border-navy-800 border-b bg-navy-975">
@@ -300,6 +393,7 @@ export function TerminalTabs({
           ref={stripRef}
           role="tablist"
           aria-label={t.tabs}
+          onKeyDown={onStripKeyDown}
           className="flex min-w-0 flex-[0_1_auto] items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{
             maskImage: `linear-gradient(to right, transparent 0, #000 ${overflow.start ? 40 : 0}px, #000 calc(100% - ${overflow.end ? 40 : 0}px), transparent 100%)`,
@@ -318,6 +412,8 @@ export function TerminalTabs({
                 <ClusterChip
                   cluster={seg.cluster}
                   count={seg.tabs.length}
+                  dragging={seg.id === draggingClusterId}
+                  onPointerDown={(e) => handlers.clusterPointerDown(e, seg.id)}
                   onToggle={() => useWorkspaceStore.getState().toggleCluster(seg.id)}
                   onEdit={(x, y) => setPopup({ kind: "cluster", clusterId: seg.id, x, y })}
                 />
@@ -366,41 +462,29 @@ export function TerminalTabs({
       )}
 
       <div className="flex flex-none items-center gap-0.5 border-navy-800 border-l px-1.5">
-        <button
-          type="button"
-          aria-label={t.splitRight}
-          title={t.splitRight}
-          className={actionButton}
+        <IconButton
+          label={t.splitRight}
           disabled={!hasBackend()}
-          onClick={onSplitRight}
+          onClick={() => handlers.split(groupId, "right")}
         >
           <Columns2 aria-hidden="true" className={glyph} />
-        </button>
-        <button
-          type="button"
-          aria-label={t.splitDown}
-          title={t.splitDown}
-          className={actionButton}
+        </IconButton>
+        <IconButton
+          label={t.splitDown}
           disabled={!hasBackend()}
-          onClick={onSplitDown}
+          onClick={() => handlers.split(groupId, "bottom")}
         >
           <Rows2 aria-hidden="true" className={glyph} />
-        </button>
+        </IconButton>
         {onMerge && (
-          <button
-            type="button"
-            aria-label={t.merge}
-            title={t.merge}
-            className={actionButton}
-            onClick={onMerge}
-          >
+          <IconButton label={t.merge} onClick={onMerge}>
             <Minimize2 aria-hidden="true" className={glyph} />
-          </button>
+          </IconButton>
         )}
       </div>
     </div>
   );
-}
+});
 
 /**
  * Junto al nombre, el estado del agente con su propia forma (se entiende sin ver el color): girando
@@ -453,6 +537,8 @@ function AllTabsMenu({
   const t = useT().terminal;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const clusters = useWorkspaceStore((s) => s.clusters);
+  const clusterOf = useWorkspaceStore((s) => s.clusterOf);
   useDismiss(open, rootRef, () => setOpen(false));
   return (
     <div ref={rootRef} className="relative flex flex-none items-center pl-0.5">
@@ -466,55 +552,111 @@ function AllTabsMenu({
         onClick={() => setOpen((o) => !o)}
       >
         <ChevronDown aria-hidden="true" className="size-3.5" />
-        <span className="font-mono text-[11px] tabular-nums">+{hidden}</span>
+        <span className="font-mono text-caption tabular-nums">+{hidden}</span>
       </button>
       {open && (
         <div
           role="menu"
           aria-label={t.tabs}
-          className="lenz-pop absolute top-[calc(100%+6px)] right-0 z-40 flex max-h-[360px] w-64 origin-top-right flex-col overflow-y-auto overscroll-contain rounded-xl border border-navy-800 bg-navy-900 p-1 shadow-[0_16px_40px_rgba(0,0,0,0.5)]"
+          className="lenz-pop absolute top-[calc(100%+6px)] right-0 z-40 flex max-h-[360px] w-64 origin-top-right flex-col overflow-y-auto overscroll-contain rounded-xl border border-navy-800 bg-navy-900 p-1 shadow-pop"
         >
           <MenuHeading>{t.tabsCount(tabs.length)}</MenuHeading>
-          {tabs.map((tab) => (
-            <button
-              key={tab.sessionId}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onSelect(tab.sessionId);
-              }}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg border-0 px-2 py-1.5 text-left text-[12.5px] text-ice hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none ${tab.sessionId === activeId ? "bg-navy-800" : "bg-transparent"}`}
-            >
-              <TabIcon provider={tab.provider} dim={false} />
-              <span className="min-w-0 flex-1 truncate">{tab.label}</span>
-              {tab.status && <StatusMark status={tab.status} label={t.status[tab.status]} />}
-            </button>
-          ))}
+          {tabs.map((tab, i) => {
+            const cid = clusterOf[tab.sessionId];
+            const cluster = cid ? clusters[cid] : undefined;
+            const prev = tabs[i - 1];
+            // Las de un grupo van seguidas (`tidy`): el encabezado va antes de la primera.
+            const first = cluster && (!prev || clusterOf[prev.sessionId] !== cid);
+            return (
+              <Fragment key={tab.sessionId}>
+                {first && <ClusterHeading cluster={cluster} />}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onSelect(tab.sessionId);
+                  }}
+                  style={cluster ? ({ "--tg": TAB_COLOR_HEX[cluster.color] } as CSSProperties) : {}}
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg border-0 py-1.5 pr-2 text-left text-body text-ice hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none pl-2 ${cluster ? "shadow-[inset_2px_0_0_var(--tg)]" : ""} ${tab.sessionId === activeId ? "bg-navy-800" : "bg-transparent"}`}
+                >
+                  <TabIcon provider={tab.provider} dim={false} />
+                  <span className="min-w-0 flex-1 truncate">{tab.label}</span>
+                  {tab.status && <StatusMark status={tab.status} label={t.status[tab.status]} />}
+                </button>
+              </Fragment>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
 
-/** Cierra un menú al hacer clic fuera o con Escape. */
+/** En la lista "⌄ +N", el grupo de las pestañas que siguen: su color, su nombre y si está contraído. */
+function ClusterHeading({ cluster }: { cluster: TabCluster }) {
+  const t = useT().terminal.groups;
+  return (
+    <div className="mx-2 mt-1.5 mb-0.5 flex items-center gap-1.5 text-caption text-ice/60">
+      <span
+        aria-hidden
+        className="size-2 flex-none rounded-full"
+        style={{ background: TAB_COLOR_HEX[cluster.color] }}
+      />
+      <span className="min-w-0 truncate font-medium">{cluster.name.trim() || t.unnamed}</span>
+      {cluster.collapsed && <span>· {t.collapsed}</span>}
+    </div>
+  );
+}
+
+/** Shift+F10 o la tecla de menú: abren el menú contextual desde el teclado. */
+const isMenuKey = (e: { key: string; shiftKey: boolean }) =>
+  e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
+
+/**
+ * Cierra un menú al hacer clic fuera o con Escape. Mientras está abierto, las flechas (e Inicio y
+ * Fin) recorren sus opciones; al cerrarse, el foco vuelve a donde estaba (si no se fue a otro lado).
+ */
 function useDismiss(open: boolean, rootRef: { current: HTMLElement | null }, close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
     if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     rootRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     const onDown = (e: PointerEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) closeRef.current();
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") closeRef.current();
+      if (e.key === "Escape") {
+        closeRef.current();
+        return;
+      }
+      const root = rootRef.current;
+      if (!root || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      const items = [...root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+      if (items.length === 0) return;
+      e.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const last = items.length - 1;
+      const next =
+        e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? last
+            : e.key === "ArrowDown"
+              ? (at + 1) % items.length
+              : (at - 1 + items.length) % items.length;
+      items[next]?.focus();
     };
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("keydown", onKey);
+      // Si el foco se quedó sin dueño (el menú ya no está), vuelve al botón o pestaña que lo abrió.
+      const now = document.activeElement;
+      if (opener?.isConnected && (!now || now === document.body)) opener.focus();
     };
   }, [open, rootRef]);
 }
@@ -553,7 +695,7 @@ function NewTerminalMenu({ onNew }: { onNew: (launch?: LaunchSpec, provider?: st
         <div
           role="menu"
           aria-label={t.newMenu}
-          className="lenz-pop absolute top-[calc(100%+6px)] left-0 z-40 flex w-64 origin-top-left flex-col rounded-xl border border-navy-800 bg-navy-900 p-1 shadow-[0_16px_40px_rgba(0,0,0,0.5)]"
+          className="lenz-pop absolute top-[calc(100%+6px)] left-0 z-40 flex w-64 origin-top-left flex-col rounded-xl border border-navy-800 bg-navy-900 p-1 shadow-pop"
         >
           <MenuHeading>{t.menuShell}</MenuHeading>
           <MenuItem
@@ -565,7 +707,7 @@ function NewTerminalMenu({ onNew }: { onNew: (launch?: LaunchSpec, provider?: st
           />
           <MenuHeading>{t.menuAgents}</MenuHeading>
           {agents.length === 0 && (
-            <p className="m-0 mx-2 mb-1.5 text-[11px] text-ice/60">{t.noAgents}</p>
+            <p className="m-0 mx-2 mb-1.5 text-caption text-ice/60">{t.noAgents}</p>
           )}
           {agents.map((agent) => (
             <MenuItem
@@ -584,7 +726,7 @@ function NewTerminalMenu({ onNew }: { onNew: (launch?: LaunchSpec, provider?: st
 
 function MenuHeading({ children }: { children: string }) {
   return (
-    <h5 className="mx-2 mt-1.5 mb-1 font-medium font-mono text-[11px] text-ice/60 uppercase tracking-[0.06em]">
+    <h5 className="mx-2 mt-1.5 mb-1 font-medium text-caption text-ice/60 uppercase tracking-[0.06em]">
       {children}
     </h5>
   );
@@ -608,16 +750,16 @@ function MenuItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-[12.5px] text-ice hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none"
+      className="flex cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-body text-ice hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none"
     >
       <span className="grid size-[22px] flex-none place-items-center rounded-md bg-navy-800">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{label}</span>
-        <span className="block truncate text-[11px] text-ice/60">{detail}</span>
+        <span className="block truncate text-caption text-ice/60">{detail}</span>
       </span>
-      {keys && <kbd className="font-mono text-[11px] text-ice/60">{keys}</kbd>}
+      {keys && <kbd className="font-mono text-caption text-ice/60">{keys}</kbd>}
     </button>
   );
 }
@@ -629,17 +771,21 @@ function MenuItem({
 function ClusterChip({
   cluster,
   count,
+  dragging,
+  onPointerDown,
   onToggle,
   onEdit,
 }: {
   cluster: TabCluster;
   count: number;
+  dragging: boolean;
+  onPointerDown: (e: ReactPointerEvent) => void;
   onToggle: () => void;
   onEdit: (x: number, y: number) => void;
 }) {
   const t = useT().terminal.groups;
   const name = cluster.name.trim();
-  const edit = (e: ReactMouseEvent<HTMLButtonElement>) => {
+  const edit = (e: ReactMouseEvent<HTMLButtonElement> | KeyboardEvent<HTMLButtonElement>) => {
     e.preventDefault();
     const box = e.currentTarget.getBoundingClientRect();
     onEdit(box.left, box.bottom + 6);
@@ -650,14 +796,20 @@ function ClusterChip({
       aria-expanded={!cluster.collapsed}
       aria-label={t.chip(name || t.unnamed, count, cluster.collapsed)}
       title={`${name || t.unnamed}\n${t.chipHint}`}
+      data-tab-nav
+      tabIndex={-1}
+      onPointerDown={onPointerDown}
       onClick={onToggle}
       onContextMenu={edit}
       onDoubleClick={edit}
-      className="mx-1 my-auto flex h-[22px] max-w-40 flex-none cursor-pointer items-center gap-1 rounded-lg border-0 bg-[var(--tg)] px-2 font-semibold text-[#0b0c0e] text-[12px] transition-[filter,scale] duration-150 ease-out hover:brightness-110 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-1 active:scale-[0.96] motion-reduce:transition-none"
+      onKeyDown={(e) => {
+        if (isMenuKey(e)) edit(e);
+      }}
+      className={`mx-1 my-auto flex h-[22px] max-w-40 flex-none cursor-pointer items-center gap-1 rounded-lg border-0 bg-[var(--tg)] px-2 font-semibold text-[#0b0c0e] text-small transition-[filter,scale] duration-150 ease-out hover:brightness-110 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-1 active:scale-[0.96] motion-reduce:transition-none ${dragging ? "opacity-40" : ""}`}
     >
       {name ? <span className="truncate">{name}</span> : <span className="size-2 rounded-full" />}
       {cluster.collapsed && (
-        <span className="rounded-md bg-black/15 px-1 font-mono text-[10.5px] tabular-nums">
+        <span className="rounded-md bg-black/15 px-1 font-mono text-caption tabular-nums">
           {count}
         </span>
       )}
@@ -666,9 +818,9 @@ function ClusterChip({
 }
 
 const menuItem =
-  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-[12.5px] text-ice hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none";
+  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-body text-ice hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none";
 const menuPanel =
-  "lenz-pop fixed z-50 flex flex-col rounded-xl border border-navy-800 bg-navy-900 p-1 shadow-[0_16px_40px_rgba(0,0,0,0.5)]";
+  "lenz-pop fixed z-50 flex flex-col rounded-xl border border-navy-800 bg-navy-900 p-1 shadow-pop";
 
 /** Clic derecho sobre una pestaña: grupos del navegador, cambiar el nombre y cerrar. */
 function TabMenu({
@@ -789,12 +941,6 @@ function ClusterEditor({
   const rootRef = useRef<HTMLDivElement>(null);
   const store = useWorkspaceStore.getState;
   useDismiss(true, rootRef, onClose);
-  const members = () => {
-    const s = store();
-    return Object.values(s.groups).flatMap((g) =>
-      g.tabs.filter((id) => s.clusterOf[id] === clusterId),
-    );
-  };
   return (
     <div
       ref={rootRef}
@@ -803,10 +949,8 @@ function ClusterEditor({
       className={`${menuPanel} w-64 origin-top-left gap-2 p-2.5`}
       style={popupStyle(x, y, 256)}
     >
-      <input
-        // biome-ignore lint/a11y/noAutofocus: el editor se abre para escribir el nombre del grupo.
+      <Input
         autoFocus
-        type="text"
         aria-label={t.name}
         placeholder={t.name}
         defaultValue={cluster.name}
@@ -815,7 +959,7 @@ function ClusterEditor({
         onKeyDown={(e) => {
           if (e.key === "Enter") onClose();
         }}
-        className="h-8 rounded-lg border border-navy-800 bg-navy-950 px-2.5 text-[13px] text-ice outline-none placeholder:text-ice/60 focus:border-electric-400"
+        size="sm"
       />
       <div role="radiogroup" aria-label={t.color} className="flex justify-between px-0.5">
         {TAB_COLORS.map((c) => (
@@ -852,7 +996,7 @@ function ClusterEditor({
           type="button"
           className={menuItem}
           onClick={() => {
-            const ids = members();
+            const ids = clusterTabs(store(), clusterId);
             onClose();
             onCloseTabs(ids);
           }}
@@ -879,20 +1023,25 @@ type TabProps = {
   dropAfter: boolean;
   selected: boolean;
   editing: boolean;
-  onSelect: () => void;
-  onClose: () => void;
-  onPointerDown: (e: ReactPointerEvent) => void;
-  /** Clic derecho: el menú con los grupos de pestañas. */
-  onContextMenu: (e: ReactMouseEvent) => void;
-  onStartEditing: () => void;
+  h: TabHandlers;
+};
+
+/** Lo que hace una pestaña, por id de sesión (estable: ver `tabHandlers`). */
+type TabHandlers = {
+  select: (sessionId: string) => void;
+  close: (sessionId: string) => void;
+  pointerDown: (e: ReactPointerEvent, sessionId: string) => void;
+  /** Clic derecho, Shift+F10 o la tecla de menú: el menú con los grupos de pestañas, en (x, y). */
+  menu: (sessionId: string, x: number, y: number) => void;
+  startEditing: (sessionId: string) => void;
   /** `null` = se canceló o el nombre no cambió. */
-  onFinishEditing: (title: string | null) => void;
+  finishEditing: (sessionId: string, title: string | null) => void;
 };
 
 /** Igual que `MAX_TITLE_CHARS` en `crates/lenz-daemon/src/session.rs`. */
 const MAX_TITLE_CHARS = 60;
 
-function Tab({
+const Tab = memo(function Tab({
   tab,
   last,
   index,
@@ -903,13 +1052,15 @@ function Tab({
   dropAfter,
   selected,
   editing,
-  onSelect,
-  onClose,
-  onPointerDown,
-  onContextMenu,
-  onStartEditing,
-  onFinishEditing,
+  h,
 }: TabProps) {
+  const id = tab.sessionId;
+  const onSelect = () => h.select(id);
+  const onClose = () => h.close(id);
+  const onPointerDown = (e: ReactPointerEvent) => h.pointerDown(e, id);
+  const onMenu = (x: number, y: number) => h.menu(id, x, y);
+  const onStartEditing = () => h.startEditing(id);
+  const onFinishEditing = (title: string | null) => h.finishEditing(id, title);
   const t = useT().terminal;
   const closeKeys = useShortcutLabel("terminalClose");
   const status = tab.exited
@@ -935,7 +1086,7 @@ function Tab({
     <div
       data-tab-id={tab.sessionId}
       data-tab-index={index}
-      className={`group relative flex w-[240px] min-w-[144px] max-w-[240px] flex-[0_1_240px] items-center text-[12.5px] transition-colors motion-reduce:transition-none ${
+      className={`group relative flex w-[240px] min-w-[144px] max-w-[240px] flex-[0_1_240px] items-center text-body transition-colors motion-reduce:transition-none ${
         last ? "" : "border-navy-800 border-r"
       } ${dragging ? "opacity-40" : ""} ${
         selected ? "bg-navy-950 text-ice" : "text-ice/60 hover:bg-ice/[0.03] hover:text-ice"
@@ -956,17 +1107,16 @@ function Tab({
       {editing ? (
         <span className="flex min-w-0 flex-1 items-center gap-2 pl-3">
           <TabIcon provider={tab.provider} dim={false} />
-          <input
-            // biome-ignore lint/a11y/noAutofocus: el usuario acaba de pedir renombrar esta pestaña.
+          <Input
             autoFocus
-            type="text"
             aria-label={t.renameLabel}
             defaultValue={tab.title}
             maxLength={MAX_TITLE_CHARS}
             onFocus={(e) => e.currentTarget.select()}
             onKeyDown={onKeyDown}
             onBlur={(e) => commit(e.currentTarget.value)}
-            className="h-[22px] min-w-0 flex-1 rounded-[4px] bg-navy-950 px-1.5 text-ice outline-none ring-1 ring-electric-400"
+            size="sm"
+            className="flex-1"
           />
         </span>
       ) : (
@@ -975,9 +1125,23 @@ function Tab({
           role="tab"
           aria-selected={selected}
           title={`${tab.label}${status}\n${tab.cwd}\n${t.dragHint}\n${t.renameHint}\n${t.groups.menuHint}`}
+          data-tab-nav
+          tabIndex={selected ? 0 : -1}
           onClick={onSelect}
           onPointerDown={onPointerDown}
-          onContextMenu={onContextMenu}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            // Desde el teclado el evento llega sin posición: el menú va debajo de la pestaña.
+            const box = e.currentTarget.getBoundingClientRect();
+            const keyboard = e.clientX === 0 && e.clientY === 0;
+            onMenu(keyboard ? box.left : e.clientX, keyboard ? box.bottom + 4 : e.clientY);
+          }}
+          onKeyDown={(e) => {
+            if (!isMenuKey(e)) return;
+            e.preventDefault();
+            const box = e.currentTarget.getBoundingClientRect();
+            onMenu(box.left, box.bottom + 4);
+          }}
           onDoubleClick={onStartEditing}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent pr-1 pl-3 text-left text-inherit focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-electric-400"
         >
@@ -997,6 +1161,60 @@ function Tab({
       >
         <X aria-hidden="true" strokeWidth={2.25} className="size-3" />
       </button>
+      {indicator && (
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute inset-x-0 bottom-0 h-0.5 ${focused ? "bg-ice" : "bg-ice/25"}`}
+        />
+      )}
+    </div>
+  );
+});
+
+/**
+ * Pestaña de una terminal que se está abriendo (la shell puede tardar en arrancar): con su ícono,
+ * su nombre y un indicador. No se arrastra, ni se cierra, ni cuenta para soltar otra al lado.
+ */
+function PendingTab({
+  tab,
+  last,
+  selected,
+  indicator,
+  focused,
+}: {
+  tab: StripTab;
+  last: boolean;
+  selected: boolean;
+  indicator: boolean;
+  focused: boolean;
+}) {
+  const t = useT().terminal;
+  return (
+    <div
+      data-pending-id={tab.sessionId}
+      className={`relative flex w-[240px] min-w-[144px] max-w-[240px] flex-[0_1_240px] items-center text-body ${
+        last ? "" : "border-navy-800 border-r"
+      } ${selected ? "bg-navy-950 text-ice" : "text-ice/60"}`}
+    >
+      <span
+        role="tab"
+        aria-selected={selected}
+        aria-busy="true"
+        data-tab-nav
+        tabIndex={selected ? 0 : -1}
+        title={t.opening}
+        className="flex h-full min-w-0 flex-1 cursor-progress items-center gap-2 pr-1 pl-3"
+      >
+        <TabIcon provider={tab.provider} dim={!selected} />
+        <span className="truncate">{tab.label}</span>
+        <LoaderCircle
+          role="img"
+          aria-label={t.opening}
+          strokeWidth={2.25}
+          className="size-[13px] flex-none animate-spin text-ice/60 motion-reduce:animate-none"
+        />
+      </span>
+      <span aria-hidden className="mr-2 size-[18px] flex-none" />
       {indicator && (
         <span
           aria-hidden

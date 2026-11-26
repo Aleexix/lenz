@@ -7,6 +7,7 @@ import { attachSession, resizeSession, writeInput } from "@/lib/ipc";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { snapOffset } from "./pixel-snap";
 import { terminalTheme } from "./theme";
+import { WriteQueue } from "./write-queue";
 
 type TerminalViewProps = {
   sessionId: string;
@@ -50,6 +51,10 @@ export function TerminalView({
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+  const queueRef = useRef<WriteQueue | null>(null);
+  /** Se ve: la que no (pestaña oculta) escribe poco y cada tanto. */
+  const visibleRef = useRef(gpu);
+  visibleRef.current = gpu;
   const activeRef = useRef(active);
   activeRef.current = active;
   const onMoveRef = useRef(onMove);
@@ -75,12 +80,20 @@ export function TerminalView({
       // `light`) que pintan fondos claros con el texto por defecto: sin esto queda blanco sobre blanco.
       // xterm aclara u oscurece el texto lo justo para que se lea (4.5 = contraste AA).
       minimumContrastRatio: 4.5,
+      // Las marcas de los resultados de búsqueda (`@xterm/addon-search`) usan decoraciones.
+      allowProposedApi: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container);
+    // Mientras se reproduce un snapshot la terminal tiene el tamaño del PTY: no se ajusta ni se
+    // informa hasta que termine.
+    let replaying = false;
+    /** Ya se reprodujo el primer snapshot: desde ahí se le informa el tamaño al PTY. */
+    let synced = false;
     // Oculta (`display: none`) mide 0: no se ajusta hasta que vuelva a verse.
     const fitNow = () => {
+      if (replaying) return;
       if (container.clientWidth > 0 && container.clientHeight > 0) fit.fit();
     };
     fitNow();
@@ -88,14 +101,42 @@ export function TerminalView({
     let disposed = false;
     let detach: (() => Promise<void>) | null = null;
 
+    // Lo que llega va por la cola (control de flujo, `write-queue.ts`): en orden, por bloques y
+    // con poco presupuesto mientras la terminal no se ve.
+    const queue = new WriteQueue(term);
+    queueRef.current = queue;
+    queue.setVisible(visibleRef.current && !document.hidden);
     attachSession(sessionId, (event) => {
       if (event.kind === "snapshot") {
-        term.reset();
-        term.write(event.data);
+        // La pantalla completa reemplaza lo pendiente. El reinicio (`ESC c`) va en la cola, en su
+        // turno: `term.reset()` cortaría una escritura que xterm todavía está procesando.
+        // Se reproduce al tamaño del PTY, el que tenía al generarse: con menos filas, las de más
+        // del repintado de ConPTY se irían al historial como líneas vacías. Al achicar después,
+        // xterm descarta primero las filas vacías de abajo del cursor. Luego se ajusta al panel
+        // (y eso le informa el tamaño al PTY).
+        const { cols, rows } = event;
+        queue.clear();
+        queue.push("\x1bc");
+        queue.run(() => {
+          if (cols < 2 || rows < 2) return;
+          replaying = true;
+          term.resize(cols, rows);
+        });
+        queue.push(event.data);
+        queue.run(() => {
+          replaying = false;
+          synced = true;
+          const before = { cols: term.cols, rows: term.rows };
+          fitNow();
+          // Si el ajuste cambió el tamaño, `onResize` ya lo informó. Si no, se informa solo si el
+          // PTY quedó con otro tamaño (p. ej. no se pudo reproducir al suyo).
+          const same = term.cols === before.cols && term.rows === before.rows;
+          if (same && (term.cols !== cols || term.rows !== rows)) report();
+        });
       } else if (event.kind === "output") {
-        term.write(event.data);
+        queue.push(event.data);
       } else {
-        term.write(`\r\n\x1b[2m${t().terminal.processExited(event.code)}\x1b[0m\r\n`);
+        queue.push(`\r\n\x1b[2m${t().terminal.processExited(event.code)}\x1b[0m\r\n`);
         onExitRef.current?.(event.code);
       }
     })
@@ -107,8 +148,12 @@ export function TerminalView({
         term.write(`\x1b[31m${String(error)}\x1b[0m\r\n`);
       });
 
-    const report = () => void resizeSession(sessionId, term.cols, term.rows).catch(() => {});
-    report();
+    // No se informa nada hasta reproducir el primer snapshot: `attachSession` y `resizeSession`
+    // son comandos independientes, y si el Resize le ganara al Subscribe el snapshot saldría al
+    // tamaño nuevo con el scrollback pintado al viejo (vuelven las líneas vacías al historial).
+    const report = () => {
+      if (synced && !replaying) void resizeSession(sessionId, term.cols, term.rows).catch(() => {});
+    };
     const dataSub = term.onData((data) => void writeInput(sessionId, data).catch(() => {}));
     // Solo teclas: las respuestas de xterm a consultas de la shell también pasan por `onData`.
     const keySub = term.onKey(() => {
@@ -149,9 +194,15 @@ export function TerminalView({
     const cleanupExtras = onReadyRef.current?.(term);
     termRef.current = term;
     if (activeRef.current) term.focus();
+    // Con la ventana minimizada o tapada, ninguna terminal se ve.
+    const onVisibility = () => queue.setVisible(visibleRef.current && !document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       disposed = true;
+      queue.dispose();
+      queueRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibility);
       termRef.current = null;
       cancelAnimationFrame(frame);
       stopMove?.();
@@ -189,6 +240,10 @@ export function TerminalView({
       if (termRef.current === term) webgl?.dispose();
     };
   }, [gpu, sessionId]);
+
+  useEffect(() => {
+    queueRef.current?.setVisible(gpu && !document.hidden);
+  }, [gpu]);
 
   // El foco vuelve a la terminal al activarla o cuando se pide.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `focusSignal` solo dispara el efecto.

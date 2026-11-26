@@ -10,10 +10,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { alertAttention } from "@/agents/alerts";
 import { useT } from "@/i18n/i18n";
-import { useCanvasStore } from "@/stores/canvas-store";
+import { resumeTerminal, useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { showToast } from "@/stores/toast-store";
+import { ResumeCard } from "@/terminal/ResumeCard";
 import { ScreenPreview } from "@/terminal/ScreenPreview";
 import { type ScreenSnapshot, screenSnapshot } from "@/terminal/screen-snapshot";
 import { TerminalView } from "@/terminal/TerminalView";
@@ -26,6 +27,7 @@ import {
 } from "../layout";
 import { inPool, onScreen, usePoolStore } from "../terminal-pool";
 import type { TerminalNodeType } from "../types";
+import { useTerminalIdentity } from "../use-terminal-identity";
 import { NodeWindow, StatusChip } from "./NodeWindow";
 
 /** Sin uso (teclas, mouse, entrada ni salida) durante este tiempo, la terminal se duerme. */
@@ -42,6 +44,8 @@ const snapshots = new Map<string, ScreenSnapshot>();
 
 export function TerminalNode({ id, data, selected, dragging }: NodeProps<TerminalNodeType>) {
   const t = useT();
+  // Logo y nombre del agente que corre (como en las pestañas de la vista Terminal).
+  const identity = useTerminalIdentity(data.sessionId, data.title);
   // El tamaño elegido por el usuario (o el de siempre). No el `width` de las props: ese es el
   // medido, que vale 0 antes de la primera medición y encogería el nodo.
   const width = useStore((s) => s.nodeLookup.get(id)?.width) ?? TERMINAL_NODE_WIDTH;
@@ -58,6 +62,10 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
   const release = usePoolStore((s) => s.release);
   // Fuera del pool: hay otras `liveLimit` terminales visibles usadas más recientemente.
   const pooled = usePoolStore((s) => inPool(s.order, id, liveLimit));
+  // Todavía no pidió lugar (recién montada o volviendo a la vista): no es que el pool la haya
+  // sacado. Mientras tanto se ve su última pantalla, nítida, sin la tarjeta de "en reposo".
+  const queued = usePoolStore((s) => s.order.includes(id));
+  const evicted = queued && !pooled;
   // Con el lienzo muy alejado, el texto no se lee: basta con la vista previa.
   const zoomedOut = useStore((s) => s.transform[2] < minZoom);
   // Fuera de la pantalla no ocupa lugar en el pool (ARQUITECTURA.md §7.2).
@@ -73,7 +81,11 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
     };
     return onScreen(rect, s.transform, s.width, s.height);
   });
-  const live = !asleep && !focused && pooled && !zoomedOut && visible;
+  // Dormida (de antes de reiniciar el daemon): no hay proceso al que conectarse.
+  const dormant = !!data.dormant;
+  // Una conversación de Claude que ya no corre: se ofrece reanudarla, como en la vista Terminal.
+  const resumable = data.exited && !!data.conversation;
+  const live = !dormant && !asleep && !focused && pooled && !zoomedOut && visible;
   const flow = useStoreApi();
   // Al mover el lienzo o el nodo, la terminal se vuelve a alinear a píxeles físicos (sin re-render).
   const onMove = useCallback(
@@ -88,10 +100,10 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
 
   // Entra al pool al verse o despertar; sale al dormirse, salir de la pantalla o desmontarse.
   useEffect(() => {
-    if (asleep || !visible) return;
+    if (asleep || !visible || dormant) return;
     touch(id);
     return () => release(id);
-  }, [asleep, visible, id, touch, release]);
+  }, [asleep, visible, dormant, id, touch, release]);
 
   // Dormida = sin xterm ni conexión con el daemon: no gasta memoria, GPU ni CPU.
   // El proceso sigue corriendo en el daemon; al despertar se recupera su pantalla.
@@ -135,12 +147,15 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
       <NodeWindow
         id={id}
         kind="terminal"
-        title={data.title}
+        provider={identity.provider}
+        title={identity.title}
         selected={selected}
         width={width}
         height={height}
         status={
-          asleep || !pooled ? (
+          dormant ? (
+            <StatusChip tone="idle">{t.canvas.terminal.dormant}</StatusChip>
+          ) : asleep || evicted ? (
             <StatusChip tone="idle">{t.canvas.terminal.idle}</StatusChip>
           ) : data.exited ? (
             <StatusChip tone="done">
@@ -150,7 +165,7 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
           ) : null
         }
         onClose={() => void closeSession(data.sessionId)}
-        closeLabel={t.canvas.terminal.close}
+        closeLabel={dormant ? t.canvas.terminal.forget : t.canvas.terminal.close}
         overlay={
           <>
             {SIDES.map((side) => (
@@ -182,11 +197,14 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
       >
         {/* nodrag/nowheel/nopan: la terminal recibe mouse y scroll sin mover el lienzo. */}
         <div className="lenz-term nodrag nowheel nopan relative min-h-0 flex-1 overflow-hidden rounded-b-xl bg-navy-950 p-2">
-          {focused ? (
-            <div className="grid h-full place-items-center font-mono text-ice/35 text-xs">
+          {resumable && !focused && (
+            <ResumeCard dormant={dormant} onResume={() => void resumeTerminal(data.sessionId)} />
+          )}
+          {dormant ? null : focused ? (
+            <div className="grid h-full place-items-center text-ice/60 text-xs">
               {t.canvas.terminal.focused}
             </div>
-          ) : asleep || !pooled ? (
+          ) : asleep || evicted ? (
             <button
               type="button"
               className="group absolute inset-0 border-0 bg-transparent p-0 text-left"
@@ -195,24 +213,22 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
             >
               <ScreenPreview
                 screen={snapshots.get(data.sessionId) ?? []}
-                className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[13px] text-[#eef3fd] leading-[1.2] blur-[3px] transition-[filter] group-hover:blur-[2px] motion-reduce:transition-none"
+                className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-body text-ice leading-[1.2] blur-[3px] transition-[filter] group-hover:blur-[2px] motion-reduce:transition-none"
               />
               <span className="absolute inset-0 grid place-items-center bg-navy-950/45">
-                <span className="flex flex-col items-center gap-2 rounded-xl border border-electric-400/30 bg-navy-900/90 px-4 py-3 text-center shadow-[0_12px_30px_rgba(0,0,0,0.45)] transition-colors group-hover:border-electric-400">
-                  <span className="font-semibold text-[13px] text-ice">
+                <span className="flex flex-col items-center gap-2 rounded-xl border border-electric-400/30 bg-navy-900/90 px-4 py-3 text-center shadow-card transition-colors group-hover:border-electric-400">
+                  <span className="font-semibold text-body text-ice">
                     {t.canvas.terminal.asleep}
                   </span>
-                  <span className="font-mono text-[11px] text-ice/50">
-                    {t.canvas.terminal.stillRunning}
-                  </span>
+                  <span className="text-caption text-ice/60">{t.canvas.terminal.stillRunning}</span>
                 </span>
               </span>
             </button>
-          ) : zoomedOut ? (
+          ) : zoomedOut || !pooled ? (
             // Vista previa liviana: la última pantalla, nítida, hasta que se acerque el lienzo.
             <ScreenPreview
               screen={snapshots.get(data.sessionId) ?? []}
-              className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-[#eef3fd] text-[13px] leading-[1.2]"
+              className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-ice text-body leading-[1.2]"
             />
           ) : (
             <TerminalView

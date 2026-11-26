@@ -1,9 +1,18 @@
+import { applyEdgeChanges, applyNodeChanges } from "@xyflow/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SQUAD_PAD, SQUAD_TOP } from "@/canvas/layout";
+import { SQUAD_PAD, SQUAD_TOP, snap } from "@/canvas/layout";
 import { isSquad, type LenzNode, type SquadNodeType } from "@/canvas/types";
 import type { SessionInfo } from "@/lib/ipc";
-import { useCanvasStore } from "./canvas-store";
+import {
+  freePosition,
+  registerChangeAppliers,
+  useCanvasStore,
+  visibleOrigin,
+} from "./canvas-store";
 import { useSessionsStore } from "./sessions-store";
+
+// Lo que hace `Canvas` al cargarse.
+registerChangeAppliers({ nodes: applyNodeChanges, edges: applyEdgeChanges });
 
 const note = (id: string, x: number, y: number): LenzNode => ({
   id,
@@ -353,5 +362,101 @@ describe("terminales", () => {
     useCanvasStore.getState().undo();
     expect(closed).toEqual([]);
     expect(useCanvasStore.getState().nodes.some((n) => n.id === "ajena")).toBe(true);
+  });
+});
+
+describe("terminales que llegan de afuera", () => {
+  it("caen donde se está mirando, no en el origen", () => {
+    // Vista desplazada: la esquina visible es (2000, 1000) en coordenadas del lienzo.
+    const origin = visibleOrigin({ x: -1000, y: -500, zoom: 0.5 });
+    expect(origin).toEqual({ x: snap(2000 + 80), y: snap(1000 + 80) });
+    const p = freePosition([], origin);
+    expect(p).toEqual(origin);
+  });
+
+  it("sin vista guardada usan el origen", () => {
+    expect(visibleOrigin(null)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("no pisan un nodo que ya está en la vista", () => {
+    const origin = { x: 0, y: 0 };
+    const p = freePosition([note("a", 0, 0)], origin);
+    expect(p).not.toEqual(origin);
+  });
+});
+
+describe("terminales dormidas", () => {
+  const info = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({
+    id,
+    title: id,
+    cwd: "",
+    cols: 100,
+    rows: 30,
+    exited: false,
+    exitCode: null,
+    ...extra,
+  });
+  const dormant = (id: string) =>
+    info(id, { exited: true, dormant: true, conversation: "conv-1", agent: "claude" });
+  const terminal = (id: string) => useCanvasStore.getState().nodes.find((n) => n.id === id);
+
+  beforeEach(() => {
+    useCanvasStore.setState({ restored: false, viewport: null });
+    useSessionsStore.setState({ sessions: [], status: "ready", replacedBy: {} });
+    // Una terminal viva conectada a la nota "a" y en un grupo con ella.
+    useSessionsStore.setState({ sessions: [info("viejo")] });
+    useCanvasStore.getState().connect("a", "viejo");
+    select("a", "viejo");
+    useCanvasStore.getState().groupSelection();
+  });
+
+  it("al reiniciar el daemon el nodo se queda, marcado como dormido", () => {
+    const before = terminal("viejo")?.position;
+    useSessionsStore.setState({ sessions: [dormant("viejo")] });
+    const node = terminal("viejo");
+    expect(node?.type === "terminal" && node.data.dormant).toBe(true);
+    expect(node?.type === "terminal" && node.data.conversation).toBe("conv-1");
+    expect(node?.position).toEqual(before);
+    expect(useCanvasStore.getState().edges.map((e) => `${e.source}>${e.target}`)).toEqual([
+      "a>viejo",
+    ]);
+    expect(onlySquad().data.members).toContain("viejo");
+  });
+
+  it("al reanudar, el nodo pasa a la sesión nueva sin duplicarse", () => {
+    useSessionsStore.setState({ sessions: [dormant("viejo")] });
+    const before = terminal("viejo")?.position;
+    const count = useCanvasStore.getState().nodes.length;
+    // Lo que hace `resume`: entra la nueva y sale la vieja en el mismo cambio.
+    useSessionsStore.setState({
+      sessions: [info("nuevo", { conversation: "conv-1" })],
+      replacedBy: { viejo: "nuevo" },
+    });
+    const node = terminal("nuevo");
+    expect(terminal("viejo")).toBeUndefined();
+    expect(node?.position).toEqual(before);
+    expect(node?.type === "terminal" && node.data.sessionId).toBe("nuevo");
+    expect(node?.type === "terminal" && node.data.dormant).toBe(false);
+    expect(useCanvasStore.getState().nodes).toHaveLength(count);
+    expect(useCanvasStore.getState().edges.map((e) => `${e.source}>${e.target}`)).toEqual([
+      "a>nuevo",
+    ]);
+    expect(onlySquad().data.members).toEqual(expect.arrayContaining(["a", "nuevo"]));
+    expect(onlySquad().data.members).not.toContain("viejo");
+  });
+
+  it("deshacer después de reanudar no trae de vuelta la sesión vieja", () => {
+    useSessionsStore.setState({ sessions: [dormant("viejo")] });
+    useSessionsStore.setState({ sessions: [info("nuevo")], replacedBy: { viejo: "nuevo" } });
+    useCanvasStore.getState().undo();
+    expect(terminal("viejo")).toBeUndefined();
+    expect(terminal("nuevo")).toBeDefined();
+  });
+
+  it("quitar una dormida (cerrar su sesión) quita el nodo", () => {
+    useSessionsStore.setState({ sessions: [dormant("viejo")] });
+    useSessionsStore.setState({ sessions: [] });
+    expect(terminal("viejo")).toBeUndefined();
+    expect(useCanvasStore.getState().edges).toEqual([]);
   });
 });

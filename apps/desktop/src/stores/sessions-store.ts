@@ -11,6 +11,7 @@ import {
 import { shellLaunch } from "@/terminal/shells";
 import { useCommandsStore } from "./commands-store";
 import { useSettingsStore } from "./settings-store";
+import { useWorkspaceStore } from "./workspace-store";
 
 type LoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -34,6 +35,16 @@ type SessionsState = {
   rename: (sessionId: string, title: string) => Promise<void>;
   /** Termina el proceso de la sesión y la quita. */
   close: (sessionId: string) => Promise<void>;
+  /**
+   * Reanuda la conversación de Claude de una sesión dormida o terminada (`claude --resume`, en
+   * su carpeta y con su nombre) en una sesión nueva, que la reemplaza. Con el mismo cambio de
+   * estado entra la nueva, sale la vieja y se anota en `replacedBy`: así el lienzo pasa el nodo
+   * a la sesión nueva en su lugar, en vez de crear otro y borrar el viejo. `size`: columnas y
+   * filas con que nace, si ya se sabe dónde se va a ver (como en `create`).
+   */
+  resume: (old: SessionInfo, size?: { cols: number; rows: number }) => Promise<SessionInfo | null>;
+  /** Sesión vieja → la que la reemplazó al reanudarla. */
+  replacedBy: Record<string, string>;
   markExited: (sessionId: string, code: number | null) => void;
   /** Lo que informaron los hooks; `conversation: null` deja la que había. */
   setAgentState: (
@@ -71,6 +82,7 @@ const without = (map: Record<string, true>, key: string): Record<string, true> =
 /** Sesiones de terminal: una copia del daemon, nunca la fuente de la verdad. */
 export const useSessionsStore = create<SessionsState>((set, get) => ({
   sessions: [],
+  replacedBy: {},
   programTitles: {},
   doneUnseen: {},
   status: "idle",
@@ -127,6 +139,32 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       console.warn("close_session", error);
     }
     set({ sessions: get().sessions.filter((s) => s.id !== sessionId) });
+  },
+
+  resume: async (old, size) => {
+    if (!old.conversation) return null;
+    let session: SessionInfo;
+    try {
+      session = await createSession(size?.cols ?? INITIAL_COLS, size?.rows ?? INITIAL_ROWS, {
+        command: ["claude", "--resume", old.conversation],
+        cwd: old.cwd,
+      });
+    } catch (error) {
+      set({ error: message(error) });
+      return null;
+    }
+    // Sigue en el mismo proyecto aunque su carpeta no sea de ninguno.
+    const owner = useWorkspaceStore.getState().assigned[old.id];
+    if (owner !== undefined) useWorkspaceStore.getState().assign([session.id], owner);
+    set((s) => ({
+      sessions: [...s.sessions.filter((x) => x.id !== old.id), session],
+      replacedBy: { ...s.replacedBy, [old.id]: session.id },
+      error: null,
+    }));
+    // El daemon olvida la vieja (y su conversación guardada): ya vive en la nueva.
+    closeSession(old.id).catch((error: unknown) => console.warn("close_session", error));
+    if (old.renamed) await get().rename(session.id, old.title);
+    return get().sessions.find((x) => x.id === session.id) ?? session;
   },
 
   markExited: (sessionId, code) =>

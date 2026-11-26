@@ -44,6 +44,7 @@ export function ShortcutsSection() {
     terminalNext: s.terminalNext,
     terminalPrevious: s.terminalPrevious,
     terminalExplorer: s.terminalExplorer,
+    terminalFind: s.terminalFind,
   };
 
   const describe = (p: BindingProblem) =>
@@ -111,7 +112,7 @@ export function ShortcutsSection() {
 
       {SCOPES.map((scope) => (
         <div key={scope} className="mt-2">
-          <h3 className="m-0 mt-3 mb-1 font-medium font-mono text-[10.5px] text-ice/60 uppercase tracking-[0.08em]">
+          <h3 className="m-0 mt-3 mb-1 font-medium text-caption text-ice/60 uppercase tracking-[0.08em]">
             {s.scopes[scope]}
           </h3>
           {SHORTCUTS.filter((x) => x.scope === scope).map(({ action }) => {
@@ -123,7 +124,7 @@ export function ShortcutsSection() {
                 key={action}
                 className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-4 gap-y-1 border-electric-400/10 border-b py-[7px] last:border-b-0"
               >
-                <span className="text-[13.5px]">{names[action]}</span>
+                <span className="text-body">{names[action]}</span>
                 <span className="flex items-center gap-2">
                   {changed && !isRecording && (
                     <button
@@ -131,7 +132,7 @@ export function ShortcutsSection() {
                       aria-label={s.resetLabel(names[action])}
                       title={s.resetLabel(names[action])}
                       onClick={() => save(action, null)}
-                      className="cursor-pointer bg-transparent font-mono text-[11px] text-electric-400 hover:text-ice"
+                      className="cursor-pointer bg-transparent font-mono text-caption text-electric-400 hover:text-ice"
                     >
                       {s.reset}
                     </button>
@@ -148,14 +149,14 @@ export function ShortcutsSection() {
                     className={`flex min-h-[30px] cursor-pointer items-center gap-1 rounded-lg border px-1.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${isRecording ? "border-electric-400 bg-electric-400/10" : "border-transparent bg-transparent hover:border-electric-400/30 hover:bg-navy-900"}`}
                   >
                     {isRecording ? (
-                      <span className="px-1 font-mono text-[11.5px] text-electric-400">
+                      <span className="px-1 font-mono text-caption text-electric-400">
                         {s.recording}
                       </span>
                     ) : (
                       bindingKeys(binding).map((k) => (
                         <kbd
                           key={k}
-                          className={`min-w-[22px] rounded-md border border-b-2 bg-navy-900 px-[7px] py-[3px] text-center font-mono text-[11.5px] ${changed ? "border-electric-400/60 text-electric-400" : "border-electric-400/30"}`}
+                          className={`min-w-[22px] rounded-md border border-b-2 bg-navy-900 px-[7px] py-[3px] text-center font-mono text-caption ${changed ? "border-electric-400/60 text-electric-400" : "border-electric-400/30"}`}
                         >
                           {k}
                         </kbd>
@@ -164,7 +165,7 @@ export function ShortcutsSection() {
                   </button>
                 </span>
                 {problem?.action === action && (
-                  <span role="alert" className="w-full text-right text-[12px] text-err">
+                  <span role="alert" className="w-full text-right text-small text-err">
                     {problem.text}
                   </span>
                 )}

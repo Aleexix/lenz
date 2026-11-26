@@ -102,7 +102,7 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
   };
 
   const item =
-    "block w-full cursor-pointer rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-[12px] text-ice/80 hover:bg-navy-800 hover:text-ice";
+    "block w-full cursor-pointer rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-small text-ice/85 hover:bg-navy-800 hover:text-ice";
 
   return (
     <div
@@ -114,12 +114,12 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
       {bubble && (
         <output
           aria-live="polite"
-          className={`lenz-toast mb-1.5 max-w-64 rounded-xl border px-3 py-2 text-[12px] leading-snug shadow-black/40 shadow-lg backdrop-blur ${
+          className={`lenz-toast mb-1.5 max-w-64 rounded-xl border px-3 py-2 text-small leading-snug shadow-pop ${
             view.mood === "waiting"
-              ? "border-amber-400/50 bg-navy-900/95 text-amber-100"
+              ? "border-warn/50 bg-navy-900 text-ice"
               : view.mood === "celebrate"
-                ? "border-emerald-400/40 bg-navy-900/95 text-emerald-100"
-                : "border-electric-400/30 bg-navy-900/90 text-ice/85"
+                ? "border-ok/40 bg-navy-900 text-ice"
+                : "border-electric-400/30 bg-navy-900 text-ice/85"
           }`}
         >
           {view.message}
@@ -130,7 +130,7 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
           role="menu"
           className="lenz-toast pointer-events-auto mb-1.5 w-52 rounded-xl border border-electric-400/30 bg-navy-900/97 p-1 shadow-black/50 shadow-xl"
         >
-          <p className="m-0 px-2.5 pt-1.5 pb-1 text-[11px] text-ice/60">{t.hello}</p>
+          <p className="m-0 px-2.5 pt-1.5 pb-1 text-caption text-ice/60">{t.hello}</p>
           <button
             type="button"
             role="menuitem"
@@ -172,7 +172,7 @@ export function Mascot({ agents, onGoTo, onNewTerminal }: MascotProps) {
           <Hammerhead mood={view.mood} size={58} />
         </span>
         {view.working > 0 && (
-          <span className="absolute -top-0.5 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-electric-600 px-1 font-mono text-[9.5px] text-white shadow">
+          <span className="absolute -top-0.5 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-electric-600 px-1 font-mono text-micro text-white shadow">
             {view.working}
           </span>
         )}

@@ -14,7 +14,8 @@
   --color-electric-600: #2f6bf0;
   --color-electric-400: #5b9bff;
   --color-ice: #f1f2f4;
-  /* Estados (lienzo y sesiones): listo, pide atención, error. */
+  /* Estados (lienzo y sesiones): listo, pide atención, error. Versión para fondo oscuro; la del
+   * modo claro está más abajo (`[data-theme="light"]`). */
   --color-ok: #4fd1a1;
   --color-warn: #f5b94a;
   --color-err: #ff6b7d;
@@ -33,6 +34,69 @@
   --radius-xl: 1rem; /* 16px */
   --radius-2xl: 1.25rem; /* 20px */
   --radius-3xl: 1.75rem; /* 28px */
+
+  /* Tipografía: seis pasos para la interfaz (en vez de tamaños sueltos de medio píxel). Para
+   * títulos grandes siguen `text-base`, `text-lg`, `text-xl`… de Tailwind. */
+  --text-micro: 10px; /* contadores, insignias */
+  --text-caption: 11px; /* metadatos, encabezados de menú, atajos */
+  --text-small: 12px; /* texto secundario, controles chicos */
+  --text-body: 13px; /* texto de la interfaz: pestañas, menús, nodos */
+  --text-ui: 14px; /* campos y texto destacado */
+
+  /* Sombras: cuatro niveles. */
+  --shadow-raised: 0 2px 8px rgb(0 0 0 / 0.22); /* chips y controles que se levantan apenas */
+  --shadow-card: 0 12px 30px rgb(0 0 0 / 0.4); /* nodos y tarjetas */
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.5); /* menús, listas y popovers */
+  --shadow-overlay: 0 30px 80px rgb(0 0 0 / 0.55); /* modales */
+}
+
+/* Capas (z-index), de abajo arriba. Para usarlas: `z-[var(--z-pop)]`.
+ * Contenido 0–10 · barras flotantes 20 · menús y popovers 40 · avisos 50 · modales (top layer). */
+:root {
+  --z-bar: 20;
+  --z-pop: 40;
+  --z-toast: 50;
+}
+
+/* Resaltado de sintaxis del editor (explorer/editor-setup.ts). Para fondo oscuro; abajo, el claro. */
+:root {
+  --syn-muted: #8b93a7;
+  --syn-green: #7ee0b0;
+  --syn-amber: #f5c46b;
+  --syn-orange: #ff9e64;
+  --syn-pink: #f59ac0;
+  --syn-violet: #b9a4ff;
+  --syn-cyan: #6ee6ff;
+  --syn-attr: #c3a6ff;
+  --syn-bracket-0: #ffd166;
+  --syn-bracket-1: #ff7ab6;
+  --syn-bracket-3: #9be564;
+}
+:root[data-theme="light"] {
+  --syn-muted: #6b7280;
+  --syn-green: #1a7f4b;
+  --syn-amber: #8a5d00;
+  --syn-orange: #b35000;
+  --syn-pink: #b8306f;
+  --syn-violet: #6f42c1;
+  --syn-cyan: #0b7285;
+  --syn-attr: #7c4dcc;
+  --syn-bracket-0: #9a6b00;
+  --syn-bracket-1: #b8306f;
+  --syn-bracket-3: #3f7f1f;
+}
+
+/* Estados en modo claro: los de arriba son para fondo oscuro y sobre blanco no llegan a 4.5:1.
+ * La zona de terminal sigue oscura (`.lenz-term`), así que ahí vuelven los de fondo oscuro. */
+:root[data-theme="light"] {
+  --color-ok: #0f7a55;
+  --color-warn: #9a5b07;
+  --color-err: #c4283f;
+}
+:root[data-theme="light"] .lenz-term {
+  --color-ok: #4fd1a1;
+  --color-warn: #f5b94a;
+  --color-err: #ff6b7d;
 }
 
 /* Movimiento: curvas fuertes (las de CSS se quedan cortas). ease-out para lo que entra o cambia. */
@@ -116,6 +180,23 @@ body {
   }
   button:disabled {
     cursor: not-allowed;
+  }
+
+  /* Foco visible por defecto para todo lo que se maneja con teclado. Un componente puede poner el
+   * suyo (las utilidades ganan a esta capa); lo que nunca debe pasar es quedarse sin ninguno. */
+  :where(
+    button,
+    a[href],
+    input,
+    select,
+    textarea,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [tabindex]
+  ):focus-visible:not(.xterm-helper-textarea) {
+    outline: 2px solid var(--color-electric-400);
+    outline-offset: 2px;
   }
 }
 
@@ -412,9 +493,9 @@ body.lenz-resizing-y * {
   padding: 5px 6px 5px 4px;
   border: 1px solid color-mix(in srgb, var(--color-electric-400) 30%, transparent);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--color-navy-900) 94%, transparent);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
-  backdrop-filter: blur(6px);
+  /* Sin desenfoque: el editor se desplaza debajo y el blur se recalcularía en cada cuadro. */
+  background: var(--color-navy-900);
+  box-shadow: var(--shadow-pop);
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--color-ice);
@@ -523,7 +604,7 @@ body.lenz-resizing-y * {
 }
 
 .lenz-sw-count.lenz-sw-none {
-  color: #ff9e9e;
+  color: var(--color-err);
 }
 
 /* ---------- Vista previa del editor ---------- */

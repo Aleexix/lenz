@@ -6,6 +6,7 @@
 //! - `lenz-daemon --stop`: apaga el daemon que esté corriendo (útil en desarrollo).
 //! - `lenz-daemon --hook <evento>`: lo ejecuta Claude Code en sus hooks (ver `hooks.rs`).
 
+mod agent_detect;
 mod canvas_background;
 mod claude_limits;
 mod commit_message;

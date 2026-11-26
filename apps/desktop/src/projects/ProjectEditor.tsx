@@ -1,5 +1,6 @@
 import { Dices } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Input } from "@/components/ui/Input";
 import { useT } from "@/i18n/i18n";
 import { avatarOf, DotsGlyph, ProjectAvatar } from "./ProjectAvatar";
 import { removeProject, updateProject } from "./project-actions";
@@ -28,8 +29,7 @@ const DOTS = Array.from({ length: DOT_GRID * DOT_GRID }, (_, i) => {
 type IconKind = ProjectIcon["kind"];
 const KINDS: IconKind[] = ["ampollas", "dots", "symbol"];
 
-const label =
-  "mb-2 block font-medium font-mono text-[11px] text-ice/60 uppercase tracking-[0.06em]";
+const label = "mb-2 block font-medium text-caption text-ice/60 uppercase tracking-[0.06em]";
 
 /**
  * Personalizar un proyecto (clic derecho en el rail): nombre, ícono (Ampollas, dibujado a mano o
@@ -97,7 +97,7 @@ export function ProjectEditor({
       ref={ref}
       role="dialog"
       aria-label={t.edit(project.name)}
-      className="lenz-pop absolute left-[calc(100%+6px)] z-50 flex w-[312px] origin-top-left flex-col rounded-2xl border border-navy-800 bg-navy-900 p-3 shadow-[0_24px_64px_rgba(0,0,0,0.55)]"
+      className="lenz-pop absolute left-[calc(100%+6px)] z-50 flex w-[312px] origin-top-left flex-col rounded-2xl border border-navy-800 bg-navy-900 p-3 shadow-overlay"
       style={{ top: Math.max(8, top - 8), ["--pc" as string]: project.color }}
     >
       <div className="flex items-center gap-3 pb-3">
@@ -106,16 +106,16 @@ export function ProjectEditor({
           <label className="sr-only" htmlFor="lenz-project-name">
             {t.name}
           </label>
-          <input
+          <Input
             id="lenz-project-name"
             key={project.id}
             defaultValue={project.name}
             maxLength={60}
             onBlur={(e) => rename(e.currentTarget.value)}
             onKeyDown={onNameKey}
-            className="h-8 rounded-md border border-navy-800 bg-navy-950 px-2 font-semibold text-[13px] text-ice outline-none focus:border-electric-400"
+            className="h-8 font-semibold"
           />
-          <span className="truncate font-mono text-[11px] text-ice/60" title={project.path}>
+          <span className="truncate font-mono text-caption text-ice/60" title={project.path}>
             {project.path}
           </span>
         </div>
@@ -130,7 +130,7 @@ export function ProjectEditor({
               type="button"
               aria-pressed={icon.kind === kind}
               onClick={() => setKind(kind)}
-              className={`h-6 flex-1 cursor-pointer rounded-md border-0 font-medium text-[12px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-electric-400 ${
+              className={`h-6 flex-1 cursor-pointer rounded-md border-0 font-medium text-small transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-electric-400 ${
                 icon.kind === kind
                   ? "bg-navy-800 text-ice"
                   : "bg-transparent text-ice/60 hover:text-ice"
@@ -143,7 +143,7 @@ export function ProjectEditor({
 
         {icon.kind === "ampollas" && (
           <div className="mt-3">
-            <p className="m-0 mb-2 text-[12px] text-ice/60 leading-snug">{t.ampollasHelp}</p>
+            <p className="m-0 mb-2 text-small text-ice/60 leading-snug">{t.ampollasHelp}</p>
             <div className="grid grid-cols-7 gap-1">
               {Array.from({ length: VARIANTS }, (_, i) => page * VARIANTS + i).map((seed) => (
                 <Choice
@@ -188,7 +188,7 @@ export function ProjectEditor({
                 );
               })}
             </fieldset>
-            <p className="m-0 mt-2 text-[12px] text-ice/60 leading-snug">{t.dotsHelp}</p>
+            <p className="m-0 mt-2 text-small text-ice/60 leading-snug">{t.dotsHelp}</p>
           </div>
         )}
 
@@ -252,14 +252,14 @@ export function ProjectEditor({
       </fieldset>
 
       <div className="flex items-center gap-2 border-navy-800 border-t pt-3">
-        <p className="m-0 flex-1 text-[11px] text-ice/60 leading-snug">{t.removeHint}</p>
+        <p className="m-0 flex-1 text-caption text-ice/60 leading-snug">{t.removeHint}</p>
         <button
           type="button"
           onClick={() => {
             onClose();
             removeProject(project.id);
           }}
-          className="cursor-pointer rounded-md border border-err/40 bg-transparent px-2.5 py-1.5 text-[12px] text-err transition-[scale] duration-150 ease-out hover:bg-err/10 active:scale-[0.96] motion-reduce:transition-none"
+          className="cursor-pointer rounded-md border border-err/40 bg-transparent px-2.5 py-1.5 text-small text-err transition-[scale] duration-150 ease-out hover:bg-err/10 active:scale-[0.96] motion-reduce:transition-none"
         >
           {t.remove}
         </button>

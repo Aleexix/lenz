@@ -37,6 +37,8 @@ pub fn run() {
             commands::close_session,
             commands::load_canvas,
             commands::save_canvas,
+            commands::load_workspace,
+            commands::save_workspace,
             commands::list_dir,
             commands::read_file,
             commands::write_file,

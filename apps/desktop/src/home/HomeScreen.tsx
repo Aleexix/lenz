@@ -67,7 +67,7 @@ export function HomeScreen({ version, onEnter }: HomeScreenProps) {
             type="button"
             onClick={onEnter}
             aria-label={t.home.enter}
-            className="group pointer-events-auto flex size-13 items-center justify-center cursor-pointer rounded-xl border border-ice/35 bg-navy-900/50 text-ice/90 transition-colors hover:border-electric-400/70 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 motion-reduce:transition-none"
+            className="group pointer-events-auto flex size-13 items-center justify-center cursor-pointer rounded-xl border border-ice/35 bg-navy-900/50 text-ice/85 transition-colors hover:border-electric-400/70 hover:bg-electric-400/10 hover:text-electric-400 focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 motion-reduce:transition-none"
           >
             <ArrowRightIcon className="size-5 stroke-[1.75] transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
           </button>
@@ -83,10 +83,10 @@ export function HomeScreen({ version, onEnter }: HomeScreenProps) {
           >
             <SettingsIcon className="size-[18px]" />
           </button>
-          <p className="pointer-events-none m-0 font-mono text-[11px] text-ice/60">{t.home.hint}</p>
+          <p className="pointer-events-none m-0 text-caption text-ice/60">{t.home.hint}</p>
         </div>
         {version && (
-          <p className="pointer-events-none absolute right-4.5 bottom-3.5 m-0 font-mono text-[11px] text-ice/60">
+          <p className="pointer-events-none absolute right-4.5 bottom-3.5 m-0 font-mono text-caption text-ice/60">
             v{version}
           </p>
         )}

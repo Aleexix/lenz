@@ -1,10 +1,10 @@
-import {
+import type {
   applyEdgeChanges,
   applyNodeChanges,
-  type EdgeChange,
-  type NodeChange,
-  type Viewport,
-  type XYPosition,
+  EdgeChange,
+  NodeChange,
+  Viewport,
+  XYPosition,
 } from "@xyflow/react";
 import { create } from "zustand";
 import {
@@ -42,6 +42,7 @@ import {
 import { useSessionsStore } from "./sessions-store";
 import { useSettingsStore } from "./settings-store";
 import { showToast } from "./toast-store";
+import { useWorkspaceStore } from "./workspace-store";
 
 /** Cómo se engancha un nodo nuevo al resto: después de otro, o en medio de una conexión. */
 type NodeLink = { from?: string; insertOn?: string };
@@ -242,12 +243,52 @@ const flowEdge = (source: string, target: string): FlowEdge => ({
   type: "flow",
 });
 
+/**
+ * Cómo se aplican los cambios que manda React Flow. Los registra `Canvas` al cargarse: así este
+ * store (que la app carga al arrancar) no importa React Flow, y React Flow viaja solo en el chunk
+ * diferido del lienzo. Solo React Flow, montado dentro de `Canvas`, manda esos cambios.
+ */
+let changeAppliers: {
+  nodes: typeof applyNodeChanges<LenzNode>;
+  edges: typeof applyEdgeChanges<FlowEdge>;
+} | null = null;
+
+export function registerChangeAppliers(appliers: NonNullable<typeof changeAppliers>) {
+  changeAppliers = appliers;
+}
+
+function appliers() {
+  if (!changeAppliers) throw new Error("canvas-store: falta registerChangeAppliers (ver Canvas)");
+  return changeAppliers;
+}
+
 /** Primera celda de la grilla que no pisa ningún nodo. TODO(fase 2): layout persistido. */
-function freePosition(nodes: LenzNode[]) {
+/** Margen desde la esquina visible del lienzo para las terminales que llegan de afuera. */
+const ARRIVAL_MARGIN = 80;
+
+/**
+ * Esquina superior izquierda de lo que se está viendo, en coordenadas del lienzo (con margen y en
+ * la grilla). Sin vista guardada, el origen.
+ */
+export function visibleOrigin(viewport: Viewport | null): XYPosition {
+  if (!viewport || viewport.zoom <= 0) return { x: 0, y: 0 };
+  return {
+    x: snap(-viewport.x / viewport.zoom + ARRIVAL_MARGIN),
+    y: snap(-viewport.y / viewport.zoom + ARRIVAL_MARGIN),
+  };
+}
+
+/**
+ * Primer hueco libre de la grilla a partir de `origin`. Las terminales abiertas fuera del lienzo
+ * (p. ej. en la vista Terminal) caen donde se está mirando: con la grilla desde (0, 0) quedaban
+ * lejos de la vista y parecía que no habían llegado.
+ */
+export function freePosition(nodes: LenzNode[], origin: XYPosition = { x: 0, y: 0 }) {
   const rects = nodes.filter(isContent).map((n) => ({ ...n.position, ...nodeSize(n) }));
   const { width, height } = NODE_SIZE.terminal;
   for (let i = 0; ; i++) {
-    const p = gridPosition(i);
+    const cell = gridPosition(i);
+    const p = { x: origin.x + cell.x, y: origin.y + cell.y };
     const hit = rects.some(
       (r) => p.x < r.x + r.width && p.x + width > r.x && p.y < r.y + r.height && p.y + height > r.y,
     );
@@ -265,6 +306,8 @@ const terminalNode = (session: SessionInfo, position: XYPosition): TerminalNodeT
     sessionId: session.id,
     exited: session.exited,
     exitCode: session.exitCode,
+    dormant: !!session.dormant,
+    conversation: session.conversation ?? null,
   },
 });
 
@@ -505,7 +548,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const removed = new Set(changes.filter((c) => c.type === "remove").map((c) => c.id));
     if (removed.size > 0) s.record(deleteKey());
     const removedTerminals = s.nodes.filter((n) => removed.has(n.id) && n.type === "terminal");
-    let nodes = applyNodeChanges([...changes, ...extra], s.nodes);
+    let nodes = appliers().nodes([...changes, ...extra], s.nodes);
     let edges = s.edges;
     if (removed.size > 0) ({ nodes, edges } = withoutNodes(nodes, edges, removed));
     set({ nodes: fitSquads(nodes, s.dragPreview), edges });
@@ -517,7 +560,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   onEdgesChange: (changes) => {
     if (changes.some((c) => c.type === "remove")) get().record(deleteKey());
-    set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
+    set((s) => ({ edges: appliers().edges(changes, s.edges) }));
   },
 
   connect: (source, target) => get().connectMany([[source, target]]),
@@ -687,33 +730,47 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   syncSessions: (all) => {
     const s = get();
     // Solo las terminales del proyecto de este lienzo. Las dormidas (de antes de reiniciar el
-    // daemon) no tienen proceso: se reanudan desde la vista Terminal.
-    const sessions = sessionsOfActiveProject(all).filter((x) => !x.dormant);
+    // daemon) se quedan con su lugar, su grupo y sus conexiones: el nodo ofrece reanudarlas.
+    const sessions = sessionsOfActiveProject(all);
     const alive = new Map(sessions.map((x) => [x.id, x]));
-    const known = new Set(s.nodes.map((n) => n.id));
-    let nodes = s.nodes.map((n): LenzNode => {
+    // Reanudar crea una sesión nueva: el nodo de la vieja pasa a ella, en el mismo lugar.
+    const { replacedBy } = useSessionsStore.getState();
+    const renames = new Map<string, string>();
+    for (const n of s.nodes) {
+      const next = n.type === "terminal" && !alive.has(n.id) ? replacedBy[n.id] : undefined;
+      if (next && alive.has(next) && !s.nodes.some((m) => m.id === next)) renames.set(n.id, next);
+    }
+    let { nodes, edges } =
+      renames.size > 0 ? renameNodes({ nodes: s.nodes, edges: s.edges }, renames) : s;
+    if (renames.size > 0) renameInHistory(renames);
+    const known = new Set(nodes.map((n) => n.id));
+    const synced = nodes.map((n): LenzNode => {
       if (n.type !== "terminal") return n;
       const info = alive.get(n.id);
-      if (
-        !info ||
-        (info.title === n.data.title &&
-          info.exited === n.data.exited &&
-          info.exitCode === n.data.exitCode)
-      ) {
-        return n;
-      }
-      return {
-        ...n,
-        data: { ...n.data, title: info.title, exited: info.exited, exitCode: info.exitCode },
+      if (!info) return n;
+      const data = {
+        ...n.data,
+        title: info.title,
+        exited: info.exited,
+        exitCode: info.exitCode,
+        dormant: !!info.dormant,
+        conversation: info.conversation ?? null,
       };
+      const same =
+        data.title === n.data.title &&
+        data.exited === n.data.exited &&
+        data.exitCode === n.data.exitCode &&
+        data.dormant === !!n.data.dormant &&
+        data.conversation === (n.data.conversation ?? null);
+      return same ? n : { ...n, data };
     });
-    if (nodes.every((n, i) => n === s.nodes[i])) nodes = s.nodes;
-    let edges = s.edges;
+    if (synced.some((n, i) => n !== nodes[i])) nodes = synced;
+    const origin = visibleOrigin(s.viewport);
     for (const info of sessions) {
       if (known.has(info.id) || closing.has(info.id) || creatingTerminals > 0) continue;
       // Una sesión abierta fuera del lienzo (p. ej. en la vista Terminal) no es un cambio que se
       // pueda deshacer: entra también en el historial para que deshacer no la cierre.
-      const node = terminalNode(info, freePosition(nodes));
+      const node = terminalNode(info, freePosition(nodes, origin));
       nodes = [...nodes, node];
       addToHistory(node);
     }
@@ -722,13 +779,41 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     );
     if (gone.size > 0) ({ nodes, edges } = withoutNodes(nodes, edges, gone));
     if (nodes === s.nodes && edges === s.edges) return;
+    const focusId = s.focusId ? (renames.get(s.focusId) ?? s.focusId) : null;
     set({
       nodes: fitSquads(nodes, s.dragPreview),
       edges,
-      focusId: s.focusId && gone.has(s.focusId) ? null : s.focusId,
+      focusId: focusId && gone.has(focusId) ? null : focusId,
     });
   },
 }));
+
+/**
+ * Cambia ids de nodos (viejo → nuevo) en los nodos, sus conexiones y los miembros de los grupos.
+ * Lo usa reanudar: la terminal es otra sesión, pero el nodo es el mismo.
+ */
+export function renameNodes(
+  state: { nodes: LenzNode[]; edges: FlowEdge[] },
+  renames: Map<string, string>,
+): { nodes: LenzNode[]; edges: FlowEdge[] } {
+  const to = (id: string) => renames.get(id) ?? id;
+  const nodes = state.nodes.map((n): LenzNode => {
+    const next = renames.get(n.id);
+    if (next && n.type === "terminal") {
+      return { ...n, id: next, data: { ...n.data, sessionId: next } };
+    }
+    if (isSquad(n) && n.data.members.some((id) => renames.has(id))) {
+      return { ...n, data: { ...n.data, members: n.data.members.map(to) } };
+    }
+    return n;
+  });
+  const edges = state.edges.map((e) =>
+    renames.has(e.source) || renames.has(e.target)
+      ? { ...e, source: to(e.source), target: to(e.target) }
+      : e,
+  );
+  return { nodes, edges };
+}
 
 // ---------- Deshacer / rehacer ----------
 type Snapshot = { nodes: LenzNode[]; edges: FlowEdge[] };
@@ -739,6 +824,29 @@ const past: Snapshot[] = [];
 const future: Snapshot[] = [];
 let lastKey: string | null = null;
 let lastAt = 0;
+
+/**
+ * Reanuda la conversación de Claude de una terminal dormida o terminada. El nodo pasa a la
+ * sesión nueva en `syncSessions` (ver `replacedBy`).
+ */
+export async function resumeTerminal(sessionId: string) {
+  const old = useSessionsStore.getState().sessions.find((x) => x.id === sessionId);
+  if (!old?.exited || !old.conversation) return;
+  // Nace del tamaño del nodo, como las terminales que se abren en el lienzo (ver
+  // TERMINAL_NODE_GRID): si naciera más grande, al achicarse quedarían líneas vacías arriba.
+  const session = await useSessionsStore.getState().resume(old, TERMINAL_NODE_GRID);
+  if (!session) showToast(t().terminal.resume.failed);
+}
+
+/** Una terminal reanudada sigue siendo el mismo nodo también al deshacer o rehacer. */
+function renameInHistory(renames: Map<string, string>) {
+  for (const stack of [past, future]) {
+    for (let i = 0; i < stack.length; i++) {
+      const snapshot = stack[i];
+      if (snapshot) stack[i] = renameNodes(snapshot, renames);
+    }
+  }
+}
 
 /** Agrega una terminal a todos los estados guardados del historial. */
 function addToHistory(node: TerminalNodeType) {
@@ -867,4 +975,17 @@ useSettingsStore.subscribe((state, prev) => {
 // Las sesiones del daemon se reflejan en el lienzo apenas cambian.
 useSessionsStore.subscribe((state, prev) => {
   if (state.sessions !== prev.sessions) useCanvasStore.getState().syncSessions(state.sessions);
+});
+
+// El proyecto de una sesión puede cambiar sin que cambien las sesiones: la vista Terminal le
+// asigna uno a las que arrancaron fuera de toda carpeta, o se agrega o quita un proyecto.
+const resyncSessions = () => {
+  const sessions = useSessionsStore.getState();
+  if (sessions.status === "ready") useCanvasStore.getState().syncSessions(sessions.sessions);
+};
+useWorkspaceStore.subscribe((state, prev) => {
+  if (state.assigned !== prev.assigned) resyncSessions();
+});
+useSettingsStore.subscribe((state, prev) => {
+  if (state.settings.projects !== prev.settings.projects) resyncSessions();
 });

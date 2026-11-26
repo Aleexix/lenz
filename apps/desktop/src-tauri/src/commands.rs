@@ -199,6 +199,34 @@ pub async fn save_canvas(
     }
 }
 
+/// Vista Terminal guardada del proyecto `workspace` (JSON), o `None` si no hay.
+#[tauri::command]
+pub async fn load_workspace(
+    client: State<'_, DaemonClient>,
+    workspace: String,
+) -> CmdResult<Option<String>> {
+    match client.request(Request::LoadWorkspace { workspace }).await? {
+        Response::Workspace { document } => Ok(document),
+        other => Err(unexpected(other)),
+    }
+}
+
+#[tauri::command]
+pub async fn save_workspace(
+    client: State<'_, DaemonClient>,
+    workspace: String,
+    document: String,
+) -> CmdResult<()> {
+    let request = Request::SaveWorkspace {
+        workspace,
+        document,
+    };
+    match client.request(request).await? {
+        Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
 /// Imagen de fondo del lienzo en binario (vacía si no hay ninguna).
 #[tauri::command]
 pub async fn load_canvas_background(

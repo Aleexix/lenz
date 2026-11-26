@@ -172,13 +172,13 @@ const livePreview = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-/** Colores de marca (styles.css); CodeMirror necesita valores literales. */
+/** Colores del tema (`styles.css`): siguen al tema, al acento y al modo claro. */
 const C = {
-  ice: "#eef3fd",
-  muted: "#a3acc6",
-  blue: "#5b9bff",
-  line: "#1a2f6e",
-  panel: "rgba(13, 26, 69, 0.75)",
+  ice: "var(--color-ice)",
+  muted: "var(--syn-muted)",
+  blue: "var(--color-electric-400)",
+  line: "var(--color-navy-800)",
+  panel: "color-mix(in srgb, var(--color-navy-900) 75%, transparent)",
 };
 
 const theme = EditorView.theme({
@@ -203,7 +203,7 @@ const theme = EditorView.theme({
   ".cm-md-code": {
     fontFamily: '"Geist Mono Variable", ui-monospace, monospace',
     fontSize: "0.88em",
-    backgroundColor: "rgba(91, 155, 255, 0.13)",
+    backgroundColor: "color-mix(in srgb, var(--color-electric-400) 13%, transparent)",
     borderRadius: "4px",
     padding: "1px 4px",
   },
