@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n/i18n";
+import { middleClickClose } from "@/lib/middle-click-close";
 import { hasMod, isMac } from "@/lib/platform";
 import { EDITOR_FONT, type MarkdownView } from "@/settings/persistence";
 import { isDirty, type OpenFile, useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
@@ -348,6 +349,7 @@ function FileTab({
 }) {
   const t = useT().explorer;
   const dirty = isDirty(file);
+  const middleClose = middleClickClose(onClose);
   return (
     <div
       className={`group relative flex w-[200px] min-w-[120px] max-w-[200px] flex-[0_1_200px] items-center text-body ${
@@ -360,6 +362,7 @@ function FileTab({
         aria-selected={selected}
         title={file.path}
         onClick={onSelect}
+        {...middleClose}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent pr-1 pl-3 text-left text-inherit focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-electric-400"
       >
         <FileIcon name={file.name} />
@@ -370,6 +373,7 @@ function FileTab({
         aria-label={dirty ? t.closeDirty(file.name) : t.close(file.name)}
         title={dirty ? t.closeDirtyHint : t.closeHint}
         onClick={onClose}
+        {...middleClose}
         className={`mr-2 flex size-[18px] flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/60 hover:bg-ice/10 hover:text-ice focus-visible:opacity-100 ${
           selected || dirty ? "" : "opacity-0 group-hover:opacity-100"
         }`}

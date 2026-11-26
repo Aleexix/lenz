@@ -40,6 +40,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { useT } from "@/i18n/i18n";
 import { hasBackend, type LaunchSpec } from "@/lib/ipc";
+import { middleClickClose } from "@/lib/middle-click-close";
 import { useShortcutLabel } from "@/lib/use-shortcuts";
 import type { SidebarView } from "@/stores/explorer-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
@@ -1057,6 +1058,7 @@ const Tab = memo(function Tab({
   const id = tab.sessionId;
   const onSelect = () => h.select(id);
   const onClose = () => h.close(id);
+  const middleClose = middleClickClose(onClose);
   const onPointerDown = (e: ReactPointerEvent) => h.pointerDown(e, id);
   const onMenu = (x: number, y: number) => h.menu(id, x, y);
   const onStartEditing = () => h.startEditing(id);
@@ -1143,6 +1145,7 @@ const Tab = memo(function Tab({
             onMenu(box.left, box.bottom + 4);
           }}
           onDoubleClick={onStartEditing}
+          {...middleClose}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent pr-1 pl-3 text-left text-inherit focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-electric-400"
         >
           <TabIcon provider={tab.provider} dim={!selected} />
@@ -1155,6 +1158,7 @@ const Tab = memo(function Tab({
         aria-label={t.close(tab.label)}
         title={`${t.closeHint} (${closeKeys})`}
         onClick={onClose}
+        {...middleClose}
         className={`mr-2 flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent text-ice/60 hover:bg-ice/10 hover:text-ice focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-electric-400 ${
           selected ? "" : "opacity-0 group-hover:opacity-100"
         }`}
