@@ -1,4 +1,4 @@
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import {
   BACKGROUND_ACCEPT,
   BACKGROUND_LIMITS,
@@ -6,7 +6,7 @@ import {
   backgroundSharpness,
   screenPixels,
 } from "@/canvas/background-image";
-import { BACKGROUND_PRESETS, type BackgroundPreset, presetFile } from "@/canvas/background-presets";
+import { BACKGROUND_GROUPS, type BackgroundPreset, presetFile } from "@/canvas/background-presets";
 import { CanvasBackdrop } from "@/canvas/CanvasBackdrop";
 import { useT } from "@/i18n/i18n";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
@@ -118,38 +118,12 @@ export function CanvasSection() {
             )}
           </div>
         </div>
-        {BACKGROUND_PRESETS.length > 0 && (
-          <>
-            <div className="mt-4 mb-2 font-medium text-body text-ice/85">{c.presets}</div>
-            <fieldset
-              aria-label={c.presets}
-              className="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 border-0 p-0"
-            >
-              {BACKGROUND_PRESETS.map((preset, i) => {
-                const on = preset.id === presetId && background.url !== null;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={c.preset(i + 1)}
-                    title={c.preset(i + 1)}
-                    disabled={busy}
-                    onClick={() => void pickPreset(preset)}
-                    className={`aspect-video cursor-pointer overflow-hidden rounded-lg border bg-navy-950 p-0 transition-[border-color,box-shadow,scale] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-electric-400 active:scale-[0.97] disabled:cursor-progress motion-reduce:transition-none ${on ? "border-electric-400 shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_18%,transparent)]" : "border-electric-400/20 hover:border-electric-400/60"}`}
-                  >
-                    <img
-                      src={preset.thumb}
-                      alt=""
-                      loading="lazy"
-                      draggable={false}
-                      className="block size-full object-cover"
-                    />
-                  </button>
-                );
-              })}
-            </fieldset>
-          </>
+        {BACKGROUND_GROUPS.length > 0 && (
+          <PresetPicker
+            selected={background.url !== null ? presetId : null}
+            busy={busy}
+            onPick={(preset) => void pickPreset(preset)}
+          />
         )}
         <input
           ref={fileRef}
@@ -248,6 +222,113 @@ function SharpnessNote({ size }: { size: { width: number; height: number } }) {
         {c.imageSize(size.width, size.height)} · {c.screenSize(screen.width, screen.height)}
       </p>
       <p className={`m-0 ${SHARPNESS_TONE[level]}`}>{c.sharpness[level](stretch, screen.width)}</p>
+    </div>
+  );
+}
+
+/**
+ * Los fondos incluidos, un grupo a la vez: pestañas arriba (con flechas para moverse entre ellas)
+ * y solo las miniaturas del grupo elegido, cada una con su nombre. Abre en el grupo del fondo que
+ * está puesto, o en el primero.
+ */
+function PresetPicker({
+  selected,
+  busy,
+  onPick,
+}: {
+  selected: string | null;
+  busy: boolean;
+  onPick: (preset: BackgroundPreset) => void;
+}) {
+  const c = useT().settings.canvas;
+  const tabsId = useId();
+  const [groupId, setGroupId] = useState(
+    () =>
+      BACKGROUND_GROUPS.find((g) => g.presets.some((p) => p.id === selected))?.id ??
+      BACKGROUND_GROUPS[0]?.id,
+  );
+  const group = BACKGROUND_GROUPS.find((g) => g.id === groupId) ?? BACKGROUND_GROUPS[0];
+  if (!group) return null;
+
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const i = BACKGROUND_GROUPS.findIndex((g) => g.id === group.id);
+    const n = BACKGROUND_GROUPS.length;
+    const next = BACKGROUND_GROUPS[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n];
+    if (!next) return;
+    setGroupId(next.id);
+    document.getElementById(`${tabsId}-${next.id}`)?.focus();
+  };
+
+  return (
+    <div className="mt-4">
+      <div className="mb-2 font-medium text-body text-ice/85">{c.presets}</div>
+      <div
+        role="tablist"
+        aria-label={c.presets}
+        onKeyDown={onTabKey}
+        className="mb-3 flex flex-wrap gap-1"
+      >
+        {BACKGROUND_GROUPS.map((g) => {
+          const on = g.id === group.id;
+          return (
+            <button
+              key={g.id}
+              id={`${tabsId}-${g.id}`}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={`${tabsId}-panel`}
+              tabIndex={on ? 0 : -1}
+              onClick={() => setGroupId(g.id)}
+              className={`flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-small transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${on ? "border-navy-800 bg-navy-800 text-ice" : "border-transparent bg-transparent text-ice/60 hover:text-ice"}`}
+            >
+              {c.presetGroups[g.id]}
+              <span className={on ? "text-ice/60" : "text-ice/40"}>{g.presets.length}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div
+        id={`${tabsId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabsId}-${group.id}`}
+        className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-2 gap-y-3"
+      >
+        {group.presets.map((preset) => {
+          const on = preset.id === selected;
+          const name = c.presetNames[preset.id] ?? preset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={on}
+              title={name}
+              disabled={busy}
+              onClick={() => onPick(preset)}
+              className="group/preset flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-lg border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-electric-400 focus-visible:outline-offset-2 disabled:cursor-progress"
+            >
+              <span
+                className={`block aspect-video w-full overflow-hidden rounded-lg border bg-navy-950 transition-[border-color,box-shadow,scale] duration-150 ease-out group-active/preset:scale-[0.97] motion-reduce:transition-none ${on ? "border-electric-400 shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-electric-400)_18%,transparent)]" : "border-electric-400/20 group-hover/preset:border-electric-400/60"}`}
+              >
+                <img
+                  src={preset.thumb}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  className="block size-full object-cover"
+                />
+              </span>
+              <span
+                className={`truncate text-caption ${on ? "text-ice" : "text-ice/60 group-hover/preset:text-ice/85"}`}
+              >
+                {name}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
