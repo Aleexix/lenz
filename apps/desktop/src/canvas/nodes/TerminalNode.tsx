@@ -84,7 +84,7 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
   // Dormida (de antes de reiniciar el daemon): no hay proceso al que conectarse.
   const dormant = !!data.dormant;
   // Una conversación de Claude que ya no corre: se ofrece reanudarla, como en la vista Terminal.
-  const resumable = data.exited && !!data.conversation;
+  const resumable = (data.exited && !!data.conversation) || !!data.dormant;
   const live = !dormant && !asleep && !focused && pooled && !zoomedOut && visible;
   const flow = useStoreApi();
   // Al mover el lienzo o el nodo, la terminal se vuelve a alinear a píxeles físicos (sin re-render).
@@ -198,9 +198,18 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
         {/* nodrag/nowheel/nopan: la terminal recibe mouse y scroll sin mover el lienzo. */}
         <div className="lenz-term nodrag nowheel nopan relative min-h-0 flex-1 overflow-hidden rounded-b-xl bg-navy-950 p-2">
           {resumable && !focused && (
-            <ResumeCard dormant={dormant} onResume={() => void resumeTerminal(data.sessionId)} />
+            <ResumeCard
+              dormant={dormant}
+              claude={!!data.conversation}
+              onResume={() => void resumeTerminal(data.sessionId)}
+            />
           )}
-          {dormant ? null : focused ? (
+          {dormant ? (
+            // La última pantalla que guardó el daemon, quieta (solo si se ve: no gasta en el resto).
+            visible && !zoomedOut ? (
+              <TerminalView sessionId={data.sessionId} frozen gpu={false} />
+            ) : null
+          ) : focused ? (
             <div className="grid h-full place-items-center text-ice/60 text-xs">
               {t.canvas.terminal.focused}
             </div>

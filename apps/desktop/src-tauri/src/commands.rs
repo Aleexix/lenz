@@ -2,8 +2,8 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, DirEntry, FileContent, GitPanel, GitStatus, Request, Response, SessionId,
-    SessionInfo, UsageBucket, PROTOCOL_VERSION,
+    ClaudeLimits, DirEntry, FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks, Request,
+    Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -41,6 +41,18 @@ pub fn app_info() -> AppInfo {
         dev: cfg!(debug_assertions),
         protocol_version: PROTOCOL_VERSION,
     }
+}
+
+/// ¿Corre un daemon viejo que se dejó vivo por tener terminales abiertas?
+#[tauri::command]
+pub fn daemon_update_pending(client: State<'_, DaemonClient>) -> bool {
+    client.update_pending()
+}
+
+/// Aplica la versión nueva del daemon ya: las terminales abiertas vuelven dormidas.
+#[tauri::command]
+pub async fn restart_daemon(client: State<'_, DaemonClient>) -> CmdResult<()> {
+    client.restart().await
 }
 
 /// Versión del daemon que está corriendo (repite el saludo del handshake).
@@ -512,6 +524,93 @@ pub async fn read_image(
         Response::Bytes(bytes) => Ok(tauri::ipc::Response::new(bytes)),
         other => Err(unexpected(other)),
     }
+}
+
+/// Notas y carpetas de la bóveda (rutas relativas con `/`).
+#[tauri::command]
+pub async fn list_notes(
+    client: State<'_, DaemonClient>,
+    vault: String,
+) -> CmdResult<Vec<NoteEntry>> {
+    match client.request(Request::ListNotes { vault }).await? {
+        Response::Notes(entries) => Ok(entries),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Enlaces que salen de las notas de la bóveda (de todas, o solo de `paths`).
+#[tauri::command]
+pub async fn note_links(
+    client: State<'_, DaemonClient>,
+    vault: String,
+    paths: Option<Vec<String>>,
+) -> CmdResult<Vec<NoteLinks>> {
+    match client.request(Request::NoteLinks { vault, paths }).await? {
+        Response::NoteLinks(links) => Ok(links),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Muestra un archivo o carpeta en el explorador del sistema (Explorador de Windows o Finder),
+/// con el elemento ya seleccionado. Es de la ventana, no del dominio: no pasa por el daemon.
+#[tauri::command]
+pub fn reveal_path(path: String) -> CmdResult<()> {
+    let target = std::path::PathBuf::from(&path);
+    if !target.is_absolute() {
+        return Err(format!("se esperaba una ruta absoluta: {path}"));
+    }
+    #[cfg(windows)]
+    let result = {
+        use std::os::windows::process::CommandExt;
+        // `explorer` quiere `/select,"ruta"` tal cual: sin las comillas que agrega Rust.
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", target.display()))
+            .spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open")
+        .arg("-R")
+        .arg(&target)
+        .spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let result = std::process::Command::new("xdg-open")
+        .arg(target.parent().unwrap_or(&target))
+        .spawn();
+    result
+        .map(|_| ())
+        .map_err(|e| format!("no se pudo mostrar {path}: {e}"))
+}
+
+/// Vigila la bóveda (o deja de hacerlo con `None`): los cambios llegan como `notes-changed`.
+#[tauri::command]
+pub async fn watch_notes(client: State<'_, DaemonClient>, vault: Option<String>) -> CmdResult<()> {
+    ok(client.request(Request::WatchNotes { vault }).await?)
+}
+
+/// Crea un archivo vacío o una carpeta; falla si ya existe.
+#[tauri::command]
+pub async fn create_entry(
+    client: State<'_, DaemonClient>,
+    path: String,
+    dir: bool,
+) -> CmdResult<()> {
+    ok(client.request(Request::CreateEntry { path, dir }).await?)
+}
+
+/// Renombra o mueve; falla si el destino ya existe.
+#[tauri::command]
+pub async fn rename_entry(
+    client: State<'_, DaemonClient>,
+    from: String,
+    to: String,
+) -> CmdResult<()> {
+    ok(client.request(Request::RenameEntry { from, to }).await?)
+}
+
+/// Manda un archivo o carpeta a la papelera del sistema.
+#[tauri::command]
+pub async fn trash_entry(client: State<'_, DaemonClient>, path: String) -> CmdResult<()> {
+    ok(client.request(Request::TrashEntry { path }).await?)
 }
 
 fn ok(response: Response) -> CmdResult<()> {

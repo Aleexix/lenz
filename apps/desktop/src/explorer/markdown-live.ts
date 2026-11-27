@@ -46,7 +46,21 @@ function activeLines(state: EditorState): Set<number> {
   return lines;
 }
 
-function build(view: EditorView): DecorationSet {
+type LiveOptions = {
+  /**
+   * Los `#` de un título se ocultan también en la línea del cursor, salvo que el cursor esté
+   * sobre ellos (al principio de la línea): así el título se ve como título mientras se escribe.
+   */
+  headingMarksNearCursor?: boolean;
+};
+
+/** ¿Algún cursor está entre el principio de la línea y justo después de los `#`? */
+function cursorOnMarks(state: EditorState, from: number, to: number): boolean {
+  const lineStart = state.doc.lineAt(from).from;
+  return state.selection.ranges.some((r) => r.head >= lineStart && r.head <= to + 1);
+}
+
+function build(view: EditorView, options: LiveOptions = {}): DecorationSet {
   const { state } = view;
   const active = activeLines(state);
   const out: Range<Decoration>[] = [];
@@ -83,7 +97,11 @@ function build(view: EditorView): DecorationSet {
         const inactive = !isActive(node.from, node.to);
         switch (name) {
           case "HeaderMark":
-            if (inactive) hide(node.from, node.to, true);
+            if (
+              inactive ||
+              (options.headingMarksNearCursor && !cursorOnMarks(state, node.from, node.to))
+            )
+              hide(node.from, node.to, true);
             return;
           case "StrongEmphasis":
             out.push(markClass("cm-md-strong").range(node.from, node.to));
@@ -152,25 +170,26 @@ function build(view: EditorView): DecorationSet {
   return Decoration.set(out, true);
 }
 
-const livePreview = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    constructor(view: EditorView) {
-      this.decorations = build(view);
-    }
-    update(update: ViewUpdate) {
-      if (
-        update.docChanged ||
-        update.viewportChanged ||
-        update.selectionSet ||
-        syntaxTree(update.state) !== syntaxTree(update.startState)
-      ) {
-        this.decorations = build(update.view);
+const livePreview = (options: LiveOptions) =>
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = build(view, options);
       }
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-);
+      update(update: ViewUpdate) {
+        if (
+          update.docChanged ||
+          update.viewportChanged ||
+          update.selectionSet ||
+          syntaxTree(update.state) !== syntaxTree(update.startState)
+        ) {
+          this.decorations = build(update.view, options);
+        }
+      }
+    },
+    { decorations: (plugin) => plugin.decorations },
+  );
 
 /** Colores del tema (`styles.css`): siguen al tema, al acento y al modo claro. */
 const C = {
@@ -227,6 +246,6 @@ const theme = EditorView.theme({
 });
 
 /** Extensiones para editar un Markdown con formato (como Obsidian). */
-export function markdownLivePreview(): Extension {
-  return [livePreview, Prec.high(theme), EditorView.lineWrapping];
+export function markdownLivePreview(options: LiveOptions = {}): Extension {
+  return [livePreview(options), Prec.high(theme), EditorView.lineWrapping];
 }

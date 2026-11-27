@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import {
+  type ConversationUsage,
   type ProviderUsage,
   startOfToday,
   summarizeByProvider,
+  usageByConversation,
   WINDOW_MS,
 } from "@/canvas/usage-summary";
 import { agentUsage, type ClaudeLimits, claudeLimits, hasBackend } from "@/lib/ipc";
@@ -19,6 +21,8 @@ const REFRESH_MS = 10 * 1000;
 
 type UsageState = {
   usage: ProviderUsage[];
+  /** Uso de hoy por conversación de Claude Code (para el gasto de cada terminal). */
+  byConversation: Record<string, ConversationUsage>;
   limits: ClaudeLimits | null;
   /** Cuándo se leyó (para "hace 2 min"). */
   now: number;
@@ -28,6 +32,7 @@ type UsageState = {
 
 export const useUsageStore = create<UsageState>((set) => ({
   usage: [],
+  byConversation: {},
   limits: null,
   now: Date.now(),
   refresh: () => {
@@ -38,8 +43,14 @@ export const useUsageStore = create<UsageState>((set) => ({
       .catch(() => set({ limits: null }));
     // Desde ayer a medianoche: el panel de métricas compara con ayer.
     agentUsage(Math.min(startOfToday(at) - 24 * 60 * 60 * 1000, at - WINDOW_MS))
-      .then((buckets) => set({ usage: summarizeByProvider(buckets, at), now: at }))
-      .catch(() => set({ usage: [] }));
+      .then((buckets) =>
+        set({
+          usage: summarizeByProvider(buckets, at),
+          byConversation: usageByConversation(buckets, at),
+          now: at,
+        }),
+      )
+      .catch(() => set({ usage: [], byConversation: {} }));
   },
   setLimits: (limits) => set({ limits }),
 }));

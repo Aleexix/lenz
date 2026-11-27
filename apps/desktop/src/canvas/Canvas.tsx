@@ -72,7 +72,6 @@ const isTyping = (target: EventTarget | null) =>
 const SHORTCUT_KINDS: [ShortcutAction, ContentKind][] = [
   ["newTerminal", "terminal"],
   ["newTask", "task"],
-  ["newNote", "note"],
 ];
 
 function FlowCanvas() {
@@ -111,7 +110,28 @@ function FlowCanvas() {
     () => (selected.length === 1 && selected[0] ? flowOf(selected[0], edges) : NO_HIGHLIGHT),
     [selected, edges],
   );
-  const { screenToFlowPosition, getViewport, setViewport: moveViewport } = useReactFlow();
+  const {
+    screenToFlowPosition,
+    getViewport,
+    setViewport: moveViewport,
+    setCenter,
+  } = useReactFlow();
+  const revealId = useCanvasStore((s) => s.revealId);
+
+  // Un panel pidió ir a un nodo: se centra con un zoom en que se lea (y la terminal esté en vivo).
+  useEffect(() => {
+    if (!revealId) return;
+    useCanvasStore.getState().reveal(null);
+    const node = useCanvasStore.getState().nodes.find((n) => n.id === revealId);
+    if (!node) return;
+    const { width, height } = nodeSize(node);
+    const zoom = Math.min(1, Math.max(getViewport().zoom, 0.9));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    void setCenter(node.position.x + width / 2, node.position.y + height / 2, {
+      zoom,
+      duration: reduced ? 0 : 350,
+    });
+  }, [revealId, getViewport, setCenter]);
   const connectMany = useCanvasStore((s) => s.connectMany);
   const containerRef = useRef<HTMLDivElement>(null);
   const [connecting, setConnecting] = useState(false);

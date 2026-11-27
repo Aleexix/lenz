@@ -18,7 +18,7 @@ type GitFile = GitPanelData["changes"][number];
  * subir o bajar, el mensaje (con ✨ para que lo escriba Claude), "Commit y push" y los archivos
  * preparados y sin preparar.
  */
-export function GitPanel() {
+export function GitPanel({ onHide }: { onHide?: () => void } = {}) {
   const m = useT();
   const t = m.git;
   const root = useExplorerRoot();
@@ -68,7 +68,7 @@ export function GitPanel() {
             <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.7h-2.7" />
           </IconButton>
         )}
-        <IconButton label={t.hide} onClick={() => toggle("git")}>
+        <IconButton label={t.hide} onClick={onHide ?? (() => toggle("git"))}>
           <path d="M10 3.5L5.5 8l4.5 4.5" />
         </IconButton>
       </header>

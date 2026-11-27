@@ -68,6 +68,8 @@ type CanvasState = {
   edges: FlowEdge[];
   /** Nodo abierto en modo foco. */
   focusId: string | null;
+  /** Nodo al que se pidió llevar la vista (desde un panel); el lienzo lo atiende y lo limpia. */
+  revealId: string | null;
   dragPreview: DragPreview | null;
   /** Último viewport, para volver al mismo lugar al cambiar de vista. */
   viewport: Viewport | null;
@@ -135,6 +137,8 @@ type CanvasState = {
     frames?: { id: string; x: number; y: number; width: number; height: number }[],
   ) => void;
   setFocus: (id: string | null) => void;
+  /** Selecciona el nodo y centra la vista en él. */
+  reveal: (id: string | null) => void;
   setViewport: (viewport: Viewport) => void;
   /** Refleja las sesiones del daemon como nodos terminal. */
   syncSessions: (sessions: SessionInfo[]) => void;
@@ -369,6 +373,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
   edges: [],
   focusId: null,
+  revealId: null,
   dragPreview: null,
   viewport: null,
   menu: null,
@@ -725,6 +730,19 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   setFocus: (id) => set({ focusId: id }),
+  reveal: (id) =>
+    set((s) =>
+      id === null || !s.nodes.some((n) => n.id === id)
+        ? { revealId: null }
+        : {
+            revealId: id,
+            // Desde el modo foco no se vería: se sale de él.
+            focusId: null,
+            nodes: s.nodes.map((n) =>
+              (n.id === id) === !!n.selected ? n : { ...n, selected: n.id === id },
+            ),
+          },
+    ),
   setViewport: (viewport) => set({ viewport }),
 
   syncSessions: (all) => {
@@ -831,7 +849,7 @@ let lastAt = 0;
  */
 export async function resumeTerminal(sessionId: string) {
   const old = useSessionsStore.getState().sessions.find((x) => x.id === sessionId);
-  if (!old?.exited || !old.conversation) return;
+  if (!old?.exited || !(old.conversation || old.dormant)) return;
   // Nace del tamaño del nodo, como las terminales que se abren en el lienzo (ver
   // TERMINAL_NODE_GRID): si naciera más grande, al achicarse quedarían líneas vacías arriba.
   const session = await useSessionsStore.getState().resume(old, TERMINAL_NODE_GRID);

@@ -69,8 +69,14 @@ describe("reanudar", () => {
     expect(ipc.closeSession).not.toHaveBeenCalled();
   });
 
-  it("sin conversación no hay nada que reanudar", async () => {
-    expect(await useSessionsStore.getState().resume(info("shell", { exited: true }))).toBeNull();
-    expect(ipc.createSession).not.toHaveBeenCalled();
+  it("sin conversación reabre el mismo programa en la misma carpeta (ADR 0008)", async () => {
+    ipc.createSession.mockResolvedValue(info("nueva"));
+    const old = info("shell", { exited: true, dormant: true, command: ["pwsh", "-NoLogo"] });
+    const session = await useSessionsStore.getState().resume(old);
+    expect(session?.id).toBe("nueva");
+    expect(ipc.createSession).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), {
+      command: ["pwsh", "-NoLogo"],
+      cwd: old.cwd,
+    });
   });
 });

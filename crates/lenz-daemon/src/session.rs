@@ -82,6 +82,8 @@ pub struct Session {
     pid: Option<u32>,
     /// Última conversación de Claude Code (no se borra al salir: sirve para reanudarla).
     conversation: Mutex<Option<String>>,
+    /// Programa con que se abrió (`None`: la shell por defecto), para reabrirla.
+    command: Option<Vec<String>>,
 }
 
 impl Session {
@@ -102,8 +104,26 @@ impl Session {
             agent_state,
             agent,
             conversation: self.conversation.lock().unwrap().clone(),
+            command: self.command.clone(),
             dormant: false,
         }
+    }
+
+    /// Los últimos `max` bytes de la pantalla, desde el comienzo de una línea (para no empezar a
+    /// mitad de una secuencia de escape). Se guardan al apagar el daemon.
+    pub fn screen_tail(&self, max: usize) -> Vec<u8> {
+        let out = self.output.lock().unwrap();
+        let skip = out.scrollback.len().saturating_sub(max);
+        let mut tail = out.scrollback.iter().skip(skip).copied();
+        if skip > 0 {
+            // Hasta el primer salto de línea; si no hay ninguno, todo.
+            let rest: Vec<u8> = tail.collect();
+            return match rest.iter().position(|&b| b == b'\n') {
+                Some(at) => rest[at + 1..].to_vec(),
+                None => rest,
+            };
+        }
+        tail.by_ref().collect()
     }
 
     /// Pid del proceso principal de la sesión.
@@ -282,9 +302,10 @@ impl SessionManager {
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("."));
 
-        let (mut cmd, program) = match spec.command {
-            Some(argv) if !argv.is_empty() => (pty::command_for(&argv), argv[0].clone()),
-            _ => pty::default_command(),
+        let command = spec.command.filter(|argv| !argv.is_empty());
+        let (mut cmd, program) = match &command {
+            Some(argv) => (pty::command_for(argv), argv[0].clone()),
+            None => pty::default_command(),
         };
         let title = spec
             .title
@@ -332,6 +353,7 @@ impl SessionManager {
             agent_state: Mutex::new((None, None)),
             pid,
             conversation: Mutex::new(None),
+            command,
         });
 
         let reader_thread = {

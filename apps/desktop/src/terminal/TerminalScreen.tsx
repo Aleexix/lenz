@@ -160,13 +160,20 @@ const SessionPane = memo(function SessionPane({
       {/* Con los mismos extras que el lienzo: ajustes de Terminal y Apariencia,
       portapapeles y avisos. Sin marco: la terminal ocupa todo el panel. */}
       <div className="lenz-term relative min-h-0 min-w-0 flex-1 bg-navy-950 pt-3 pr-2 pb-1 pl-4">
-        {s.exited && s.conversation && (
-          <ResumeCard dormant={!!s.dormant} onResume={() => h.resume(s)} />
+        {(s.dormant || (s.exited && s.conversation)) && (
+          <ResumeCard
+            dormant={!!s.dormant}
+            claude={!!s.conversation}
+            onResume={() => h.resume(s)}
+          />
         )}
         {searching && rect && !s.dormant && (
           <TerminalSearch sessionId={s.id} focusSignal={findSignal} onClose={h.closeSearch} />
         )}
-        {!s.dormant && (
+        {s.dormant ? (
+          // Sin proceso: la última pantalla que guardó el daemon, quieta, detrás de la tarjeta.
+          <TerminalView sessionId={s.id} frozen gpu={false} />
+        ) : (
           <TerminalView
             sessionId={s.id}
             gpu={rect !== undefined}
@@ -469,7 +476,7 @@ export function TerminalScreen() {
    * `claude --resume` en la misma carpeta, en el mismo lugar de la barra, y quita la vieja.
    */
   const resume = async (old: SessionInfo) => {
-    if (!old.conversation) return;
+    if (!old.conversation && !old.dormant) return;
     const store = useWorkspaceStore.getState();
     const gid = groupBySession.get(old.id) ?? store.focus;
     const index = store.groups[gid]?.tabs.indexOf(old.id) ?? -1;
@@ -487,7 +494,7 @@ export function TerminalScreen() {
     // La vieja ya salió de `sessions`: quitarla y sumar la nueva en el mismo paso deja la nueva en
     // el panel `gid` (no se vacía ni se cierra) y `index` vuelve a ser el lugar de la vieja.
     store.syncTabs([...projectSessions.map((s) => s.id).filter((id) => id !== old.id), session.id]);
-    store.setProvider(session.id, "claude");
+    if (old.conversation) store.setProvider(session.id, "claude");
     if (index >= 0) store.moveTab(session.id, gid, index);
     store.selectTab(session.id);
   };
@@ -552,7 +559,7 @@ export function TerminalScreen() {
       if (typing) return;
       const id = activeSession(useWorkspaceStore.getState());
       const session = useSessionsStore.getState().sessions.find((s) => s.id === id);
-      if (!session?.exited || !session.conversation) return;
+      if (!session?.exited || !(session.conversation || session.dormant)) return;
       e.preventDefault();
       e.stopPropagation();
       void resumeRef.current(session);

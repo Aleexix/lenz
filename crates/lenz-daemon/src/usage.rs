@@ -3,7 +3,8 @@
 //! - **Claude Code** guarda cada conversación en `~/.claude/projects/<proyecto>/<sesión>.jsonl`
 //!   (o en `$CLAUDE_CONFIG_DIR/projects`). Cada respuesta trae `message.model`, `message.usage`
 //!   y `timestamp`. Una respuesta con varios bloques se repite en varias líneas con el mismo
-//!   `message.id`: se cuenta una sola vez.
+//!   `message.id`: se cuenta una sola vez. Los bloques `tool_use` de cada línea dicen qué
+//!   herramientas usó.
 //! - **Codex** guarda cada sesión en `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl`
 //!   (o en `$CODEX_HOME/sessions`). El modelo llega en las líneas `turn_context` y el uso en los
 //!   eventos `token_count` (`last_token_usage`). `input_tokens` incluye la caché leída.
@@ -67,6 +68,10 @@ struct Entry {
     /// Identifica la respuesta para no contarla dos veces.
     key: String,
     model: String,
+    /// Conversación de Claude Code (`sessionId`); con ella la UI suma el uso por terminal.
+    conversation: Option<String>,
+    /// Herramientas llamadas en esta línea (cada bloque `tool_use` va en una sola línea).
+    tools: Vec<String>,
     input: u64,
     output: u64,
     cache_write: u64,
@@ -99,7 +104,7 @@ pub struct UsageReader {
 }
 
 impl UsageReader {
-    /// Uso agrupado por hora, agente y modelo desde `since_ms`.
+    /// Uso agrupado por hora, agente, modelo y conversación desde `since_ms`.
     pub fn report(&self, since_ms: i64) -> Vec<UsageBucket> {
         let now = now_ms();
         let since_ms = since_ms.max(now - KEEP_MS);
@@ -124,29 +129,56 @@ impl UsageReader {
         }
         // Se olvidan los archivos que ya no tienen uso reciente ni aparecen en la búsqueda.
         files.retain(|path, c| !c.entries.is_empty() || found.iter().any(|(p, _)| p == path));
+        drop(files);
+        self.aggregate(since_ms)
+    }
 
+    /// Agrupa lo ya leído por hora, agente, modelo y conversación desde `since_ms`.
+    fn aggregate(&self, since_ms: i64) -> Vec<UsageBucket> {
+        let files = self.files.lock().unwrap();
         let mut seen = HashSet::new();
-        let mut buckets: BTreeMap<(i64, &'static str, String), UsageBucket> = BTreeMap::new();
+        type Key = (i64, &'static str, String, Option<String>);
+        let mut buckets: BTreeMap<Key, UsageBucket> = BTreeMap::new();
         for cache in files.values() {
             let provider = cache.provider.id();
             for entry in &cache.entries {
-                if entry.ts_ms < since_ms || !seen.insert(entry.key.as_str()) {
+                if entry.ts_ms < since_ms {
+                    continue;
+                }
+                // Las otras líneas de una respuesta ya contada solo suman sus herramientas.
+                let first = seen.insert(entry.key.as_str());
+                if !first && entry.tools.is_empty() {
                     continue;
                 }
                 let hour_ms = entry.ts_ms - entry.ts_ms.rem_euclid(HOUR_MS);
                 let bucket = buckets
-                    .entry((hour_ms, provider, entry.model.clone()))
+                    .entry((
+                        hour_ms,
+                        provider,
+                        entry.model.clone(),
+                        entry.conversation.clone(),
+                    ))
                     .or_insert_with(|| UsageBucket {
                         provider: provider.into(),
                         model: entry.model.clone(),
                         hour_ms,
                         last_ms: 0,
+                        conversation: entry.conversation.clone(),
+                        responses: 0,
+                        tools: BTreeMap::new(),
                         input: 0,
                         output: 0,
                         cache_write: 0,
                         cache_read: 0,
                     });
+                for tool in &entry.tools {
+                    *bucket.tools.entry(tool.clone()).or_default() += 1;
+                }
+                if !first {
+                    continue;
+                }
                 bucket.last_ms = bucket.last_ms.max(entry.ts_ms);
+                bucket.responses += 1;
                 bucket.input += entry.input;
                 bucket.output += entry.output;
                 bucket.cache_write += entry.cache_write;
@@ -233,6 +265,22 @@ fn parse_claude(line: &str) -> Option<Entry> {
         ts_ms: parse_rfc3339_ms(v.get("timestamp")?.as_str()?)?,
         key: format!("claude:{id}:{request}"),
         model: model.to_string(),
+        conversation: v
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        tools: message
+            .get("content")
+            .and_then(Value::as_array)
+            .map(|blocks| {
+                blocks
+                    .iter()
+                    .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
+                    .filter_map(|b| b.get("name").and_then(Value::as_str))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
         input: n("input_tokens"),
         output: n("output_tokens"),
         cache_write: n("cache_creation_input_tokens"),
@@ -269,6 +317,8 @@ fn parse_codex(line: &str, file_key: &str, model: &mut Option<String>) -> Option
         ts_ms: parse_rfc3339_ms(v.get("timestamp")?.as_str()?)?,
         key: format!("codex:{file_key}:{total}"),
         model: model.clone().unwrap_or_else(|| "codex".into()),
+        conversation: None,
+        tools: Vec::new(),
         input: input.saturating_sub(cached),
         output: n(last, "output_tokens"),
         cache_write: 0,
@@ -341,7 +391,7 @@ mod tests {
     fn reads_claude_usage_and_skips_duplicates() {
         let line = |ts: &str, id: &str| {
             format!(
-                r#"{{"type":"assistant","timestamp":"{ts}","requestId":"r-{id}","message":{{"id":"{id}","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}}}}"#
+                r#"{{"type":"assistant","sessionId":"conv-1","timestamp":"{ts}","requestId":"r-{id}","message":{{"id":"{id}","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}}}}"#
             )
         };
         let content = [
@@ -360,11 +410,44 @@ mod tests {
         let unique: HashSet<_> = cache.entries.iter().map(|e| e.key.clone()).collect();
         assert_eq!(unique.len(), 2);
         assert_eq!(cache.entries[0].cache_read, 1000);
+        assert_eq!(cache.entries[0].conversation.as_deref(), Some("conv-1"));
 
         // Lectura incremental: no vuelve a leer lo ya leído.
         read_new_lines(&file, &mut cache).unwrap();
         assert_eq!(cache.entries.len(), 3);
         let _ = fs::remove_file(&file);
+    }
+
+    #[test]
+    fn counts_tools_even_on_repeated_lines() {
+        let line = |content: &str| {
+            format!(
+                r#"{{"type":"assistant","sessionId":"c","timestamp":"2026-11-14T15:00:00.000Z","requestId":"r","message":{{"id":"m","model":"claude-opus-5-5","content":{content},"usage":{{"input_tokens":10,"output_tokens":5}}}}}}"#
+            )
+        };
+        let entries = [
+            line(r#"[{"type":"text","text":"hola"}]"#),
+            line(r#"[{"type":"tool_use","name":"Bash","input":{}}]"#),
+            line(r#"[{"type":"tool_use","name":"Edit","input":{}},{"type":"tool_use","name":"Bash","input":{}}]"#),
+        ]
+        .map(|l| parse_claude(&l).unwrap());
+        assert_eq!(entries[2].tools, ["Edit", "Bash"]);
+
+        let reader = UsageReader::default();
+        let mut cache = FileCache::new(Provider::Claude);
+        cache.entries = entries.to_vec();
+        reader
+            .files
+            .lock()
+            .unwrap()
+            .insert(PathBuf::from("no-existe.jsonl"), cache);
+        let since = parse_rfc3339_ms("2026-11-14T00:00:00.000Z").unwrap();
+        let buckets = reader.aggregate(since);
+        assert_eq!(buckets.len(), 1);
+        let b = &buckets[0];
+        assert_eq!((b.responses, b.input), (1, 10));
+        assert_eq!(b.tools.get("Bash"), Some(&2));
+        assert_eq!(b.tools.get("Edit"), Some(&1));
     }
 
     #[test]

@@ -69,7 +69,7 @@ impl Client {
                     Event::Snapshot { bytes, .. } => output = bytes,
                     Event::Output { bytes, .. } => output.extend(bytes),
                     Event::Exited { .. } => return String::from_utf8_lossy(&output).into_owned(),
-                    Event::AgentState { .. } => {}
+                    Event::AgentState { .. } | Event::NotesChanged { .. } => {}
                 }
             }
             if let ServerMessage::Event(event) = self.next().await {

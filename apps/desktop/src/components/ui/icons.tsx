@@ -1,15 +1,30 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Activity,
+  ArrowDownWideNarrow,
   ArrowRight,
+  Bot,
   ChartColumn,
+  ChevronsDownUp,
+  FilePlus,
+  FileText,
+  FolderCog,
+  FolderPlus,
   FolderTree,
+  GitBranch,
   Group,
+  ListTodo,
   Maximize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
+  Pin,
   Play,
   Plus,
   Redo2,
+  RefreshCw,
   RotateCcw,
+  Scan,
   Search,
   Settings,
   SquareCheckBig,
@@ -17,6 +32,7 @@ import {
   StickyNote,
   Timer,
   Undo2,
+  Waypoints,
   Workflow,
   X,
 } from "lucide-react";
@@ -43,6 +59,38 @@ const wrap = (Icon: LucideIcon, filled = false) =>
 
 /** Árbol de carpetas (el explorador de archivos). */
 export const FilesIcon = wrap(FolderTree);
+/** Rama de git (el panel de git). */
+export const GitIcon = wrap(GitBranch);
+/** Los agentes del lienzo. */
+export const AgentsIcon = wrap(Bot);
+/** Lista de tareas. */
+export const TasksIcon = wrap(ListTodo);
+/** Actividad reciente. */
+export const ActivityIcon = wrap(Activity);
+/** Hoja con texto (la vista Notas). */
+export const NotesIcon = wrap(FileText);
+/** Archivo con un más (nueva nota). */
+export const NewNoteIcon = wrap(FilePlus);
+/** Carpeta con un más (nueva carpeta). */
+export const NewFolderIcon = wrap(FolderPlus);
+/** Carpeta con engranaje (cambiar la carpeta de notas). */
+export const FolderSettingsIcon = wrap(FolderCog);
+/** Flechas que se juntan (plegar todo). */
+export const CollapseAllIcon = wrap(ChevronsDownUp);
+/** Chincheta (notas fijadas). */
+export const PinIcon = wrap(Pin);
+/** Barras de mayor a menor (cambiar el orden). */
+export const SortIcon = wrap(ArrowDownWideNarrow);
+/** Ocultar la barra lateral izquierda. */
+export const SidebarIcon = wrap(PanelLeftClose);
+/** Mostrar la barra lateral izquierda. */
+export const SidebarOpenIcon = wrap(PanelLeftOpen);
+/** Puntos unidos (el grafo de notas). */
+export const GraphIcon = wrap(Waypoints);
+/** Marco (encuadrar todo a la vista). */
+export const FitIcon = wrap(Scan);
+/** Flechas en círculo (actualizar). */
+export const RefreshIcon = wrap(RefreshCw);
 /** Ventana de terminal con prompt. */
 export const TerminalIcon = wrap(SquareTerminal);
 /** Nodos conectados (el lienzo). */

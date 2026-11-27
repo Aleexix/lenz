@@ -28,13 +28,16 @@ export function TaskNode({ id, data, selected }: NodeProps<TaskNodeType>) {
   const complete = data.items.length > 0 && done === data.items.length;
   const [celebrate, setCelebrate] = useState(false);
   const wasComplete = useRef(complete);
+  // Para la actividad: el nombre al completarse, sin que cambiarlo vuelva a correr el efecto.
+  const doneLabel = useRef({ title: data.title, id });
+  doneLabel.current = { title: data.title, id };
 
   // Solo al pasar de "pendiente" a "hecha" (no al abrir una tarea que ya estaba hecha).
   useEffect(() => {
     const before = wasComplete.current;
     wasComplete.current = complete;
     if (!complete || before) return;
-    alertTaskDone();
+    alertTaskDone(doneLabel.current.title, doneLabel.current.id);
     setCelebrate(true);
     const timer = setTimeout(() => setCelebrate(false), CELEBRATE_MS);
     return () => clearTimeout(timer);

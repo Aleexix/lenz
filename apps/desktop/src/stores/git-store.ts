@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { baseName } from "@/explorer/paths";
 import { t } from "@/i18n/i18n";
 import {
   type GitPanel,
@@ -8,8 +9,12 @@ import {
   gitStage,
   suggestCommitMessage,
 } from "@/lib/ipc";
+import { useActivityStore } from "./activity-store";
 import { useExplorerStore } from "./explorer-store";
 import { showToast } from "./toast-store";
+
+/** Nombre del repositorio para la actividad reciente: su carpeta. */
+const repoName = (root: string) => baseName(root) || root;
 
 /** Lo que está haciendo el panel (para deshabilitar botones y mostrar el spinner). */
 export type GitBusy = "stage" | "commit" | "push" | "suggest";
@@ -81,6 +86,7 @@ export const useGitStore = create<GitState>((set, get) => {
     commit: (push) =>
       act(push ? "push" : "commit", async (root) => {
         await gitCommit(root, get().messages[root] ?? "", push);
+        useActivityStore.getState().log(push ? "push" : "commit", repoName(root));
         set((s) => ({ messages: { ...s.messages, [root]: "" } }));
         showToast(push ? t().git.pushed : t().git.committed);
       }),
@@ -88,6 +94,7 @@ export const useGitStore = create<GitState>((set, get) => {
     push: () =>
       act("push", async (root) => {
         await gitPush(root);
+        useActivityStore.getState().log("push", repoName(root));
         showToast(t().git.pushedOnly);
       }),
 

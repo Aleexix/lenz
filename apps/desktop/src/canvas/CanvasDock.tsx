@@ -1,10 +1,23 @@
 import type { ReactNode } from "react";
-import { FilesIcon, GroupIcon, RedoIcon, UndoIcon } from "@/components/ui/icons";
+import { useShallow } from "zustand/react/shallow";
+import {
+  ActivityIcon,
+  AgentsIcon,
+  FilesIcon,
+  GitIcon,
+  GroupIcon,
+  RedoIcon,
+  TasksIcon,
+  UndoIcon,
+} from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
 import { KIND_ACTION } from "@/lib/shortcuts";
 import { useShortcutLabels } from "@/lib/use-shortcuts";
+import { unseenCount, useActivityStore } from "@/stores/activity-store";
+import { type CanvasPanel, useCanvasPanelStore } from "@/stores/canvas-panel-store";
 import { useCanvasStore } from "@/stores/canvas-store";
-import { useExplorerStore } from "@/stores/explorer-store";
+import { useSessionsStore } from "@/stores/sessions-store";
+import { tabStatus } from "@/terminal/tab-status";
 import { KIND_ICON } from "./nodes/NodeWindow";
 import type { ContentKind } from "./types";
 
@@ -13,7 +26,8 @@ type CanvasDockProps = {
   onGroup: () => void;
 };
 
-const ITEMS: ContentKind[] = ["terminal", "task", "note", "timer", "metrics"];
+/** Lo que se crea desde el dock. Las notas ya no se crean (las de lienzos viejos se siguen viendo). */
+const ITEMS: ContentKind[] = ["terminal", "task", "timer", "metrics"];
 
 /** Barra flotante para crear nodos y agrupar la selección. */
 export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
@@ -23,8 +37,28 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
   const undo = useCanvasStore((s) => s.undo);
   const redo = useCanvasStore((s) => s.redo);
   const label = useShortcutLabels();
-  const filesOpen = useExplorerStore((s) => s.canvasExplorerOpen);
-  const toggleFiles = useExplorerStore((s) => s.toggleCanvasExplorer);
+  const panel = useCanvasPanelStore((s) => s.panel);
+  const togglePanel = useCanvasPanelStore((s) => s.toggle);
+  const unseen = useActivityStore(unseenCount);
+  // Terminales de este lienzo cuyo agente te espera.
+  const terminalIds = useCanvasStore(
+    useShallow((s) => s.nodes.flatMap((n) => (n.type === "terminal" ? [n.data.sessionId] : []))),
+  );
+  const waiting = useSessionsStore(
+    (s) =>
+      s.sessions.filter((x) => terminalIds.includes(x.id) && tabStatus(x) === "needsInput").length,
+  );
+  const panels: { id: CanvasPanel; icon: ReactNode; badge?: number; tone?: "warn" }[] = [
+    { id: "files", icon: <FilesIcon className="size-[18px]" /> },
+    { id: "git", icon: <GitIcon className="size-[18px]" /> },
+    { id: "agents", icon: <AgentsIcon className="size-[18px]" />, badge: waiting, tone: "warn" },
+    { id: "tasks", icon: <TasksIcon className="size-[18px]" /> },
+    {
+      id: "activity",
+      icon: <ActivityIcon className="size-[18px]" />,
+      badge: panel === "activity" ? 0 : unseen,
+    },
+  ];
   return (
     <div className="absolute bottom-4 left-1/2 z-[6] flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-pop">
       {ITEMS.map((kind) => {
@@ -42,9 +76,22 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
         );
       })}
       <span className="mx-[3px] my-1 w-px bg-electric-400/20" />
-      <DockButton label={t.explorer.toggle} pressed={filesOpen} onClick={toggleFiles}>
-        <FilesIcon className="size-[18px]" />
-      </DockButton>
+      {panels.map((p) => (
+        <DockButton
+          key={p.id}
+          label={
+            p.badge
+              ? `${t.canvas.dock[p.id]} · ${p.tone === "warn" ? t.canvas.agentsPanel.needs(p.badge) : t.canvas.dock.unseen(p.badge)}`
+              : t.canvas.dock[p.id]
+          }
+          pressed={panel === p.id}
+          badge={p.badge}
+          badgeTone={p.tone}
+          onClick={() => togglePanel(p.id)}
+        >
+          {p.icon}
+        </DockButton>
+      ))}
       <span className="mx-[3px] my-1 w-px bg-electric-400/20" />
       <DockButton label={t.canvas.dock.group} shortcut={label("group")} onClick={onGroup}>
         <GroupIcon className="size-[18px]" />
@@ -67,11 +114,23 @@ type DockButtonProps = {
   disabled?: boolean;
   /** Botón que abre y cierra algo: marcado mientras está abierto. */
   pressed?: boolean;
+  /** Número en la esquina (novedades, agentes que te esperan); 0 no muestra nada. */
+  badge?: number;
+  badgeTone?: "warn";
   onClick: () => void;
   children: ReactNode;
 };
 
-function DockButton({ label, shortcut, disabled, pressed, onClick, children }: DockButtonProps) {
+function DockButton({
+  label,
+  shortcut,
+  disabled,
+  pressed,
+  badge = 0,
+  badgeTone,
+  onClick,
+  children,
+}: DockButtonProps) {
   return (
     <button
       type="button"
@@ -82,6 +141,14 @@ function DockButton({ label, shortcut, disabled, pressed, onClick, children }: D
       onClick={onClick}
     >
       {children}
+      {badge > 0 && (
+        <span
+          aria-hidden
+          className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 font-semibold text-[10px] leading-none ${badgeTone === "warn" ? "bg-warn text-navy-950" : "bg-electric-400 text-navy-950"}`}
+        >
+          {badge > 9 ? "9+" : badge}
+        </span>
+      )}
       {shortcut && (
         <kbd className="absolute right-[3px] bottom-0.5 font-mono text-micro text-ice/60">
           {shortcut}

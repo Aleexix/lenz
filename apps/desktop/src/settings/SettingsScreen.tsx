@@ -8,8 +8,10 @@ import { AboutSection } from "./sections/AboutSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { CanvasSection } from "./sections/CanvasSection";
 import { GeneralSection } from "./sections/GeneralSection";
+import { NotesSection } from "./sections/NotesSection";
 import { ProvidersSection } from "./sections/ProvidersSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
+import { SkillsSection } from "./sections/SkillsSection";
 import { TerminalSection } from "./sections/TerminalSection";
 
 type SectionId = SettingsSectionId;
@@ -18,8 +20,10 @@ const SECTIONS: { id: SectionId; Component: ComponentType }[] = [
   { id: "general", Component: GeneralSection },
   { id: "appearance", Component: AppearanceSection },
   { id: "providers", Component: ProvidersSection },
+  { id: "skills", Component: SkillsSection },
   { id: "terminal", Component: TerminalSection },
   { id: "canvas", Component: CanvasSection },
+  { id: "notes", Component: NotesSection },
   { id: "shortcuts", Component: ShortcutsSection },
   { id: "about", Component: AboutSection },
 ];

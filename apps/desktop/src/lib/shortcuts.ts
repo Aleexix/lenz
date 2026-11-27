@@ -9,10 +9,10 @@ import { isMac } from "./platform";
 export type ShortcutAction =
   | "viewTerminal"
   | "viewCanvas"
+  | "viewNotes"
   | "openSettings"
   | "newTerminal"
   | "newTask"
-  | "newNote"
   | "group"
   | "undo"
   | "redo"
@@ -21,11 +21,14 @@ export type ShortcutAction =
   | "terminalNext"
   | "terminalPrevious"
   | "terminalExplorer"
-  | "terminalFind";
+  | "terminalFind"
+  | "notesQuickOpen"
+  | "notesNew"
+  | "notesGraph";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
-export type ShortcutScope = "global" | "terminal" | "canvas";
+export type ShortcutScope = "global" | "terminal" | "canvas" | "notes";
 
 const bind = (key: string, mods: Partial<Omit<Binding, "key">> = {}): Binding => ({
   mod: false,
@@ -50,6 +53,7 @@ export const SHORTCUTS: readonly {
 }[] = [
   { action: "viewTerminal", scope: "global", binding: bind("1", { mod: true }) },
   { action: "viewCanvas", scope: "global", binding: bind("2", { mod: true }) },
+  { action: "viewNotes", scope: "global", binding: bind("3", { mod: true }) },
   { action: "openSettings", scope: "global", binding: bind(",", { mod: true }) },
   { action: "terminalNew", scope: "terminal", binding: bind("t", { mod: true, shift: !isMac }) },
   { action: "terminalClose", scope: "terminal", binding: bind("w", { mod: true, shift: !isMac }) },
@@ -68,9 +72,12 @@ export const SHORTCUTS: readonly {
   { action: "terminalExplorer", scope: "terminal", binding: bind("e", { mod: true, shift: true }) },
   // `Ctrl+F` es de la terminal en Windows (avanzar un carácter): ahí lleva Shift, como los demás.
   { action: "terminalFind", scope: "terminal", binding: bind("f", { mod: true, shift: !isMac }) },
+  // En la vista Notas no hay terminal debajo: Mod sin Shift, como en Obsidian.
+  { action: "notesQuickOpen", scope: "notes", binding: bind("o", { mod: true }) },
+  { action: "notesNew", scope: "notes", binding: bind("n", { mod: true }) },
+  { action: "notesGraph", scope: "notes", binding: bind("g", { mod: true }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },
-  { action: "newNote", scope: "canvas", binding: bind("n") },
   { action: "group", scope: "canvas", binding: bind("g") },
   { action: "undo", scope: "canvas", binding: bind("z", { mod: true }) },
   { action: "redo", scope: "canvas", binding: bind("z", { mod: true, shift: true }) },
@@ -184,5 +191,4 @@ export function parseShortcuts(raw: unknown): ShortcutMap {
 export const KIND_ACTION: Partial<Record<string, ShortcutAction>> = {
   terminal: "newTerminal",
   task: "newTask",
-  note: "newNote",
 };

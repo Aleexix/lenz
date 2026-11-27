@@ -10,7 +10,8 @@ import { KindBadge } from "./nodes/NodeWindow";
 import { ProviderLogo } from "./ProviderLogo";
 import type { ContentKind } from "./types";
 
-const OPTIONS: ContentKind[] = ["terminal", "task", "note", "timer", "metrics"];
+/** Las notas ya no se crean (las de lienzos viejos se siguen viendo y se pueden borrar). */
+const OPTIONS: ContentKind[] = ["terminal", "task", "timer", "metrics"];
 
 /** Menú rápido para elegir qué nodo crear (doble clic, "+", o conexión soltada en el vacío). */
 export function QuickMenu() {

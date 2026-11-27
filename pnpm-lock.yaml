@@ -14,6 +14,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: 6.20.4
+        version: 6.20.4
       '@codemirror/language':
         specifier: 6.13.1
         version: 6.13.1

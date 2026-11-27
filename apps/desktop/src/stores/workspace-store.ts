@@ -25,7 +25,7 @@ import {
 } from "@/terminal/tab-groups";
 import { parseWorkspace, serializeWorkspace } from "@/terminal/workspace-persistence";
 
-export type WorkspaceView = "terminal" | "canvas" | "settings";
+export type WorkspaceView = "terminal" | "canvas" | "notes" | "settings";
 
 type WorkspaceState = TabGroups & {
   /** Vista elegida en la barra lateral. */

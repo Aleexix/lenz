@@ -10,6 +10,9 @@ publish.workspace = true
 lenz-protocol.workspace = true
 anyhow.workspace = true
 dirs.workspace = true
+# Vigilar la carpeta de notas y borrar a la papelera (ADR 0009).
+notify.workspace = true
+trash.workspace = true
 portable-pty.workspace = true
 rusqlite.workspace = true
 # `preserve_order`: al editar ~/.claude/settings.json se respeta el orden de sus claves.

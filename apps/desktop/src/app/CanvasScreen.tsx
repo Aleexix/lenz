@@ -1,22 +1,28 @@
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef } from "react";
+import { ActivityPanel } from "@/canvas/panels/ActivityPanel";
+import { AgentsPanel } from "@/canvas/panels/AgentsPanel";
+import { TasksPanel } from "@/canvas/panels/TasksPanel";
 import { Explorer } from "@/explorer/Explorer";
 import { FileEditor } from "@/explorer/FileEditor";
+import { GitPanel } from "@/git/GitPanel";
 import { useT } from "@/i18n/i18n";
+import { useCanvasPanelStore } from "@/stores/canvas-panel-store";
 import { useExplorerStore } from "@/stores/explorer-store";
 
 /**
- * La vista Lienzo con su explorador de archivos a la izquierda (se abre desde el dock). Los
- * archivos se abren en un editor entre el explorador y el lienzo; al cerrar el explorador se
- * esconden los dos y el lienzo vuelve a ocupar todo.
+ * La vista Lienzo con un panel a la izquierda (se elige en el dock): archivos, git, agentes,
+ * tareas o actividad. Los archivos que se abren desde archivos o git van a un editor
+ * entre el panel y el lienzo; al cerrar el panel se esconden los dos y el lienzo ocupa todo.
  */
 export function CanvasScreen({ children }: { children: ReactNode }) {
   const tx = useT().explorer;
-  const open = useExplorerStore((s) => s.canvasExplorerOpen);
-  const toggle = useExplorerStore((s) => s.toggleCanvasExplorer);
+  const panel = useCanvasPanelStore((s) => s.panel);
+  const close = useCanvasPanelStore((s) => s.close);
   const hasFiles = useExplorerStore((s) => s.files.length > 0);
   const editorRatio = useExplorerStore((s) => s.editorRatio);
   const setEditorRatio = useExplorerStore((s) => s.setEditorRatio);
   const workRef = useRef<HTMLDivElement>(null);
+  const showEditor = hasFiles && (panel === "files" || panel === "git");
 
   /** Arrastrar el separador entre el editor y el lienzo. */
   const startEditorResize = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -39,13 +45,23 @@ export function CanvasScreen({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-full min-h-0 bg-navy-950">
-      {open && (
+      {panel && (
         <div className="w-[264px] flex-none">
-          <Explorer onHide={toggle} usage={false} />
+          {panel === "files" ? (
+            <Explorer onHide={close} usage={false} />
+          ) : panel === "git" ? (
+            <GitPanel onHide={close} />
+          ) : panel === "agents" ? (
+            <AgentsPanel onHide={close} />
+          ) : panel === "tasks" ? (
+            <TasksPanel onHide={close} />
+          ) : (
+            <ActivityPanel onHide={close} />
+          )}
         </div>
       )}
       <div ref={workRef} className="relative flex min-w-0 flex-1">
-        {open && hasFiles && (
+        {showEditor && (
           <>
             <div className="relative min-w-0 flex-none" style={{ width: `${editorRatio * 100}%` }}>
               <FileEditor />

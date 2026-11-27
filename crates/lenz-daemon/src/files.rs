@@ -189,6 +189,76 @@ pub fn modified(path: &str) -> anyhow::Result<Option<i64>> {
     Ok(fs::metadata(&path).ok().map(|m| modified_ms(&m)))
 }
 
+/// Crea un archivo vacío o una carpeta. Falla si ya existe algo con ese nombre: nunca pisa.
+pub fn create_entry(path: &str, dir: bool) -> anyhow::Result<()> {
+    let path = absolute(path)?;
+    if dir {
+        fs::create_dir(&path)
+    } else {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map(|_| ())
+    }
+    .with_context(|| format!("no se pudo crear {}", path.display()))
+}
+
+/// Renombra o mueve. Falla si el destino ya existe, salvo que sea el mismo archivo con otras
+/// mayúsculas (`nota.md` → `Nota.md` en Windows y macOS, que no las distinguen).
+pub fn rename_entry(from: &str, to: &str) -> anyhow::Result<()> {
+    let from = absolute(from)?;
+    let to = absolute(to)?;
+    anyhow::ensure!(
+        fs::symlink_metadata(&from).is_ok(),
+        "{} ya no existe",
+        from.display()
+    );
+    if fs::symlink_metadata(&to).is_ok() {
+        let same = fs::canonicalize(&from).ok() == fs::canonicalize(&to).ok();
+        anyhow::ensure!(same, "ya existe {}", to.display());
+    }
+    fs::rename(&from, &to)
+        .with_context(|| format!("no se pudo renombrar {} a {}", from.display(), to.display()))
+}
+
+/// Manda un archivo o carpeta a la papelera del sistema (se puede recuperar desde ahí).
+pub fn trash_entry(path: &str) -> anyhow::Result<()> {
+    let path = absolute(path)?;
+    // Nunca una raíz (`C:\`, `/`): seguro es un error de quien llama.
+    anyhow::ensure!(
+        path.parent().is_some(),
+        "no se puede borrar {}",
+        path.display()
+    );
+    anyhow::ensure!(
+        fs::symlink_metadata(&path).is_ok(),
+        "{} ya no existe",
+        path.display()
+    );
+    let target = path.clone();
+    // En un hilo propio: en Windows la papelera usa COM, que se inicia por hilo, y así no choca
+    // con lo que haya hecho antes el hilo del pool que atiende el pedido.
+    std::thread::spawn(move || move_to_trash(&target))
+        .join()
+        .map_err(|_| anyhow::anyhow!("la papelera del sistema falló"))?
+        .with_context(|| format!("no se pudo mandar {} a la papelera", path.display()))
+}
+
+#[cfg(target_os = "macos")]
+fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+    // NSFileManager en lugar del Finder: el Finder pide permiso para que el daemon lo controle.
+    let mut ctx = trash::TrashContext::default();
+    ctx.set_delete_method(DeleteMethod::NsFileManager);
+    ctx.delete(path)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+    trash::delete(path)
+}
+
 /// Escribe en un archivo temporal al lado y lo renombra encima: si algo falla a mitad, el
 /// original queda intacto. El temporal toma los permisos del original (un script ejecutable
 /// sigue siéndolo).
@@ -325,6 +395,30 @@ mod tests {
             .file_type()
             .is_symlink());
         assert_eq!(fs::read_to_string(&script).unwrap(), "echo v3");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn creates_and_renames_without_overwriting() {
+        let dir = temp_dir("create");
+        let note = dir.join("nota.md");
+        let path = note.to_str().unwrap();
+        create_entry(path, false).unwrap();
+        assert!(
+            create_entry(path, false).is_err(),
+            "no pisa un archivo que ya existe"
+        );
+        create_entry(dir.join("carpeta").to_str().unwrap(), true).unwrap();
+        assert!(dir.join("carpeta").is_dir());
+
+        let other = dir.join("otra.md");
+        fs::write(&other, "otra").unwrap();
+        assert!(rename_entry(path, other.to_str().unwrap()).is_err());
+        assert_eq!(fs::read_to_string(&other).unwrap(), "otra");
+
+        let moved = dir.join("carpeta").join("movida.md");
+        rename_entry(path, moved.to_str().unwrap()).unwrap();
+        assert!(moved.exists() && !note.exists());
         let _ = fs::remove_dir_all(&dir);
     }
 

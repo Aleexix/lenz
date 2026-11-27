@@ -2,6 +2,7 @@ import { t } from "@/i18n/i18n";
 import { type AgentState, hasBackend, systemNotification } from "@/lib/ipc";
 import { isWindowActive } from "@/lib/use-window-active";
 import { projectOfSession } from "@/projects/project-sessions";
+import { useActivityStore } from "@/stores/activity-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
@@ -96,6 +97,15 @@ export function isLookingAt(sessionId: string): boolean {
  */
 export function alertAgentState(sessionId: string, state: AgentState | null) {
   if (state !== "needsInput" && state !== "done") return;
+  // La actividad lo registra siempre, aunque estés mirando esa terminal.
+  const current = useSessionsStore.getState();
+  const info = current.sessions.find((s) => s.id === sessionId);
+  if (info) {
+    const label = tabTitle(info, current.programTitles[sessionId]) || t().canvas.kinds.terminal;
+    useActivityStore
+      .getState()
+      .log(state === "needsInput" ? "needsInput" : "agentDone", label, sessionId);
+  }
   if (isLookingAt(sessionId)) return;
   if (state === "done") useSessionsStore.getState().markDoneUnseen(sessionId);
   // El mismo pedido suele traer también la campana: un solo aviso.
@@ -126,13 +136,15 @@ export function alertAttention(sessionId: string) {
 }
 
 /** Una tarea del lienzo quedó con todas sus subtareas hechas. */
-export function alertTaskDone() {
+export function alertTaskDone(title: string, nodeId: string) {
+  useActivityStore.getState().log("taskDone", title, nodeId);
   chime();
 }
 
 /** Un temporizador del lienzo llegó a cero: notificación (si Lenz no está al frente) y tono. */
-export function alertTimerDone(label: string) {
+export function alertTimerDone(label: string, nodeId: string) {
   const m = t().alerts;
+  useActivityStore.getState().log("timerDone", label, nodeId);
   notify(m.timerDone(label), m.timerDoneBody);
   chime();
 }
@@ -146,6 +158,13 @@ export function watchSessionExits(): () => void {
       if (!session.exited || before.get(session.id) !== false) continue;
       lastAlert.delete(session.id);
       const m = t().alerts;
+      useActivityStore
+        .getState()
+        .log(
+          session.exitCode === null || session.exitCode === 0 ? "exited" : "failed",
+          session.title || t().canvas.kinds.terminal,
+          session.id,
+        );
       notify(
         m.finished(session.title || t().canvas.kinds.terminal),
         m.finishedBody(session.exitCode),

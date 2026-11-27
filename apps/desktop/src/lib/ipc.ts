@@ -1,5 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { homeDir, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
@@ -33,6 +34,8 @@ export type SessionInfo = {
   conversation?: string | null;
   /** De una ejecución anterior del daemon: sin proceso, solo se reanuda o se cierra. */
   dormant?: boolean;
+  /** Programa con que se abrió (sin él, la shell por defecto): con esto se reabre una dormida. */
+  command?: string[];
 };
 
 /** Espejo de `lenz_protocol::AgentState`. */
@@ -102,6 +105,12 @@ export type UsageBucket = {
   /** Inicio de la hora (UTC), en ms desde 1970. */
   hourMs: number;
   lastMs: number;
+  /** Conversación de Claude Code de la que sale (`SessionInfo.conversation`); `null` en Codex. */
+  conversation?: string | null;
+  /** Respuestas del agente en el grupo. */
+  responses?: number;
+  /** Veces que llamó a cada herramienta (`Bash`, `Edit`…). Solo Claude Code. */
+  tools?: Record<string, number>;
   input: number;
   output: number;
   cacheWrite: number;
@@ -328,3 +337,74 @@ export async function pickFolder(title: string): Promise<string | null> {
   const picked = await openDialog({ directory: true, multiple: false, title });
   return typeof picked === "string" ? picked : null;
 }
+
+/** ¿Sigue corriendo un daemon viejo porque tenía terminales abiertas? (ver ADR 0008) */
+export const daemonUpdatePending = () => invoke<boolean>("daemon_update_pending");
+
+/** Aplica la versión nueva del daemon ya: las terminales abiertas vuelven dormidas. */
+export const restartDaemon = () => invoke<void>("restart_daemon");
+
+// ---------------------------------------------------------------------------------------------
+// Notas: la bóveda (carpeta de `.md`) la lee, vigila y cambia el daemon (`notes.rs`, `files.rs`).
+// ---------------------------------------------------------------------------------------------
+
+/** Espejo de `lenz_protocol::NoteEntry`. */
+export type NoteEntry = {
+  /** Relativa a la bóveda, siempre con `/`. */
+  path: string;
+  isDir: boolean;
+  /** Milisegundos Unix (0 en carpetas). */
+  modified: number;
+};
+
+/** Notas y carpetas de la bóveda (sin las ocultas, como `.obsidian`). */
+export const listNotes = (vault: string) => invoke<NoteEntry[]>("list_notes", { vault });
+
+/** Vigila la bóveda (`null` deja de vigilar). Si ya se vigila esa, no hace nada. */
+export const watchNotes = (vault: string | null) => invoke<void>("watch_notes", { vault });
+
+/** Crea un archivo vacío o una carpeta (ruta absoluta); falla si ya existe. */
+export const createEntry = (path: string, dir: boolean) =>
+  invoke<void>("create_entry", { path, dir });
+
+/** Renombra o mueve (rutas absolutas); falla si el destino ya existe. */
+export const renameEntry = (from: string, to: string) => invoke<void>("rename_entry", { from, to });
+
+/** Manda un archivo o carpeta a la papelera del sistema. */
+export const trashEntry = (path: string) => invoke<void>("trash_entry", { path });
+
+/** Carpeta del usuario (`C:\Users\…`, `/Users/…`). */
+export const userHome = () => homeDir();
+
+/** Une partes de una ruta con el separador del sistema. */
+export const joinPath = (...parts: string[]) => join(...parts);
+
+/** Algo cambió en la bóveda vigilada (Lenz, Obsidian, un agente…). Rutas relativas con `/`. */
+export const onNotesChanged = (
+  callback: (vault: string, paths: string[]) => void,
+): Promise<UnlistenFn> =>
+  listen<{ vault: string; paths: string[] }>("notes-changed", (e) =>
+    callback(e.payload.vault, e.payload.paths),
+  );
+
+/** Espejo de `lenz_protocol::NoteLink`: un enlace que sale de una nota. */
+export type NoteLink = {
+  /** Como se escribió, sin `#sección` ni `|alias` (en Markdown, relativo y decodificado). */
+  target: string;
+  /** `[texto](destino.md)`; si no, `[[destino]]`. */
+  markdown: boolean;
+  /** Línea, desde 1. */
+  line: number;
+  /** Texto de esa línea, recortado. */
+  context: string;
+};
+
+/** Espejo de `lenz_protocol::NoteLinks`. */
+export type NoteLinks = { path: string; links: NoteLink[] };
+
+/** Enlaces que salen de las notas (de todas, o solo de `paths`; las borradas no vienen). */
+export const noteLinks = (vault: string, paths: string[] | null = null) =>
+  invoke<NoteLinks[]>("note_links", { vault, paths });
+
+/** Muestra un archivo o carpeta en el Explorador de Windows o el Finder, ya seleccionado. */
+export const revealPath = (path: string) => invoke<void>("reveal_path", { path });

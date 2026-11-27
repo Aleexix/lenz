@@ -103,7 +103,7 @@ export function TimerBody({ id, data, size = "node" }: TimerBodyProps) {
     patchData(id, "timer", { startedAt: null, elapsedMs: data.durationMs });
     if (alerted.has(key)) return;
     alerted.add(key);
-    if (now - finishAt < LATE_ALERT_MS) alertTimerDone(data.label.trim());
+    if (now - finishAt < LATE_ALERT_MS) alertTimerDone(data.label.trim(), id);
   }, [data, id, now, patchData]);
 
   // Una cuenta terminada vuelve a empezar desde cero.

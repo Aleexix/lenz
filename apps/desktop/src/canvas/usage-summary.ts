@@ -1,5 +1,6 @@
 import { t } from "@/i18n/i18n";
 import type { LimitWindow, UsageBucket } from "@/lib/ipc";
+import { bucketCost, type CostParts, cacheSavings, costTotal } from "./pricing";
 
 export type Tokens = { input: number; output: number; cacheWrite: number; cacheRead: number };
 
@@ -17,6 +18,20 @@ type UsageSummary = {
   yesterdayHourly: number[];
   /** Tokens nuevos de ayer hasta la misma hora que ahora. */
   yesterdaySoFar: number;
+  /** Respuestas de los agentes hoy. */
+  responsesToday: number;
+  /** Costo estimado de hoy a precio de API, por parte (USD). */
+  costToday: CostParts;
+  /** Costo estimado de ayer hasta la misma hora que ahora (USD). */
+  costYesterdaySoFar: number;
+  /** Lo que se ahorró hoy por leer de caché (USD). */
+  savedToday: number;
+  /** Tokens nuevos de hoy de modelos sin precio conocido (no entran en el costo). */
+  unpricedToday: number;
+  /** Costo de hoy por modelo, de mayor a menor. */
+  modelCosts: { model: string; cost: number }[];
+  /** Herramientas que usaron los agentes hoy, de la más usada a la menos. */
+  tools: { name: string; count: number }[];
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -53,6 +68,14 @@ export function limitPace(window: LimitWindow, span: number, now = Date.now()): 
 export const WINDOW_MS = 5 * HOUR_MS;
 
 const zero = (): Tokens => ({ input: 0, output: 0, cacheWrite: 0, cacheRead: 0 });
+const zeroCost = (): CostParts => ({ input: 0, output: 0, cacheWrite: 0, cacheRead: 0 });
+
+const addCost = (total: CostParts, c: CostParts) => {
+  total.input += c.input;
+  total.output += c.output;
+  total.cacheWrite += c.cacheWrite;
+  total.cacheRead += c.cacheRead;
+};
 
 const add = (t: Tokens, b: UsageBucket) => {
   t.input += b.input;
@@ -83,16 +106,39 @@ export function summarize(buckets: UsageBucket[], now = Date.now()): UsageSummar
   const yesterdayHourly = Array.from({ length: 24 }, () => 0);
   const yesterday = midnight - DAY_MS;
   let yesterdaySoFar = 0;
+  let responsesToday = 0;
+  const costToday = zeroCost();
+  let costYesterdaySoFar = 0;
+  let savedToday = 0;
+  let unpricedToday = 0;
+  const modelCost = new Map<string, number>();
+  const toolCount = new Map<string, number>();
 
   for (const b of buckets) {
     if (b.lastMs < midnight && b.hourMs >= yesterday) {
       const tokens = b.input + b.output + b.cacheWrite;
       const hour = new Date(b.hourMs).getHours();
       yesterdayHourly[hour] = (yesterdayHourly[hour] ?? 0) + tokens;
-      if (b.hourMs - yesterday <= now - midnight) yesterdaySoFar += tokens;
+      if (b.hourMs - yesterday <= now - midnight) {
+        yesterdaySoFar += tokens;
+        const cost = bucketCost(b);
+        if (cost) costYesterdaySoFar += costTotal(cost);
+      }
     }
     if (b.lastMs >= midnight) {
       add(today, b);
+      responsesToday += b.responses ?? 0;
+      const cost = bucketCost(b);
+      if (cost) {
+        addCost(costToday, cost);
+        modelCost.set(b.model, (modelCost.get(b.model) ?? 0) + costTotal(cost));
+        savedToday += cacheSavings(b);
+      } else {
+        unpricedToday += b.input + b.output + b.cacheWrite;
+      }
+      for (const [name, count] of Object.entries(b.tools ?? {})) {
+        toolCount.set(name, (toolCount.get(name) ?? 0) + count);
+      }
       byModel.set(b.model, (byModel.get(b.model) ?? 0) + b.input + b.output + b.cacheWrite);
       const hour = new Date(Math.max(b.hourMs, midnight)).getHours();
       hourly[hour] = (hourly[hour] ?? 0) + b.input + b.output + b.cacheWrite;
@@ -112,10 +158,90 @@ export function summarize(buckets: UsageBucket[], now = Date.now()): UsageSummar
     hourly,
     yesterdayHourly,
     yesterdaySoFar,
+    responsesToday,
+    costToday,
+    costYesterdaySoFar,
+    savedToday,
+    unpricedToday,
+    modelCosts: [...modelCost.entries()]
+      .map(([model, cost]) => ({ model, cost }))
+      .sort((a, b) => b.cost - a.cost),
+    tools: [...toolCount.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
   };
 }
 
 export type ProviderUsage = { provider: string; summary: UsageSummary };
+
+/** Lo que gastó hoy una conversación de Claude Code (tokens nuevos, sin la caché leída). */
+export type ConversationUsage = {
+  provider: string;
+  today: number;
+  output: number;
+  responses: number;
+  lastMs: number;
+  /** Modelo con más tokens hoy en esa conversación. */
+  model: string;
+  /** Costo estimado de hoy (USD); 0 si el modelo no tiene precio. */
+  cost: number;
+  /** Herramienta que más usó hoy, con sus llamadas. */
+  topTool: { name: string; count: number } | null;
+};
+
+/**
+ * Uso de hoy por conversación (`UsageBucket.conversation`): así las métricas dicen cuánto gastó
+ * cada terminal con su nombre. Lo que no trae conversación (Codex) no entra.
+ */
+export function usageByConversation(
+  buckets: UsageBucket[],
+  now = Date.now(),
+): Record<string, ConversationUsage> {
+  const midnight = startOfToday(now);
+  const result: Record<string, ConversationUsage> = {};
+  const models = new Map<string, Map<string, number>>();
+  const tools = new Map<string, Map<string, number>>();
+  for (const b of buckets) {
+    if (!b.conversation || b.lastMs < midnight) continue;
+    const tokens = b.input + b.output + b.cacheWrite;
+    const entry = result[b.conversation] ?? {
+      provider: b.provider,
+      today: 0,
+      output: 0,
+      responses: 0,
+      lastMs: 0,
+      model: b.model,
+      cost: 0,
+      topTool: null,
+    };
+    entry.today += tokens;
+    entry.output += b.output;
+    entry.responses += b.responses ?? 0;
+    entry.lastMs = Math.max(entry.lastMs, b.lastMs);
+    const cost = bucketCost(b);
+    if (cost) entry.cost += costTotal(cost);
+    result[b.conversation] = entry;
+    const toolsOf = tools.get(b.conversation) ?? new Map<string, number>();
+    for (const [name, count] of Object.entries(b.tools ?? {})) {
+      toolsOf.set(name, (toolsOf.get(name) ?? 0) + count);
+    }
+    tools.set(b.conversation, toolsOf);
+    const byModel = models.get(b.conversation) ?? new Map<string, number>();
+    byModel.set(b.model, (byModel.get(b.model) ?? 0) + tokens);
+    models.set(b.conversation, byModel);
+  }
+  for (const [conversation, byModel] of models) {
+    const top = [...byModel.entries()].sort((a, b) => b[1] - a[1])[0];
+    const entry = result[conversation];
+    if (top && entry) entry.model = top[0];
+  }
+  for (const [conversation, byTool] of tools) {
+    const top = [...byTool.entries()].sort((a, b) => b[1] - a[1])[0];
+    const entry = result[conversation];
+    if (top && entry) entry.topTool = { name: top[0], count: top[1] };
+  }
+  return result;
+}
 
 /** Un resumen por agente, del usado más recientemente al menos. */
 export function summarizeByProvider(buckets: UsageBucket[], now = Date.now()): ProviderUsage[] {

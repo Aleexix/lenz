@@ -491,7 +491,7 @@ export const TerminalTabs = memo(function TerminalTabs({
  * Junto al nombre, el estado del agente con su propia forma (se entiende sin ver el color): girando
  * mientras trabaja, "!" si te necesita, check si terminó, ✕ si falló.
  */
-function StatusMark({ status, label }: { status: TabStatus; label: string }) {
+export function StatusMark({ status, label }: { status: TabStatus; label: string }) {
   const common = { role: "img", "aria-label": label, strokeWidth: 2.25 } as const;
   if (status === "working") {
     return (

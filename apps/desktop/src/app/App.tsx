@@ -18,6 +18,7 @@ import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { detectShells } from "@/terminal/shells";
+import { DaemonUpdateNotice } from "./DaemonUpdateNotice";
 import { PerfOverlay } from "./PerfOverlay";
 import { TitleBar } from "./TitleBar";
 import { Workspace } from "./Workspace";
@@ -106,6 +107,7 @@ export function App() {
       <main className="relative h-full">
         {entered ? <Workspace /> : <HomeScreen version={version} onEnter={enter} />}
 
+        {!disconnected && <DaemonUpdateNotice />}
         {disconnected && (
           <div className="absolute inset-x-0 top-11 z-40 flex items-center justify-center gap-3 bg-navy-800/90 px-4 py-2 text-xs">
             <span>{t.app.daemonLost}</span>

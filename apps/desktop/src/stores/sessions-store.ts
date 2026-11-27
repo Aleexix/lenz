@@ -142,11 +142,13 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
   },
 
   resume: async (old, size) => {
-    if (!old.conversation) return null;
+    // Con conversación de Claude, la retoma; si no, vuelve a abrir el mismo programa (o la shell)
+    // en la misma carpeta.
+    const command = old.conversation ? ["claude", "--resume", old.conversation] : old.command;
     let session: SessionInfo;
     try {
       session = await createSession(size?.cols ?? INITIAL_COLS, size?.rows ?? INITIAL_ROWS, {
-        command: ["claude", "--resume", old.conversation],
+        command,
         cwd: old.cwd,
       });
     } catch (error) {

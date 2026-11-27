@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_settings.sql"),
     include_str!("../migrations/0003_resumable_sessions.sql"),
     include_str!("../migrations/0004_workspace.sql"),
+    include_str!("../migrations/0005_saved_sessions.sql"),
 ];
 
 /// Por ahora hay un solo documento de ajustes.
@@ -113,14 +114,16 @@ impl Storage {
             .optional()?)
     }
 
-    /// Pestañas con una conversación de Claude que se puede reanudar (ver `docs/adr/0005`).
+    /// Terminales de antes de reiniciar el daemon: vuelven dormidas, para reanudar su conversación
+    /// de Claude o reabrirlas en la misma carpeta (ver `docs/adr/0005` y `0008`).
     pub fn load_resumable(&self) -> anyhow::Result<Vec<SessionInfo>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, title, renamed, cwd, agent, conversation FROM resumable_sessions
+            "SELECT id, title, renamed, cwd, agent, conversation, command FROM resumable_sessions
              ORDER BY created_at",
         )?;
         let rows = stmt.query_map([], |r| {
+            let command: Option<String> = r.get(6)?;
             Ok(SessionInfo {
                 id: SessionId(r.get(0)?),
                 title: r.get(1)?,
@@ -132,36 +135,66 @@ impl Storage {
                 exit_code: None,
                 agent_state: None,
                 agent: r.get(4)?,
-                conversation: Some(r.get(5)?),
+                conversation: r.get(5)?,
+                command: command.and_then(|c| serde_json::from_str(&c).ok()),
                 dormant: true,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Guarda (o actualiza) una pestaña que se puede reanudar. Sin conversación no hace nada.
+    /// Guarda (o actualiza) una terminal, para que vuelva dormida si el daemon se reinicia.
     pub fn save_resumable(&self, info: &SessionInfo) -> anyhow::Result<()> {
-        let Some(conversation) = &info.conversation else {
-            return Ok(());
-        };
         let now = now_ms();
+        let command = info
+            .command
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
         self.conn.lock().unwrap().execute(
-            "INSERT INTO resumable_sessions (id, title, renamed, cwd, agent, conversation, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+            "INSERT INTO resumable_sessions
+               (id, title, renamed, cwd, agent, conversation, command, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
              ON CONFLICT(id) DO UPDATE SET title = excluded.title, renamed = excluded.renamed,
                agent = COALESCE(excluded.agent, resumable_sessions.agent),
-               conversation = excluded.conversation, updated_at = excluded.updated_at",
+               conversation = COALESCE(excluded.conversation, resumable_sessions.conversation),
+               updated_at = excluded.updated_at",
             params![
                 info.id.0,
                 info.title,
                 info.renamed,
                 info.cwd,
                 info.agent,
-                conversation,
+                info.conversation,
+                command,
                 now
             ],
         )?;
         Ok(())
+    }
+
+    /// Guarda la última pantalla de una terminal (al apagar el daemon).
+    pub fn save_screen(&self, id: &SessionId, screen: &[u8]) -> anyhow::Result<()> {
+        self.conn.lock().unwrap().execute(
+            "UPDATE resumable_sessions SET screen = ?2 WHERE id = ?1",
+            params![id.0, screen],
+        )?;
+        Ok(())
+    }
+
+    /// La última pantalla guardada de una terminal dormida.
+    pub fn load_screen(&self, id: &SessionId) -> anyhow::Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT screen FROM resumable_sessions WHERE id = ?1",
+                params![id.0],
+                |r| r.get::<_, Option<Vec<u8>>>(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     pub fn delete_resumable(&self, id: &SessionId) -> anyhow::Result<()> {
@@ -208,16 +241,29 @@ mod tests {
             agent_state: None,
             agent: Some("claude".into()),
             conversation: None,
+            command: Some(vec!["claude".into(), "--name".into(), "api".into()]),
             dormant: false,
         };
-        // Sin conversación no hay nada que reanudar.
+        // También sin conversación: una shell vuelve dormida, con su programa.
         storage.save_resumable(&info).unwrap();
-        assert!(storage.load_resumable().unwrap().is_empty());
+        let shell = storage.load_resumable().unwrap();
+        assert_eq!(shell.len(), 1);
+        assert_eq!(shell[0].conversation, None);
+        assert_eq!(shell[0].command, info.command);
+        assert_eq!(storage.load_screen(&info.id).unwrap(), None);
+        storage.save_screen(&info.id, b"PS Lenz> ").unwrap();
+        assert_eq!(
+            storage.load_screen(&info.id).unwrap().as_deref(),
+            Some(&b"PS Lenz> "[..])
+        );
 
         info.conversation = Some("abc".into());
         storage.save_resumable(&info).unwrap();
         info.conversation = Some("def".into());
         info.agent = None;
+        storage.save_resumable(&info).unwrap();
+        // Una actualización sin conversación no borra la que había.
+        info.conversation = None;
         storage.save_resumable(&info).unwrap();
         let loaded = storage.load_resumable().unwrap();
         assert_eq!(loaded.len(), 1);

@@ -7,10 +7,22 @@ pub mod frame;
 pub mod paths;
 pub mod transport;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 18;
+pub const PROTOCOL_VERSION: u32 = 21;
+
+/// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
+/// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
+/// mata sus procesos. Los cambios aditivos (campos nuevos con `#[serde(default)]`) no la suben;
+/// un cambio que un daemon viejo no entienda, sí.
+///
+/// 20: pedidos de la vista Notas (`ListNotes`, `WatchNotes`, `CreateEntry`…). Un daemon viejo
+/// no los entiende y cortaría la conexión, así que no se sigue usando.
+/// 21: `NoteLinks` (enlaces entre notas), por la misma razón.
+pub const MIN_DAEMON_PROTOCOL: u32 = 21;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -47,6 +59,10 @@ pub struct SessionInfo {
     /// (`claude --resume`) cuando el proceso termina o el daemon se reinicia.
     #[serde(default)]
     pub conversation: Option<String>,
+    /// Programa y argumentos con que se abrió (`None`: la shell por defecto). Con esto se
+    /// reabre una pestaña dormida que no tiene conversación de Claude.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<Vec<String>>,
     /// Pestaña de una ejecución anterior del daemon: no tiene proceso, solo se puede reanudar
     /// su conversación o cerrar.
     #[serde(default)]
@@ -76,6 +92,16 @@ pub struct UsageBucket {
     pub hour_ms: i64,
     /// Último uso dentro de esa hora, en milisegundos desde 1970.
     pub last_ms: i64,
+    /// Conversación de la que sale (el `sessionId` de Claude Code, el mismo que informan sus
+    /// hooks como `SessionInfo::conversation`). `None` si el agente no la informa (Codex).
+    #[serde(default)]
+    pub conversation: Option<String>,
+    /// Respuestas del agente que entran en el grupo (para el promedio por respuesta).
+    #[serde(default)]
+    pub responses: u32,
+    /// Veces que el agente llamó a cada herramienta (`Bash`, `Edit`, `Read`…). Solo Claude Code.
+    #[serde(default)]
+    pub tools: BTreeMap<String, u32>,
     pub input: u64,
     pub output: u64,
     pub cache_write: u64,
@@ -178,6 +204,41 @@ pub struct FileContent {
     /// Fecha de modificación, en milisegundos desde 1970.
     pub modified: i64,
     pub size: u64,
+}
+
+/// Una nota o carpeta de la bóveda de notas (vista Notas). También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteEntry {
+    /// Ruta relativa a la bóveda, siempre con `/` (`proyectos/lenz.md`).
+    pub path: String,
+    pub is_dir: bool,
+    /// Fecha de modificación, en milisegundos desde 1970 (0 en carpetas).
+    pub modified: i64,
+}
+
+/// Un enlace que sale de una nota: `[[destino]]` (Obsidian) o `[texto](destino.md)`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteLink {
+    /// Destino tal como se escribió, sin `#sección` ni `|alias`. En un enlace Markdown, la ruta
+    /// relativa a la carpeta de la nota, ya decodificada (`%20` → espacio).
+    pub target: String,
+    /// `true` si es un enlace Markdown (`[texto](destino.md)`); `false` si es `[[destino]]`.
+    pub markdown: bool,
+    /// Línea donde está (desde 1).
+    pub line: u32,
+    /// Texto de esa línea, recortado: lo que se muestra en los enlaces entrantes.
+    pub context: String,
+}
+
+/// Los enlaces de una nota de la bóveda.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteLinks {
+    /// Ruta relativa a la bóveda, con `/`.
+    pub path: String,
+    pub links: Vec<NoteLink>,
 }
 
 /// Mensaje app → daemon. `id` se repite en la [`Response`] correspondiente.
@@ -346,6 +407,37 @@ pub enum Request {
         bytes: Vec<u8>,
         extension: String,
     },
+    /// Notas (`.md`) y carpetas de la bóveda `vault` (ruta absoluta), recorrida entera
+    /// ([`Response::Notes`]). Se saltan las carpetas ocultas (`.obsidian`, `.git`, `.trash`).
+    ListNotes {
+        vault: String,
+    },
+    /// Enlaces que salen de las notas de la bóveda ([`Response::NoteLinks`]). Con `paths`
+    /// (relativas, con `/`), solo de esas; sin él, de todas. Las que ya no existen no vienen.
+    NoteLinks {
+        vault: String,
+        #[serde(default)]
+        paths: Option<Vec<String>>,
+    },
+    /// Vigila la bóveda y avisa con [`Event::NotesChanged`] cuando algo cambia en disco (Lenz,
+    /// Obsidian, un agente). `None` deja de vigilar. Hay una sola bóveda para todo Lenz.
+    WatchNotes {
+        vault: Option<String>,
+    },
+    /// Crea un archivo vacío (o una carpeta, con `dir`) en `path` (absoluta). Falla si ya existe.
+    CreateEntry {
+        path: String,
+        dir: bool,
+    },
+    /// Renombra o mueve un archivo o carpeta (rutas absolutas). Falla si `to` ya existe.
+    RenameEntry {
+        from: String,
+        to: String,
+    },
+    /// Manda un archivo o carpeta (ruta absoluta) a la papelera del sistema.
+    TrashEntry {
+        path: String,
+    },
     /// Lo manda un hook del agente que corre en la sesión (`lenz-daemon --hook …`).
     /// `None` borra el estado (sesión nueva del agente). Se reenvía a todos como [`Event::AgentState`].
     SetAgentState {
@@ -403,6 +495,10 @@ pub enum Response {
     AgentUsage(Vec<UsageBucket>),
     ClaudeLimits(ClaudeLimits),
     DirEntries(Vec<DirEntry>),
+    /// Respuesta a [`Request::ListNotes`].
+    Notes(Vec<NoteEntry>),
+    /// Respuesta a [`Request::NoteLinks`].
+    NoteLinks(Vec<NoteLinks>),
     File(FileContent),
     /// Fecha de modificación, en milisegundos desde 1970 (`None`: el archivo no existe).
     Modified(Option<i64>),
@@ -456,6 +552,9 @@ pub enum Event {
         #[serde(default)]
         conversation: Option<String>,
     },
+    /// Algo cambió en la bóveda de notas vigilada ([`Request::WatchNotes`]). Va a todos los
+    /// clientes. `paths`: rutas relativas a la bóveda con `/` (agrupadas, sin repetir).
+    NotesChanged { vault: String, paths: Vec<String> },
 }
 
 #[derive(Debug, thiserror::Error)]

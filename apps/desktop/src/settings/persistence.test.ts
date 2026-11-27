@@ -86,6 +86,13 @@ describe("ajustes", () => {
       canvasBlur: 4,
       canvasDots: true,
       shortcuts: { group: { mod: true, shift: false, alt: false, key: "g" } },
+      notesVault: "/Users/ana/Notas",
+      notesTabs: ["Inicio.md", "Proyectos/Lenz.md"],
+      notesActive: "Proyectos/Lenz.md",
+      notesSort: "modified",
+      notesSidebarWidth: 320,
+      notesSidebar: false,
+      notesPinned: ["Inicio.md"],
     };
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
   });
@@ -118,6 +125,13 @@ describe("ajustes", () => {
       ...DEFAULT_SETTINGS,
       language: "en",
     });
+  });
+
+  it("limpia las pestañas de notas guardadas", () => {
+    const s = parseSettings('{"notesTabs":["a.md","a.md",3,""],"notesActive":"b.md"}');
+    expect(s.notesTabs).toEqual(["a.md"]);
+    expect(s.notesActive).toBe("a.md");
+    expect(parseSettings('{"lastView":"notes"}').lastView).toBe("notes");
   });
 
   it("entra en la vista elegida o en la última usada", () => {

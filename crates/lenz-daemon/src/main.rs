@@ -14,6 +14,7 @@ mod files;
 mod git;
 mod hooks;
 mod ipc;
+mod notes;
 mod paste;
 mod pty;
 mod session;

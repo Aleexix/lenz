@@ -8,6 +8,7 @@ import {
   SESSION_SPAN_MS,
   summarize,
   summarizeByProvider,
+  usageByConversation,
 } from "./usage-summary";
 
 const HOUR = 60 * 60 * 1000;
@@ -96,5 +97,87 @@ describe("resumen de uso", () => {
     expect(
       limitPace({ usedPercent: 5, resetsAtMs: now + 5 * HOUR - 60_000 }, SESSION_SPAN_MS, now),
     ).toBeNull();
+  });
+});
+
+describe("uso por conversación", () => {
+  it("suma lo de hoy de cada conversación, con su modelo principal y sin las de Codex", () => {
+    const now = new Date(2026, 10, 15, 18, 30).getTime();
+    const hour = now - (now % HOUR);
+    const result = usageByConversation(
+      [
+        { ...bucket(hour, "claude-opus-5-5", 100), conversation: "a", responses: 3 },
+        { ...bucket(hour - 2 * HOUR, "claude-sonnet-5-5", 30), conversation: "a", responses: 1 },
+        // Ayer: no cuenta.
+        { ...bucket(hour - 30 * HOUR, "claude-opus-5-5", 500), conversation: "a", responses: 9 },
+        { ...bucket(hour, "claude-opus-5-5", 7), conversation: "b", responses: 1 },
+        { ...bucket(hour, "gpt-5-codex", 999), provider: "codex", conversation: null },
+      ],
+      now,
+    );
+    expect(Object.keys(result).sort()).toEqual(["a", "b"]);
+    expect(result.a).toMatchObject({ today: 130, responses: 4, model: "claude-opus-5-5" });
+    expect(result.a?.lastMs).toBe(hour + 10 * 60 * 1000);
+    expect(result.b).toMatchObject({ today: 7, responses: 1 });
+  });
+
+  it("cuenta las respuestas de hoy en el resumen", () => {
+    const now = new Date(2026, 10, 15, 18, 30).getTime();
+    const hour = now - (now % HOUR);
+    const s = summarize(
+      [
+        { ...bucket(hour, "claude-opus-5-5", 10), responses: 4 },
+        { ...bucket(hour - 30 * HOUR, "claude-opus-5-5", 10), responses: 50 },
+      ],
+      now,
+    );
+    expect(s.responsesToday).toBe(4);
+  });
+});
+
+describe("costo y herramientas", () => {
+  it("estima el costo de hoy, lo ahorrado por caché y las herramientas más usadas", () => {
+    const now = new Date(2026, 10, 15, 18, 30).getTime();
+    const hour = now - (now % HOUR);
+    const s = summarize(
+      [
+        {
+          ...bucket(hour, "claude-opus-5-5", 1_000_000),
+          cacheRead: 10_000_000,
+          tools: { Bash: 3, Read: 5 },
+        },
+        { ...bucket(hour, "claude-sonnet-5-5", 1_000_000), cacheRead: 0, tools: { Bash: 4 } },
+        { ...bucket(hour, "gpt-5-codex", 500), provider: "codex", cacheRead: 0 },
+      ],
+      now,
+    );
+    // Opus 5.5: 1 M de entrada ($4) + 10 M de caché ($2); Sonnet 5.5: 1 M de entrada ($2).
+    expect(s.costToday.input).toBeCloseTo(6);
+    expect(s.costToday.cacheRead).toBeCloseTo(2);
+    expect(s.savedToday).toBeCloseTo(38);
+    expect(s.unpricedToday).toBe(500);
+    expect(s.modelCosts.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+    expect(s.tools).toEqual([
+      { name: "Bash", count: 7 },
+      { name: "Read", count: 5 },
+    ]);
+  });
+
+  it("suma el costo y la herramienta principal de cada conversación", () => {
+    const now = new Date(2026, 10, 15, 18, 30).getTime();
+    const hour = now - (now % HOUR);
+    const result = usageByConversation(
+      [
+        {
+          ...bucket(hour, "claude-opus-5-5", 1_000_000),
+          cacheRead: 0,
+          conversation: "a",
+          tools: { Edit: 2, Bash: 9 },
+        },
+      ],
+      now,
+    );
+    expect(result.a?.cost).toBeCloseTo(4);
+    expect(result.a?.topTool).toEqual({ name: "Bash", count: 9 });
   });
 });

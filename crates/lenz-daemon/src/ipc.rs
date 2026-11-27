@@ -28,7 +28,7 @@ use tokio::{
 
 use crate::{
     agent_detect::AgentDetector,
-    files,
+    files, notes,
     session::{CreateSpec, Session, SessionManager, SessionOutput},
     storage::Storage,
     usage::UsageReader,
@@ -54,6 +54,8 @@ pub struct Daemon {
     dormant: Mutex<Vec<SessionInfo>>,
     /// Ve qué agente corre en cada terminal después de un Enter (ADR 0007).
     agents: AgentDetector,
+    /// La bóveda de notas que se está vigilando (una sola para todo Lenz; ADR 0009).
+    notes: Mutex<Option<notes::Watcher>>,
 }
 
 impl Daemon {
@@ -84,6 +86,7 @@ impl Daemon {
             idle_since: Mutex::new(Instant::now()),
             shutdown: watch::Sender::new(false),
             events,
+            notes: Mutex::new(None),
         })
     }
 
@@ -104,7 +107,9 @@ impl Daemon {
 
 pub async fn serve(daemon: Arc<Daemon>) -> anyhow::Result<()> {
     tokio::spawn(idle_watchdog(daemon.clone()));
-    platform::serve(daemon).await
+    let result = platform::serve(daemon.clone()).await;
+    save_sessions(&daemon);
+    result
 }
 
 async fn idle_watchdog(daemon: Arc<Daemon>) {
@@ -323,7 +328,12 @@ fn handle_request(
                 cols,
                 rows,
             }) {
-                Ok(session) => Response::Session(session.info()),
+                Ok(session) => {
+                    let info = session.info();
+                    // Toda terminal vuelve dormida si el daemon se reinicia (ADR 0008).
+                    remember_resumable(daemon, &info);
+                    Response::Session(info)
+                }
                 Err(e) => error(e),
             }
         }
@@ -349,7 +359,20 @@ fn handle_request(
                 }
                 Response::Ok
             }
-            None => not_found(&id),
+            // Una dormida no tiene proceso: se manda la última pantalla que se guardó de ella.
+            None => match dormant_screen(daemon, &id) {
+                Some(bytes) => {
+                    let snapshot = Event::Snapshot {
+                        session: id,
+                        cols: 0,
+                        rows: 0,
+                        bytes,
+                    };
+                    let _ = out.try_send(ServerMessage::Event(snapshot));
+                    Response::Ok
+                }
+                None => not_found(&id),
+            },
         },
         Request::Unsubscribe { session } => {
             if let Some(task) = subs.remove(&session) {
@@ -476,6 +499,10 @@ fn handle_request(
                 daemon.usage.report(since_ms)
             }))
         }
+        Request::WatchNotes { vault } => match watch_notes(daemon, vault) {
+            Ok(()) => Response::Ok,
+            Err(e) => error(e),
+        },
         Request::ClaudeLimits => Response::ClaudeLimits(crate::claude_limits::status()),
         Request::SetClaudeStatusline { enabled } => {
             match crate::claude_limits::set_enabled(enabled) {
@@ -495,7 +522,12 @@ fn handle_request(
         | Request::GitPush { .. }
         | Request::SuggestCommitMessage { .. }
         | Request::ReadImage { .. }
-        | Request::SavePastedImage { .. }) => file_request(request),
+        | Request::SavePastedImage { .. }
+        | Request::ListNotes { .. }
+        | Request::NoteLinks { .. }
+        | Request::CreateEntry { .. }
+        | Request::RenameEntry { .. }
+        | Request::TrashEntry { .. }) => file_request(request),
         Request::Shutdown => Response::Ok,
     }
 }
@@ -516,10 +548,15 @@ fn is_file_request(request: &Request) -> bool {
             | Request::SuggestCommitMessage { .. }
             | Request::ReadImage { .. }
             | Request::SavePastedImage { .. }
+            | Request::ListNotes { .. }
+            | Request::NoteLinks { .. }
+            | Request::CreateEntry { .. }
+            | Request::RenameEntry { .. }
+            | Request::TrashEntry { .. }
     )
 }
 
-/// Explorador, editor, git e imágenes pegadas (`files.rs`, `git.rs`, `paste.rs`). Bloqueante: se llama desde `spawn_blocking`.
+/// Explorador, editor, notas, git e imágenes pegadas (`files.rs`, `notes.rs`, `git.rs`, `paste.rs`). Bloqueante: se llama desde `spawn_blocking`.
 fn file_request(request: Request) -> Response {
     let result = match request {
         Request::ListDir { path } => files::list_dir(&path).map(Response::DirEntries),
@@ -553,12 +590,69 @@ fn file_request(request: Request) -> Response {
         Request::SavePastedImage { bytes, extension } => {
             crate::paste::save(&bytes, &extension).map(Response::Path)
         }
+        Request::ListNotes { vault } => notes::list(&vault).map(Response::Notes),
+        Request::NoteLinks { vault, paths } => {
+            notes::links(&vault, paths.as_deref()).map(Response::NoteLinks)
+        }
+        Request::CreateEntry { path, dir } => {
+            files::create_entry(&path, dir).map(|()| Response::Ok)
+        }
+        Request::RenameEntry { from, to } => files::rename_entry(&from, &to).map(|()| Response::Ok),
+        Request::TrashEntry { path } => files::trash_entry(&path).map(|()| Response::Ok),
         other => Err(anyhow::anyhow!("no es una petición de archivos: {other:?}")),
     };
     result.unwrap_or_else(error)
 }
 
-/// Guarda la pestaña para poder reanudar su conversación si el daemon se reinicia.
+/// Empieza a vigilar la bóveda `vault` (o deja de vigilar, con `None`). Si ya se vigila esa
+/// misma, no hace nada: la UI lo pide cada vez que relee el árbol (así se recupera solo si el
+/// daemon se reinició).
+fn watch_notes(daemon: &Daemon, vault: Option<String>) -> anyhow::Result<()> {
+    let mut current = daemon.notes.lock().unwrap();
+    if current.as_ref().map(|w| &w.vault) == vault.as_ref() {
+        return Ok(());
+    }
+    *current = None;
+    if let Some(vault) = vault {
+        let watcher =
+            tokio::task::block_in_place(|| notes::Watcher::start(&vault, daemon.events.clone()))?;
+        *current = Some(watcher);
+    }
+    Ok(())
+}
+
+/// Pantalla guardada de una pestaña dormida (vacía si no se guardó ninguna); `None` si no es una.
+fn dormant_screen(daemon: &Daemon, id: &SessionId) -> Option<Vec<u8>> {
+    if !daemon.dormant.lock().unwrap().iter().any(|s| &s.id == id) {
+        return None;
+    }
+    let screen = daemon
+        .storage
+        .as_ref()
+        .and_then(|s| s.load_screen(id).ok().flatten());
+    Some(screen.unwrap_or_default())
+}
+
+/// Lo que se guarda de la pantalla de cada terminal al apagar el daemon.
+const SAVED_SCREEN_BYTES: usize = 256 * 1024;
+
+/// Antes de apagarse: guarda cada terminal y su última pantalla, para que vuelvan dormidas.
+pub fn save_sessions(daemon: &Daemon) {
+    let Some(storage) = &daemon.storage else {
+        return;
+    };
+    for session in daemon.sessions.list() {
+        let info = session.info();
+        let saved = storage
+            .save_resumable(&info)
+            .and_then(|()| storage.save_screen(&info.id, &session.screen_tail(SAVED_SCREEN_BYTES)));
+        if let Err(e) = saved {
+            tracing::warn!(session = %info.id, error = %format!("{e:#}"), "no se pudo guardar la terminal");
+        }
+    }
+}
+
+/// Guarda la pestaña para que vuelva dormida si el daemon se reinicia.
 fn remember_resumable(daemon: &Daemon, info: &SessionInfo) {
     if let Some(storage) = &daemon.storage {
         if let Err(e) = storage.save_resumable(info) {

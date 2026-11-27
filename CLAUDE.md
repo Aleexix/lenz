@@ -15,6 +15,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Procesos, PTYs, sesiones de terminal, scrollback, nombres  | `crates/lenz-daemon/src/pty.rs`, `session.rs`                         |
 | Base de datos, migraciones                                 | `crates/lenz-daemon/src/storage.rs`, `crates/lenz-daemon/migrations/` |
 | Archivos del explorador y editor (leer, guardar, imágenes) | `crates/lenz-daemon/src/files.rs`                                     |
+| Bóveda de notas: listar, vigilar, enlaces (ADR 0009, 0010) | `crates/lenz-daemon/src/notes.rs`                                     |
 | Imágenes pegadas en una terminal                           | `crates/lenz-daemon/src/paste.rs`                                     |
 | Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                             |
 | Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                     |
@@ -33,6 +34,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Vista Terminal: grupos de pestañas, vista dividida         | `apps/desktop/src/terminal/` (`TerminalScreen.tsx`, `tab-groups.ts`)  |
 | Wrapper de xterm.js y sus extras (portapapeles, avisos)    | `apps/desktop/src/terminal/TerminalView.tsx`, `terminal-extras.ts`    |
 | Explorador y editor de archivos (UI)                       | `apps/desktop/src/explorer/`, `src/stores/explorer-store.ts`          |
+| Vista Notas (árbol, pestañas y editor de notas)            | `apps/desktop/src/notes/`, `src/stores/notes-store.ts`                |
 | Proyectos (rail, ícono y color, cambio de proyecto)        | `apps/desktop/src/projects/`                                          |
 | Estado de git del explorador                               | `crates/lenz-daemon/src/git.rs`, `src/explorer/git-index.ts`          |
 | Panel de git (commit, push, mensaje con IA)                | `git.rs`, `commit_message.rs`, `src/git/`, `src/stores/git-store.ts`  |
@@ -133,7 +135,8 @@ Todavía no hay piezas propias (el océano del inicio es un componente vendoriza
 
 - La app busca `lenz-daemon(.exe)` **al lado de su propio ejecutable** (`target/debug/` en dev, dentro del bundle en release). Por eso `pnpm dev` compila el daemon primero.
 - En Windows la app ejecuta una **copia** del daemon (`target/debug/daemon-run/` en dev, `%LOCALAPPDATA%\Lenz\daemon\` en release), así `cargo build` nunca choca con un daemon corriendo.
-- Si el daemon corriendo es de otro build (`build_id` = tamaño + fecha del binario) o de otro `PROTOCOL_VERSION`, la app lo apaga y lanza el nuevo. **Recompilar el daemon cierra las sesiones abiertas.**
+- Si el daemon corriendo es de otro build (`build_id` = tamaño + fecha del binario) o de otro `PROTOCOL_VERSION`, la app lo apaga y lanza el nuevo, **salvo** que sea compatible (protocolo ≥ `MIN_DAEMON_PROTOCOL`) y tenga terminales abiertas. En ese caso lo sigue usando y avisa que hay una versión nueva ("Aplicar ahora…"). Para probar un cambio del daemon con terminales abiertas, aplícalo desde ese aviso o con `pnpm daemon:stop`. Al reiniciarse, las terminales vuelven dormidas en su lugar, con su última pantalla (ADR 0008).
+- Si un cambio de protocolo no es aditivo (un daemon viejo no lo entendería), sube también `MIN_DAEMON_PROTOCOL`.
 - Dev y release no se pisan: en dev el pipe es `lenz-daemon-<usuario>-dev` y los datos van a `Lenz-dev/`.
 - Log del daemon: `%LOCALAPPDATA%\Lenz-dev\daemon.log` (Windows) o `~/Library/Application Support/Lenz-dev/daemon.log` (macOS). Nivel con `RUST_LOG`.
 - Para probar que una sesión sobrevive, cierra la ventana normalmente. No uses `kill` de Git Bash sobre la app: en Windows puede matar también al daemon.

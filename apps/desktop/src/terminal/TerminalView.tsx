@@ -33,6 +33,11 @@ type TerminalViewProps = {
    * las que no se ven lo apagan y usan el renderer DOM, que no gasta nada mientras están ocultas.
    */
   gpu?: boolean;
+  /**
+   * Pestaña dormida: solo muestra la pantalla guardada. No le manda teclas ni tamaño al daemon
+   * (no hay proceso que los reciba).
+   */
+  frozen?: boolean;
 };
 
 /**
@@ -48,6 +53,7 @@ export function TerminalView({
   active = false,
   focusSignal = 0,
   gpu = true,
+  frozen = false,
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -152,9 +158,13 @@ export function TerminalView({
     // son comandos independientes, y si el Resize le ganara al Subscribe el snapshot saldría al
     // tamaño nuevo con el scrollback pintado al viejo (vuelven las líneas vacías al historial).
     const report = () => {
-      if (synced && !replaying) void resizeSession(sessionId, term.cols, term.rows).catch(() => {});
+      if (synced && !replaying && !frozen) {
+        void resizeSession(sessionId, term.cols, term.rows).catch(() => {});
+      }
     };
-    const dataSub = term.onData((data) => void writeInput(sessionId, data).catch(() => {}));
+    const dataSub = term.onData((data) => {
+      if (!frozen) void writeInput(sessionId, data).catch(() => {});
+    });
     // Solo teclas: las respuestas de xterm a consultas de la shell también pasan por `onData`.
     const keySub = term.onKey(() => {
       keySub.dispose();
@@ -216,7 +226,7 @@ export function TerminalView({
       void detach?.();
       term.dispose();
     };
-  }, [sessionId]);
+  }, [sessionId, frozen]);
 
   // WebGL solo mientras se ve. Si el contexto se pierde, sigue con el renderer DOM.
   // biome-ignore lint/correctness/useExhaustiveDependencies: otra `sessionId` es otra terminal.

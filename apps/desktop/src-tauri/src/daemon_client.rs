@@ -19,7 +19,7 @@ use std::{
 
 use lenz_protocol::{
     frame, paths, transport, AgentState, ClientMessage, Event, Request, Response, ServerMessage,
-    SessionId, PROTOCOL_VERSION,
+    SessionId, MIN_DAEMON_PROTOCOL, PROTOCOL_VERSION,
 };
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
@@ -31,6 +31,8 @@ use tokio::sync::{mpsc, oneshot};
 pub const DISCONNECTED_EVENT: &str = "daemon-disconnected";
 /// Evento global con el estado del agente de una sesión (lo informan sus hooks).
 pub const AGENT_STATE_EVENT: &str = "agent-state";
+/// Evento global: algo cambió en la bóveda de notas vigilada.
+pub const NOTES_CHANGED_EVENT: &str = "notes-changed";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pedidos que esperan a otro programa: un push por la red, los hooks del commit o Claude.
@@ -71,6 +73,11 @@ pub struct DaemonClient {
     subscribers: Subscribers,
     next_id: AtomicU64,
     next_token: AtomicU64,
+    /// Corre un daemon de otra versión que se dejó vivo porque tenía terminales abiertas
+    /// (reiniciarlo las mata): la versión nueva se aplica al cerrarlas o con [`Self::restart`].
+    update_pending: AtomicBool,
+    /// El usuario pidió reiniciar el daemon aunque tenga terminales abiertas.
+    force_restart: AtomicBool,
 }
 
 impl DaemonClient {
@@ -81,6 +88,40 @@ impl DaemonClient {
             subscribers: Arc::default(),
             next_id: AtomicU64::new(1),
             next_token: AtomicU64::new(1),
+            update_pending: AtomicBool::new(false),
+            force_restart: AtomicBool::new(false),
+        }
+    }
+
+    /// ¿Hay una versión nueva del daemon esperando a que se cierren las terminales?
+    pub fn update_pending(&self) -> bool {
+        self.update_pending.load(Ordering::SeqCst)
+    }
+
+    /// Reinicia el daemon con la versión nueva aunque tenga terminales abiertas: sus procesos
+    /// terminan y vuelven como pestañas dormidas (el daemon las guarda al apagarse).
+    pub async fn restart(&self) -> Result<(), String> {
+        self.force_restart.store(true, Ordering::SeqCst);
+        {
+            let mut guard = self.conn.lock().await;
+            if let Some(conn) = guard.take().filter(|c| c.alive.load(Ordering::SeqCst)) {
+                conn.report_disconnect.store(false, Ordering::SeqCst);
+                let _ = self.send(&conn, Request::Shutdown).await;
+                wait_until_gone().await;
+            }
+        }
+        let result = self.connection().await.map(|_| ());
+        self.force_restart.store(false, Ordering::SeqCst);
+        result
+    }
+
+    /// Terminales con proceso vivo en el daemon de esa conexión.
+    async fn live_sessions(&self, conn: &Connection) -> usize {
+        match self.send(conn, Request::ListSessions).await {
+            Ok(Response::Sessions(sessions)) => {
+                sessions.iter().filter(|s| !s.exited && !s.dormant).count()
+            }
+            _ => 0,
         }
     }
 
@@ -195,9 +236,26 @@ impl DaemonClient {
                     build_id,
                     ..
                 } if protocol_version == PROTOCOL_VERSION && build_id == binary.build_id => {
+                    self.update_pending.store(false, Ordering::SeqCst);
                     return Ok(conn);
                 }
-                Response::Hello { build_id, .. } => {
+                Response::Hello {
+                    protocol_version,
+                    build_id,
+                    ..
+                } => {
+                    // Un daemon de otra versión con la que todavía se puede hablar se deja vivo
+                    // mientras tenga terminales abiertas: reiniciarlo mataría sus procesos.
+                    let compatible =
+                        (MIN_DAEMON_PROTOCOL..=PROTOCOL_VERSION).contains(&protocol_version);
+                    if compatible && !self.force_restart.load(Ordering::SeqCst) {
+                        let live = self.live_sessions(&conn).await;
+                        if live > 0 {
+                            tracing::info!(running = %build_id, expected = %binary.build_id, live, "daemon de otra versión con terminales abiertas; se actualiza al cerrarlas");
+                            self.update_pending.store(true, Ordering::SeqCst);
+                            return Ok(conn);
+                        }
+                    }
                     tracing::info!(running = %build_id, expected = %binary.build_id, "daemon desactualizado; reiniciando");
                     conn.report_disconnect.store(false, Ordering::SeqCst);
                     let _ = self.send(&conn, Request::Shutdown).await;
@@ -274,6 +332,12 @@ impl DaemonClient {
 }
 
 #[derive(Clone, serde::Serialize)]
+struct NotesChangedPayload {
+    vault: String,
+    paths: Vec<String>,
+}
+
+#[derive(Clone, serde::Serialize)]
 struct AgentStatePayload {
     session: SessionId,
     state: Option<AgentState>,
@@ -298,6 +362,10 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
                     conversation,
                 },
             );
+            return;
+        }
+        Event::NotesChanged { vault, paths } => {
+            let _ = app.emit(NOTES_CHANGED_EVENT, NotesChangedPayload { vault, paths });
             return;
         }
         Event::Output { session, bytes } => (session, tagged(TAG_OUTPUT, &bytes)),

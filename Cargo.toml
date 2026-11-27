@@ -12,6 +12,8 @@ publish = false
 lenz-protocol = { path = "crates/lenz-protocol" }
 anyhow = "1"
 dirs = "6"
+# Vigilar la carpeta de notas: avisos del sistema, sin sondear el disco (ADR 0009).
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 portable-pty = "0.9"
 rmp-serde = "1"
 # `bundled`: compila SQLite junto al daemon; no depende de la versión del sistema.
@@ -22,6 +24,8 @@ serde_json = "1"
 # Solo procesos (`system`): el daemon detecta qué agente corre en cada terminal (ADR 0007).
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 thiserror = "2"
+# Borrar notas a la papelera del sistema (Papelera de reciclaje / Papelera de macOS) (ADR 0009).
+trash = "5"
 tokio = { version = "1", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

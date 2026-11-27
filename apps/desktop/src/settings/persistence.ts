@@ -20,7 +20,9 @@ import {
 export type Language = "es" | "en";
 
 /** Vistas del espacio de trabajo donde se puede entrar (Ajustes no cuenta). */
-type MainView = "terminal" | "canvas";
+type MainView = "terminal" | "canvas" | "notes";
+
+const MAIN_VIEWS: readonly MainView[] = ["terminal", "canvas", "notes"];
 
 type StartView = MainView | "last";
 
@@ -87,7 +89,32 @@ export type AppSettings = {
   canvasDots: boolean;
   /** Atajos cambiados por el usuario; los que no están usan su combinación de siempre. */
   shortcuts: ShortcutMap;
+  /** Carpeta de notas (bóveda) de la vista Notas: una sola para todo Lenz. */
+  notesVault: string | null;
+  /** Notas abiertas en pestañas (rutas relativas a la bóveda, con `/`), para volver a ellas. */
+  notesTabs: string[];
+  /** Nota a la vista entre `notesTabs`. */
+  notesActive: string | null;
+  /** Orden del árbol de notas: por nombre o las modificadas hace menos primero. */
+  notesSort: NotesSort;
+  /** Ancho del árbol de notas, en px. */
+  notesSidebarWidth: number;
+  /** El árbol de notas a la vista (se puede ocultar para escribir a lo ancho). */
+  notesSidebar: boolean;
+  /** Notas fijadas arriba del árbol (rutas relativas, con `/`). */
+  notesPinned: string[];
 };
+
+export type NotesSort = "name" | "modified";
+
+/** Ancho del árbol de notas que se puede elegir arrastrando su borde. */
+export const NOTES_SIDEBAR = { min: 180, max: 480, normal: 260 } as const;
+
+/** Notas fijadas como mucho. */
+export const MAX_PINNED_NOTES = 20;
+
+/** Pestañas de notas que se recuerdan como mucho. */
+export const MAX_NOTE_TABS = 30;
 
 /** Zooms que se pueden elegir para "Zoom mínimo para terminal en vivo". */
 export const LIVE_ZOOMS = [25, 40, 50, 60, 75] as const;
@@ -143,6 +170,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   canvasBlur: 0,
   canvasDots: false,
   shortcuts: {},
+  notesVault: null,
+  notesTabs: [],
+  notesActive: null,
+  notesSort: "name",
+  notesSidebarWidth: NOTES_SIDEBAR.normal,
+  notesSidebar: true,
+  notesPinned: [],
 };
 
 const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
@@ -179,8 +213,8 @@ export function parseSettings(document: string): AppSettings {
   return {
     v: 1,
     language: pick(data.language, ["es", "en"], d.language),
-    startView: pick(data.startView, ["terminal", "canvas", "last"], d.startView),
-    lastView: pick(data.lastView, ["terminal", "canvas"], d.lastView),
+    startView: pick(data.startView, [...MAIN_VIEWS, "last"], d.startView),
+    lastView: pick(data.lastView, MAIN_VIEWS, d.lastView),
     notify: bool(data.notify, d.notify),
     sound: bool(data.sound, d.sound),
     theme: typeof data.theme === "string" ? data.theme : d.theme,
@@ -251,6 +285,46 @@ export function parseSettings(document: string): AppSettings {
     canvasBlur: clampStep(data.canvasBlur, BACKGROUND_LIMITS.blur, d.canvasBlur),
     canvasDots: bool(data.canvasDots, d.canvasDots),
     shortcuts: parseShortcuts(data.shortcuts),
+    ...parseNotes(data),
+  };
+}
+
+const shortString = (value: unknown, max = 4096): string | null =>
+  typeof value === "string" && value.length > 0 && value.length <= max ? value : null;
+
+/** La bóveda y las pestañas de notas abiertas (rutas relativas, sin repetir). */
+function parseNotes(
+  data: Record<string, unknown>,
+): Pick<
+  AppSettings,
+  | "notesVault"
+  | "notesTabs"
+  | "notesActive"
+  | "notesSort"
+  | "notesSidebarWidth"
+  | "notesSidebar"
+  | "notesPinned"
+> {
+  const paths = (value: unknown, max: number) =>
+    Array.isArray(value)
+      ? [...new Set(value.map((x) => shortString(x)).filter((x) => x !== null))].slice(0, max)
+      : [];
+  const tabs = paths(data.notesTabs, MAX_NOTE_TABS);
+  const active = shortString(data.notesActive);
+  const d = DEFAULT_SETTINGS;
+  return {
+    notesVault: shortString(data.notesVault),
+    notesTabs: tabs,
+    notesActive: active && tabs.includes(active) ? active : (tabs[0] ?? null),
+    notesSort: pick(data.notesSort, ["name", "modified"], d.notesSort),
+    notesSidebarWidth: clampInt(
+      data.notesSidebarWidth,
+      NOTES_SIDEBAR.min,
+      NOTES_SIDEBAR.max,
+      d.notesSidebarWidth,
+    ),
+    notesSidebar: bool(data.notesSidebar, d.notesSidebar),
+    notesPinned: paths(data.notesPinned, MAX_PINNED_NOTES),
   };
 }
 

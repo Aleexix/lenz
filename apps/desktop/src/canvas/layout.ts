@@ -9,7 +9,7 @@ export const TERMINAL_MIN_HEIGHT = 220;
 export const TASK_NODE_WIDTH = 300;
 export const NOTE_NODE_WIDTH = 280;
 export const TIMER_NODE_WIDTH = 380;
-export const METRICS_NODE_WIDTH = 340;
+export const METRICS_NODE_WIDTH = 820;
 const GRID_GAP = 40;
 const GRID_COLUMNS = 2;
 export const SNAP = 20;
@@ -36,7 +36,7 @@ export const NODE_SIZE: Record<ContentKind, { width: number; height: number }> =
   task: { width: TASK_NODE_WIDTH, height: 190 },
   note: { width: NOTE_NODE_WIDTH, height: 150 },
   timer: { width: TIMER_NODE_WIDTH, height: 230 },
-  metrics: { width: METRICS_NODE_WIDTH, height: 460 },
+  metrics: { width: METRICS_NODE_WIDTH, height: 560 },
 };
 
 /** Marco de los grupos alrededor de sus nodos (múltiplos de SNAP: el marco queda en la grilla). */
