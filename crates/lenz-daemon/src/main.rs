@@ -17,6 +17,7 @@ mod ipc;
 mod notes;
 mod paste;
 mod pty;
+mod resume;
 mod session;
 mod storage;
 mod usage;

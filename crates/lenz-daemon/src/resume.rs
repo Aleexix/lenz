@@ -1,0 +1,150 @@
+//! Reanudar conversaciones de Claude Code (`claude --resume <id>`, ADR 0005) sin tropezar con
+//! las que nunca llegaron a existir.
+//!
+//! Claude solo escribe la conversación (`<config>/projects/<carpeta>/<id>.jsonl`) con el primer
+//! mensaje. Una terminal que se durmió o se cerró sin que nadie le escribiera puede tener guardado
+//! un id sin archivo (de antes de que los hooks lo filtraran), y `claude --resume` con ese id
+//! falla con "No conversation found". En ese caso se abre un `claude` nuevo en la misma carpeta.
+
+use std::path::{Path, PathBuf};
+
+/// `<config de Claude>/projects`, donde Claude guarda las conversaciones.
+pub fn projects_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|h| h.join(".claude")))?;
+    Some(base.join("projects"))
+}
+
+/// Si el comando es `claude … --resume <id>` y esa conversación no existe en `projects`, lo
+/// devuelve sin `--resume <id>`. Sin carpeta de proyectos que mirar no lo toca: mejor el error
+/// de Claude que perder una conversación que sí existía.
+pub fn without_missing_resume(
+    command: Option<Vec<String>>,
+    projects: Option<&Path>,
+) -> Option<Vec<String>> {
+    let (Some(mut command), Some(projects)) = (command.clone(), projects) else {
+        return command;
+    };
+    if !projects.is_dir() || !is_claude(command.first()) {
+        return Some(command);
+    }
+    let Some(flag) = command.iter().position(|a| a == "--resume" || a == "-r") else {
+        return Some(command);
+    };
+    let Some(id) = command.get(flag + 1) else {
+        return Some(command);
+    };
+    if conversation_exists(projects, id) {
+        return Some(command);
+    }
+    tracing::info!(conversation = %id, "la conversación no existe; se abre Claude sin --resume");
+    command.drain(flag..=flag + 1);
+    Some(command)
+}
+
+fn is_claude(program: Option<&String>) -> bool {
+    program
+        .and_then(|p| Path::new(p).file_stem())
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("claude"))
+}
+
+/// ¿Hay un `<id>.jsonl` en alguna carpeta de `projects`? Se busca en todas porque Claude la
+/// guarda bajo la carpeta donde se inició, que puede no ser la de la terminal.
+fn conversation_exists(projects: &Path, id: &str) -> bool {
+    // Un id de Claude es un UUID; cualquier otra cosa (p. ej. con separadores) no se busca.
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return true;
+    }
+    let file = format!("{id}.jsonl");
+    let Ok(entries) = std::fs::read_dir(projects) else {
+        return true;
+    };
+    entries
+        .flatten()
+        .any(|entry| entry.path().join(&file).is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Carpeta temporal propia de cada test; se borra al salir.
+    struct Dir(PathBuf);
+    impl Dir {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("lenz-resume-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn cmd(args: &[&str]) -> Option<Vec<String>> {
+        Some(args.iter().map(|a| a.to_string()).collect())
+    }
+
+    #[test]
+    fn keeps_a_resume_whose_conversation_exists() {
+        let dir = Dir::new("exists");
+        let project = dir.path().join("C--PROJECTS-lenz");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::write(project.join("abc-123.jsonl"), "{}").unwrap();
+        let command = cmd(&["claude", "--resume", "abc-123"]);
+        assert_eq!(
+            without_missing_resume(command.clone(), Some(dir.path())),
+            command
+        );
+    }
+
+    #[test]
+    fn drops_a_resume_whose_conversation_is_missing() {
+        let dir = Dir::new("missing");
+        std::fs::create_dir(dir.path().join("C--PROJECTS-lenz")).unwrap();
+        assert_eq!(
+            without_missing_resume(cmd(&["claude", "--resume", "abc-123"]), Some(dir.path())),
+            cmd(&["claude"])
+        );
+        assert_eq!(
+            without_missing_resume(
+                cmd(&["C:/bin/claude.exe", "-r", "abc-123", "--model", "opus"]),
+                Some(dir.path())
+            ),
+            cmd(&["C:/bin/claude.exe", "--model", "opus"])
+        );
+    }
+
+    #[test]
+    fn leaves_other_commands_alone() {
+        let dir = Dir::new("other");
+        for command in [
+            None,
+            cmd(&["pwsh"]),
+            cmd(&["codex", "--resume", "abc"]),
+            cmd(&["claude"]),
+            cmd(&["claude", "--resume"]),
+        ] {
+            assert_eq!(
+                without_missing_resume(command.clone(), Some(dir.path())),
+                command
+            );
+        }
+        // Sin carpeta de proyectos no se sabe: se deja como está.
+        let resume = cmd(&["claude", "--resume", "abc-123"]);
+        assert_eq!(without_missing_resume(resume.clone(), None), resume);
+        assert_eq!(
+            without_missing_resume(resume.clone(), Some(&dir.path().join("no-existe"))),
+            resume
+        );
+    }
+}

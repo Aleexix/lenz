@@ -7,7 +7,7 @@
 //! sale al instante. Dentro, le avisa al daemon de esa sesión (`LENZ_HOOK_ENDPOINT`) con
 //! [`Request::SetAgentState`]. Ver `docs/adr/0004-estado-de-agentes-por-hooks.md`.
 
-use std::{io::Read, time::Duration};
+use std::{io::Read, path::Path, time::Duration};
 
 use lenz_protocol::{
     frame, paths, transport, AgentState, ClientMessage, Request, ServerMessage, SessionId,
@@ -169,9 +169,23 @@ fn state_for(kind: &str, input: &str) -> Option<Option<AgentState>> {
 }
 
 /// `session_id` de Claude Code (la conversación), que llega en el JSON de cada hook.
+///
+/// Solo cuenta si la conversación ya está guardada (`transcript_path` existe): Claude escribe el
+/// archivo con el primer mensaje, y `SessionStart` llega antes. Guardar ese id haría que
+/// "Reanudar" pidiera una conversación inexistente ("No conversation found"). Si el hook no trae
+/// `transcript_path` (versiones viejas), se acepta el id como antes.
 fn conversation_of(input: &str) -> Option<String> {
-    serde_json::from_str::<Value>(input)
-        .ok()?
+    conversation_with(input, |path| Path::new(path).is_file())
+}
+
+fn conversation_with(input: &str, saved: impl Fn(&str) -> bool) -> Option<String> {
+    let value = serde_json::from_str::<Value>(input).ok()?;
+    if let Some(transcript) = value.get("transcript_path").and_then(Value::as_str) {
+        if !saved(transcript) {
+            return None;
+        }
+    }
+    value
         .get("session_id")?
         .as_str()
         .filter(|id| !id.is_empty())
@@ -205,6 +219,16 @@ mod tests {
         );
         assert_eq!(conversation_of(r#"{"session_id":""}"#), None);
         assert_eq!(conversation_of("no es json"), None);
+    }
+
+    #[test]
+    fn ignores_a_conversation_that_was_never_saved() {
+        let input = r#"{"session_id":"abc-123","transcript_path":"C:/x/abc-123.jsonl"}"#;
+        assert_eq!(conversation_with(input, |_| false), None);
+        assert_eq!(
+            conversation_with(input, |p| p == "C:/x/abc-123.jsonl").as_deref(),
+            Some("abc-123")
+        );
     }
 
     #[test]

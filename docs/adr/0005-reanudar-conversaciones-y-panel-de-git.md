@@ -38,3 +38,4 @@ Dos pedidos del usuario para la vista Terminal, elegidos entre maquetas (opción
 - Una pestaña de shell donde se usó Claude vuelve, tras reiniciar el daemon, como dormida con su última conversación.
 - La sugerencia de mensaje gasta una llamada corta del plan de Claude del usuario cada vez que se pide.
 - Las notificaciones de Windows no tienen botones: clicarlas trae Lenz al frente (lo que haga el sistema).
+- Claude escribe la conversación con el primer mensaje, pero `SessionStart` llega antes. Por eso el hook solo informa el `session_id` si su `transcript_path` ya existe. Y si aun así llega un `claude --resume <id>` sin archivo (de terminales guardadas antes de este filtro), el daemon lo abre sin `--resume` (`resume.rs`) en vez de fallar con "No conversation found".

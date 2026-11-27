@@ -28,7 +28,7 @@ use tokio::{
 
 use crate::{
     agent_detect::AgentDetector,
-    files, notes,
+    files, notes, resume,
     session::{CreateSpec, Session, SessionManager, SessionOutput},
     storage::Storage,
     usage::UsageReader,
@@ -320,6 +320,9 @@ fn handle_request(
             cols,
             rows,
         } => {
+            // `claude --resume` de una conversación que nunca se guardó: abre Claude de cero.
+            let command =
+                resume::without_missing_resume(command, resume::projects_dir().as_deref());
             match daemon.sessions.create(CreateSpec {
                 cwd,
                 command,
