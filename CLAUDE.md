@@ -50,6 +50,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Colores, fuentes, tokens de diseño                         | `apps/desktop/src/styles.css` (`@theme`)                              |
 | Logos y assets de marca (fuente original)                  | `lenz-brand/` (no se edita; se copia desde aquí)                      |
 | CI y releases                                              | `.github/workflows/`                                                  |
+| Actualizador de la app (aviso, Ajustes › Acerca de)        | `src/app/AppUpdateNotice.tsx`, `src/stores/update-store.ts`           |
 | Decisiones de arquitectura                                 | `docs/adr/NNNN-titulo.md`                                             |
 | Ideas próximas por validar                                 | `IDEAS.md` (se agregan ahí cuando el usuario las propone)             |
 
@@ -130,6 +131,22 @@ Todavía no hay piezas propias (el océano del inicio es un componente vendoriza
 - `pnpm-lock.yaml`, `Cargo.lock`: solo cambian con el gestor de paquetes.
 
 ---
+
+## Publicar una versión
+
+El código es privado; los instaladores salen públicos en **`Aleexix/lenz-releases`**. Ese repo también tiene la página de descarga en GitHub Pages: https://aleexix.github.io/lenz-releases. Detalle en `ARQUITECTURA.md` §15.
+
+1. Sube `version` en `apps/desktop/src-tauri/tauri.conf.json` (y en `apps/desktop/package.json`) y haz commit.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`. El tag tiene que ser igual a la versión: si no, el workflow falla.
+3. `release.yml` compila Windows (NSIS) y macOS (dmg universal), sube a `lenz-releases` los instaladores, `Lenz-windows.exe`, `Lenz-macos.dmg` y `latest.json`, y publica el release cuando terminan las dos plataformas.
+4. Las apps instaladas ven la versión nueva al abrir y avisan arriba ("Actualizar y reiniciar"). En `pnpm dev` no se busca nada.
+
+Lo que usa el workflow (secrets de `Aleexix/lenz`; no se ven ni se necesitan en local):
+
+- `RELEASES_TOKEN`: token fine-grained `lenz-releases-ci`, solo con **Contents: read and write** sobre `lenz-releases`. **Vence en noviembre de 2027**; al vencer, los releases fallan hasta renovarlo.
+- `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: llave con la que se firman las actualizaciones. La pública está en `tauri.conf.json` (`plugins.updater.pubkey`). La privada la tiene el dueño del repo en `~/.tauri/lenz.key`, con respaldo. **No se cambia**: con otra llave, las apps ya instaladas rechazan las actualizaciones y hay que reinstalar a mano.
+
+Los instaladores no tienen certificados de pago: Windows muestra SmartScreen y macOS pide "Abrir de todas formas" la primera vez (lo explica la página de descarga).
 
 ## Cómo funciona el daemon en desarrollo
 
