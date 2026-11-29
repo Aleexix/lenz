@@ -39,5 +39,16 @@
       "signingIdentity": "-",
       "minimumSystemVersion": "12.0"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFQzY5RUI1REFCOTM3MzcKUldRM043bmF0WjdHUGcvd0xhQzBTbkRkT3MzWDZONlVYU05OT3J0VnBMZ1RXTUVPUDEycnhoaXEK",
+      "endpoints": [
+        "https://github.com/Aleexix/lenz-releases/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -8,6 +8,8 @@ import {
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check as checkUpdate } from "@tauri-apps/plugin-updater";
 import { decodeTerminalEvent, type TerminalEvent } from "@/terminal/terminal-events";
 
 /**
@@ -422,3 +424,33 @@ export const searchNotes = (vault: string, query: string, limit = 60) =>
 
 /** Muestra un archivo o carpeta en el Explorador de Windows o el Finder, ya seleccionado. */
 export const revealPath = (path: string) => invoke<void>("reveal_path", { path });
+
+/** Versión nueva de Lenz publicada en `lenz-releases` (firmada; el plugin verifica la firma). */
+export type AppUpdate = {
+  version: string;
+  /** Descarga e instala. `progress` va de 0 a 1, o `null` si no se sabe el tamaño. */
+  install: (onProgress: (progress: number | null) => void) => Promise<void>;
+};
+
+/** `null` si ya es la última versión. */
+export async function checkAppUpdate(): Promise<AppUpdate | null> {
+  const update = await checkUpdate();
+  if (!update) return null;
+  return {
+    version: update.version,
+    install: (onProgress) => {
+      let total: number | null = null;
+      let done = 0;
+      return update.downloadAndInstall((event) => {
+        if (event.event === "Started") total = event.data.contentLength ?? null;
+        if (event.event === "Progress") {
+          done += event.data.chunkLength;
+          onProgress(total ? Math.min(1, done / total) : null);
+        }
+      });
+    },
+  };
+}
+
+/** Reinicia la app (después de instalar una actualización en macOS; en Windows el instalador la cierra). */
+export const relaunchApp = () => relaunch();

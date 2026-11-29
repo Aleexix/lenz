@@ -12,6 +12,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        // Actualizaciones firmadas desde los releases de `lenz-releases` (ARQUITECTURA.md §15).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             app.manage(DaemonClient::new(app.handle().clone()));
             let handle = app.handle().clone();

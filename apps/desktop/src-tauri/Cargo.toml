@@ -18,7 +18,11 @@ tauri-build = { version = "2", features = [] }
 lenz-protocol.workspace = true
 tauri = { version = "2", features = [] }
 serde.workspace = true
+# `generate_context!` lo necesita cuando tauri.conf.json trae configuración de plugins.
+serde_json.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "io-util"] }
 tracing.workspace = true
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"

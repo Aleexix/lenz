@@ -16,6 +16,7 @@ describe("ajustes", () => {
       lastView: "canvas",
       notify: false,
       sound: true,
+      checkUpdates: false,
       theme: "custom-a",
       mode: "system",
       accent: "#123456",

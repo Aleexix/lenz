@@ -13,6 +13,7 @@ import {
 import { diagnostics } from "@/settings/diagnostics";
 import { usePerfStore } from "@/stores/perf-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { useUpdateStore } from "@/stores/update-store";
 import { SettingRow, Toggle } from "../SettingsControls";
 
 /** Acerca de: versiones de la app y del daemon, diagnóstico, datos y actualizaciones. */
@@ -24,6 +25,18 @@ export function AboutSection() {
   const [daemon, setDaemon] = useState<DaemonInfo | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const perfOpen = usePerfStore((s) => s.open);
+  const checkUpdates = useSettingsStore((s) => s.settings.checkUpdates);
+  const update = useUpdateStore();
+  const updateText =
+    update.status === "checking"
+      ? a.checking
+      : update.status === "current"
+        ? a.current
+        : update.status === "available" && update.version
+          ? a.available(update.version)
+          : update.status === "error"
+            ? a.checkFailed
+            : null;
 
   useEffect(() => {
     if (!backend) return;
@@ -118,19 +131,45 @@ export function AboutSection() {
       </div>
 
       <div className="flex flex-col">
-        <div className="flex items-center gap-2 font-medium text-sm">
-          {a.updates}
-          <span className="rounded-md border border-electric-400/30 bg-electric-400/10 px-1.5 py-px font-mono text-caption text-electric-400">
-            {a.soon}
+        <div className="font-medium text-sm">{a.updates}</div>
+        <SettingRow
+          label={a.checkUpdates}
+          description={app && !app.dev ? a.updatesHint : a.updatesDev}
+        >
+          <span className="flex items-center gap-3">
+            {updateText && (
+              <span
+                role="status"
+                className={`text-small ${update.status === "error" ? "text-err" : update.status === "available" ? "text-electric-400" : "text-ice/60"}`}
+              >
+                {updateText}
+              </span>
+            )}
+            {update.status === "available" || update.status === "installing" ? (
+              <Button
+                variant="ghost"
+                disabled={update.status === "installing"}
+                onClick={() => void update.install()}
+              >
+                {update.status === "installing" ? a.installing : a.install}
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                disabled={!app || app.dev || update.status === "checking"}
+                onClick={() => void update.check()}
+              >
+                {a.checkUpdates}
+              </Button>
+            )}
           </span>
-        </div>
-        <SettingRow label={a.checkUpdates} description={a.updatesHint}>
-          <Button variant="ghost" disabled>
-            {a.checkUpdates}
-          </Button>
         </SettingRow>
-        <SettingRow label={a.autoUpdate} description={a.autoUpdateHint}>
-          <Toggle checked={false} onChange={() => {}} label={a.autoUpdate} disabled />
+        <SettingRow label={a.autoCheck} description={a.autoCheckHint}>
+          <Toggle
+            checked={checkUpdates}
+            onChange={(on) => useSettingsStore.getState().update({ checkUpdates: on })}
+            label={a.autoCheck}
+          />
         </SettingRow>
       </div>
     </section>

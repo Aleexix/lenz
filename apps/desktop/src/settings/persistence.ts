@@ -37,6 +37,8 @@ export type AppSettings = {
   notify: boolean;
   /** Tono corto al terminar una tarea o cuando un agente queda listo. */
   sound: boolean;
+  /** Buscar una versión nueva de Lenz al abrir (solo en la app instalada, no en desarrollo). */
+  checkUpdates: boolean;
   /** Id del tema (de Lenz o importado). */
   theme: string;
   mode: ThemeMode;
@@ -177,6 +179,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lastView: "terminal",
   notify: true,
   sound: false,
+  checkUpdates: true,
   theme: DEFAULT_THEME,
   mode: "dark",
   accent: "electric",
@@ -263,6 +266,7 @@ export function parseSettings(document: string): AppSettings {
     lastView: pick(data.lastView, MAIN_VIEWS, d.lastView),
     notify: bool(data.notify, d.notify),
     sound: bool(data.sound, d.sound),
+    checkUpdates: bool(data.checkUpdates, d.checkUpdates),
     theme: typeof data.theme === "string" ? data.theme : d.theme,
     mode: pick(data.mode, ["dark", "light", "system"], d.mode),
     accent:

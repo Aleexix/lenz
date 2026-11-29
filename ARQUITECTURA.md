@@ -410,10 +410,13 @@ En cada PR, matriz con `windows-latest` y `macos-latest`: lint, tests y build de
 
 ### 15.2 Releases (`release.yml`)
 
-Al hacer push de un tag `v*`, **tauri-action** compila en runners de GitHub y publica un borrador en GitHub Releases:
+Al hacer push de un tag `v*` (igual a la versión de `tauri.conf.json`), **tauri-action** compila en runners de GitHub y publica en el repo **público** `Aleexix/lenz-releases` (el código sigue privado), con el secret `RELEASES_TOKEN`:
 
-- Windows: `.msi` / `.exe` (NSIS)
-- macOS: `.dmg` (universal: Apple Silicon + Intel)
+- Windows: `.exe` (NSIS), también como `Lenz-windows.exe`
+- macOS: `.dmg` (universal: Apple Silicon + Intel), también como `Lenz-macos.dmg`
+- `latest.json` y las firmas para el actualizador (`tauri.updater.conf.json`)
+
+El release se publica cuando terminan las dos plataformas. La página de descarga es GitHub Pages de ese repo: https://aleexix.github.io/lenz-releases. La app busca versiones nuevas al abrir (`src/app/AppUpdateNotice.tsx`, `src/stores/update-store.ts`); nunca instala sin que el usuario lo pida.
 
 **No se necesita una Mac para compilar:** el runner `macos-latest` lo hace.
 

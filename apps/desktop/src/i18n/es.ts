@@ -17,6 +17,16 @@ export const es = {
       applyNow: "Aplicar y reabrir después",
       later: "Más tarde",
     },
+    appUpdate: {
+      available: (version: string) =>
+        `Lenz ${version} está disponible. Las terminales siguen abiertas al actualizar.`,
+      installing: (percent: number | null) =>
+        percent === null
+          ? "Descargando la actualización…"
+          : `Descargando la actualización… ${percent} %`,
+      install: "Actualizar y reiniciar",
+      later: "Más tarde",
+    },
   },
 
   window: {
@@ -1127,12 +1137,19 @@ export const es = {
       perfMeterHint:
         "Muestra abajo a la izquierda los cuadros por segundo, las tareas que traban la app y la memoria. Déjalo abierto mientras usas la terminal o el lienzo.",
       updates: "Actualizaciones",
-      soon: "próximamente",
       checkUpdates: "Buscar actualizaciones",
       updatesHint:
-        "Llegan con los releases firmados. Por ahora, descarga la versión nueva desde GitHub.",
-      autoUpdate: "Actualizar automáticamente",
-      autoUpdateHint: "Se instalará al cerrar Lenz. Las terminales del daemon no se tocan.",
+        "Las versiones nuevas vienen firmadas; Lenz comprueba la firma antes de instalar.",
+      updatesDev: "En la versión de desarrollo no hay actualizaciones: se actualiza con git pull.",
+      checking: "Buscando…",
+      current: "Tienes la última versión",
+      available: (version: string) => `Lenz ${version} está disponible`,
+      checkFailed: "No se pudo buscar. Revisa tu conexión.",
+      install: "Actualizar y reiniciar",
+      installing: "Instalando…",
+      autoCheck: "Buscar actualizaciones al abrir",
+      autoCheckHint:
+        "Si hay una versión nueva, Lenz te avisa arriba. Nunca se instala sin que lo pidas.",
     },
   },
 };

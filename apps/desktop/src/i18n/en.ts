@@ -16,6 +16,14 @@ export const en: Messages = {
       applyNow: "Apply and reopen later",
       later: "Later",
     },
+    appUpdate: {
+      available: (version) =>
+        `Lenz ${version} is available. Your terminals stay open while it updates.`,
+      installing: (percent) =>
+        percent === null ? "Downloading the update…" : `Downloading the update… ${percent}%`,
+      install: "Update and restart",
+      later: "Later",
+    },
   },
 
   window: {
@@ -1110,12 +1118,18 @@ export const en: Messages = {
       perfMeterHint:
         "Shows frames per second, tasks that freeze the app and memory in the bottom-left corner. Keep it open while you use the terminal or the canvas.",
       updates: "Updates",
-      soon: "coming soon",
       checkUpdates: "Check for updates",
-      updatesHint:
-        "They arrive with signed releases. For now, download the new version from GitHub.",
-      autoUpdate: "Update automatically",
-      autoUpdateHint: "It will install when you close Lenz. The daemon's terminals aren't touched.",
+      updatesHint: "New versions are signed; Lenz checks the signature before installing.",
+      updatesDev: "The development build doesn't update itself: use git pull.",
+      checking: "Checking…",
+      current: "You have the latest version",
+      available: (version) => `Lenz ${version} is available`,
+      checkFailed: "Couldn't check. Check your connection.",
+      install: "Update and restart",
+      installing: "Installing…",
+      autoCheck: "Check for updates on startup",
+      autoCheckHint:
+        "If there's a new version, Lenz lets you know at the top. It never installs unless you ask.",
     },
   },
 };
