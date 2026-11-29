@@ -17,6 +17,7 @@ import {
   watchNotes,
   writeFile,
 } from "@/lib/ipc";
+import { setFrontmatterProperty } from "@/notes/frontmatter";
 import { LinkResolver, rewriteLinks } from "@/notes/note-links";
 import {
   absolutePath,
@@ -25,6 +26,7 @@ import {
   joinRelative,
   nameOf,
   noteFileName,
+  noteTitle,
   parentOf,
   replacePrefix,
   uniqueName,
@@ -72,12 +74,18 @@ type NotesState = {
   targetDir: string;
   /** Enlaces que salen de cada nota (los lee el daemon): para los entrantes y al renombrar. */
   links: Record<string, NoteLink[]>;
+  /** Categoría de cada nota (`categoria:` en su frontmatter), solo las que tienen. */
+  categories: Record<string, string>;
+  /** Cuadrante del grafo de cada nota (`zona:` en su frontmatter), solo las que tienen. */
+  zones: Record<string, string>;
   /** Resuelve `[[enlaces]]` contra las notas de la bóveda (se rehace cuando cambia el árbol). */
   resolver: LinkResolver;
   /** El buscador rápido (Mod+O) está abierto. */
   quickOpen: boolean;
   /** El grafo de la bóveda (Mod+G) tapa la nota. */
   graphOpen: boolean;
+  /** El grafo tiene su pestaña abierta (aunque se esté viendo una nota). */
+  graphTab: boolean;
   /** Cambia cada vez que se pide mostrar una nota en el árbol (para llevarla a la vista). */
   revealed: { path: string; at: number } | null;
 
@@ -85,7 +93,8 @@ type NotesState = {
   load: () => Promise<void>;
   refresh: () => Promise<void>;
   /** Vuelve a leer los enlaces de esas notas (o de todas). */
-  refreshLinks: (paths?: string[]) => Promise<void>;
+  /** Relee los enlaces (de todas, o de `paths`). Devuelve `true` si alguna pedida ya no existe. */
+  refreshLinks: (paths?: string[]) => Promise<boolean>;
   chooseVault: () => Promise<void>;
   /** Crea una carpeta «Notas» nueva dentro de la que se elija y la usa como bóveda. */
   createVault: () => Promise<void>;
@@ -99,6 +108,8 @@ type NotesState = {
   setActive: (path: string) => void;
   editText: (path: string, text: string) => void;
   save: (path: string) => Promise<void>;
+  /** Escribe `zona: <nombre>` en el frontmatter de la nota, o la quita con `null`. */
+  setNoteZone: (path: string, zone: string | null) => Promise<void>;
   /** Mira si la nota cambió en disco y la recarga (o avisa, si tiene cambios sin guardar). */
   checkDisk: (path: string) => Promise<void>;
   /** `true` usa lo del disco; `false` se queda con lo editado (y lo guarda). */
@@ -121,7 +132,10 @@ type NotesState = {
   /** Abre la nota con ese nombre, o la crea en la carpeta de las notas nuevas. */
   openOrCreate: (title: string) => Promise<void>;
   setQuickOpen: (open: boolean) => void;
+  /** Abre la pestaña del grafo y la muestra (`true`), o vuelve a la nota sin cerrarla (`false`). */
   setGraphOpen: (open: boolean) => void;
+  /** Cierra la pestaña del grafo. */
+  closeGraph: () => void;
 };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -178,6 +192,22 @@ export const useNotesStore = create<NotesState>((set, get) => {
   const fail = (error: unknown) => showToast(t().notes.failed(message(error)));
 
   /** El árbol y, con él, el resolvedor de enlaces. */
+  /** Guarda en los ajustes si la pestaña del grafo está abierta (para volver así al abrir). */
+  const rememberGraphTab = (tab: boolean) => {
+    const { settings, update } = useSettingsStore.getState();
+    if (settings.notesGraph.tab !== tab) update({ notesGraph: { ...settings.notesGraph, tab } });
+  };
+
+  /** Relee el árbol un rato después, una sola vez aunque lleguen muchos avisos seguidos. */
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  const laterRefresh = () => {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void get().refresh();
+    }, 1500);
+  };
+
   const setEntries = (entries: NoteEntry[] | null) =>
     set({ entries, resolver: new LinkResolver(notePaths(entries)) });
 
@@ -195,6 +225,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
   };
 
   /** Las fijadas siguen a las notas que se mueven y se van con las que se borran. */
+  /** Al renombrar o borrar: las fijadas del árbol y las notas soltadas en el grafo siguen. */
   const updatePinned = (map: (path: string) => string | null) => {
     const { settings, update } = useSettingsStore.getState();
     const next = settings.notesPinned.map(map).filter((p): p is string => p !== null);
@@ -203,6 +234,15 @@ export const useNotesStore = create<NotesState>((set, get) => {
       next.length !== settings.notesPinned.length
     )
       update({ notesPinned: next });
+    const graph = settings.notesGraph;
+    const pins: Record<string, [number, number]> = {};
+    let changed = false;
+    for (const [path, at] of Object.entries(graph.pins)) {
+      const moved = map(path);
+      if (moved !== path) changed = true;
+      if (moved !== null) pins[moved] = at;
+    }
+    if (changed) update({ notesGraph: { ...graph, pins } });
   };
 
   const read = async (path: string) => {
@@ -277,6 +317,8 @@ export const useNotesStore = create<NotesState>((set, get) => {
       targetDir: move(s.targetDir),
       expanded: Object.fromEntries(Object.entries(s.expanded).map(([k, v]) => [move(k), v])),
       links: Object.fromEntries(Object.entries(s.links).map(([k, v]) => [move(k), v])),
+      categories: Object.fromEntries(Object.entries(s.categories).map(([k, v]) => [move(k), v])),
+      zones: Object.fromEntries(Object.entries(s.zones).map(([k, v]) => [move(k), v])),
     }));
     setEntries(get().entries?.map((e) => ({ ...e, path: move(e.path) })) ?? null);
     updatePinned(move);
@@ -284,6 +326,8 @@ export const useNotesStore = create<NotesState>((set, get) => {
 
     let links = 0;
     let changedNotes = 0;
+    /** Notas que debían cambiar sus enlaces y no se pudo (cambiaron en disco o falló al guardar). */
+    const skipped: string[] = [];
     for (const source of sources) {
       const now = move(source);
       const open = find(now);
@@ -301,14 +345,19 @@ export const useNotesStore = create<NotesState>((set, get) => {
         const result = rewriteLinks(file.text, source, now, before, after, move);
         if (!result.changed) continue;
         const saved = await writeFile(abs(now), result.text, file.modified);
-        if (saved.kind === "conflict") continue;
+        if (saved.kind === "conflict") {
+          skipped.push(now);
+          continue;
+        }
         links += result.changed;
         changedNotes += 1;
       } catch {
-        // Esa nota se queda con el enlace viejo; las demás siguen.
+        // Esa nota se queda con el enlace viejo; las demás siguen (y se avisa al final).
+        skipped.push(now);
       }
     }
-    if (links > 0) showToast(t().notes.linksUpdated(links, changedNotes));
+    if (skipped.length > 0) showToast(t().notes.linksSkipped(skipped.map(noteTitle)));
+    else if (links > 0) showToast(t().notes.linksUpdated(links, changedNotes));
     await get().refresh();
     void get().refreshLinks([...new Set([...sources.map(move), ...[...affected].map(move)])]);
     return true;
@@ -324,9 +373,12 @@ export const useNotesStore = create<NotesState>((set, get) => {
     renaming: null,
     targetDir: "",
     links: {},
+    categories: {},
+    zones: {},
     resolver: new LinkResolver([]),
     quickOpen: false,
     graphOpen: false,
+    graphTab: false,
     revealed: null,
 
     load: async () => {
@@ -352,6 +404,8 @@ export const useNotesStore = create<NotesState>((set, get) => {
         renaming: null,
         targetDir: "",
         links: {},
+        categories: {},
+        zones: {},
       });
       setEntries(null);
       if (!vault) {
@@ -364,10 +418,12 @@ export const useNotesStore = create<NotesState>((set, get) => {
       const known = new Set(takenPaths());
       const tabs = notesTabs.filter((p) => known.has(p));
       const active = notesActive && tabs.includes(notesActive) ? notesActive : (tabs[0] ?? null);
+      const graph = useSettingsStore.getState().settings.notesGraph;
       set((s) => ({
         notes: tabs.map(blankNote),
         active,
         expanded: active ? parentsOpen(active, s.expanded) : s.expanded,
+        graphTab: graph.tab && (graph.vault === null || graph.vault === vault),
       }));
       await Promise.all(tabs.map(read));
     },
@@ -392,19 +448,34 @@ export const useNotesStore = create<NotesState>((set, get) => {
 
     refreshLinks: async (paths) => {
       const vault = get().vault;
-      if (!vault || !hasBackend()) return;
+      if (!vault || !hasBackend()) return false;
       try {
         const found = await noteLinks(vault, paths ?? null);
-        if (get().vault !== vault) return;
+        if (get().vault !== vault) return false;
+        const gone = (paths?.length ?? 0) > found.length;
         set((s) => {
           const links = paths ? { ...s.links } : {};
+          const categories = paths ? { ...s.categories } : {};
+          const zones = paths ? { ...s.zones } : {};
           // Las pedidas que no vinieron ya no existen.
-          for (const path of paths ?? []) delete links[path];
-          for (const note of found) links[note.path] = note.links;
-          return { links };
+          for (const path of paths ?? []) {
+            delete links[path];
+            delete categories[path];
+            delete zones[path];
+          }
+          for (const note of found) {
+            links[note.path] = note.links;
+            const category = note.category?.trim();
+            if (category) categories[note.path] = category;
+            const zone = note.zone?.trim();
+            if (zone) zones[note.path] = zone;
+          }
+          return { links, categories, zones };
         });
+        return gone;
       } catch {
         // Sin enlaces entrantes hasta el próximo aviso; no es grave.
+        return false;
       }
     },
 
@@ -501,7 +572,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
         cancelAutosave(leaving.id);
         void get().save(leaving.path);
       }
-      set({ active: path, targetDir: parentOf(path) });
+      set({ active: path, targetDir: parentOf(path), graphOpen: false });
       remember();
     },
 
@@ -509,6 +580,38 @@ export const useNotesStore = create<NotesState>((set, get) => {
       set((s) => ({ notes: patch(s.notes, path, { text }) }));
       const note = find(path);
       if (note && isDirty(note) && !note.conflict && !note.missing) schedule(note);
+    },
+
+    setNoteZone: async (path, zone) => {
+      const write = (text: string) => setFrontmatterProperty(text, "zona", zone, ["zone"]);
+      try {
+        const open = find(path);
+        if (open && open.text !== null) {
+          // Abierta: se cambia en el editor (sigue el deshacer) y se guarda ya.
+          const next = write(open.text);
+          if (next !== open.text) {
+            get().editText(path, next);
+            await get().save(path);
+          }
+        } else {
+          const file = await readFile(abs(path));
+          if (file.text === null) return;
+          const next = write(file.text);
+          if (next !== file.text) {
+            const saved = await writeFile(abs(path), next, file.modified);
+            if (saved.kind === "conflict") return;
+          }
+        }
+        // Se ve ya, sin esperar el aviso del daemon.
+        set((s) => {
+          const zones = { ...s.zones };
+          if (zone) zones[path] = zone;
+          else delete zones[path];
+          return { zones };
+        });
+      } catch {
+        // La nota queda sin la etiqueta; el grafo la sigue mostrando en su lugar.
+      }
     },
 
     save: async (path) => {
@@ -623,9 +726,20 @@ export const useNotesStore = create<NotesState>((set, get) => {
     },
 
     changed: (paths) => {
-      void get().refresh();
+      // Si solo cambió el contenido de notas que ya estaban (lo más común: el guardado
+      // automático mientras se escribe), no hace falta recorrer toda la bóveda: alcanza con
+      // releer sus enlaces. Si alguna es nueva o se borró, sí se relee el árbol.
+      const known = new Set((get().entries ?? []).filter((e) => !e.isDir).map((e) => e.path));
+      const onlyEdits = paths.length > 0 && paths.every((p) => known.has(p));
       const notes = paths.filter((p) => /\.md$/i.test(p));
-      if (notes.length) void get().refreshLinks(notes);
+      if (!onlyEdits) void get().refresh();
+      else if (useSettingsStore.getState().settings.notesSort === "modified") laterRefresh();
+      if (notes.length)
+        void get()
+          .refreshLinks(notes)
+          .then((gone) => {
+            if (gone && onlyEdits) void get().refresh();
+          });
       const touched = new Set(paths);
       for (const note of get().notes) {
         if (touched.has(note.path) || note.missing) void get().checkDisk(note.path);
@@ -732,6 +846,10 @@ export const useNotesStore = create<NotesState>((set, get) => {
           active: stillOpen ? s.active : (notes[0]?.path ?? null),
           targetDir: isInside(s.targetDir, path) ? parentOf(path) : s.targetDir,
           links: Object.fromEntries(Object.entries(s.links).filter(([k]) => !isInside(k, path))),
+          categories: Object.fromEntries(
+            Object.entries(s.categories).filter(([k]) => !isInside(k, path)),
+          ),
+          zones: Object.fromEntries(Object.entries(s.zones).filter(([k]) => !isInside(k, path))),
         };
       });
       updatePinned((p) => (isInside(p, path) ? null : p));
@@ -782,7 +900,14 @@ export const useNotesStore = create<NotesState>((set, get) => {
 
     setQuickOpen: (quickOpen) => set({ quickOpen }),
 
-    setGraphOpen: (graphOpen) => set({ graphOpen }),
+    setGraphOpen: (open) => {
+      set(open ? { graphOpen: true, graphTab: true } : { graphOpen: false });
+      if (open) rememberGraphTab(true);
+    },
+    closeGraph: () => {
+      set({ graphOpen: false, graphTab: false });
+      rememberGraphTab(false);
+    },
   };
 });
 

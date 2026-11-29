@@ -11,7 +11,7 @@ export type GraphNode = {
   /** Ruta de la nota, o `?nombre` para una que se enlaza pero todavía no existe. */
   id: string;
   label: string;
-  /** Primera carpeta de la ruta (`""` en la raíz): da el color. */
+  /** Categoría de la nota (`categoria:` en su frontmatter; `""` si no tiene): da el color. */
   group: string;
   /** Enlaces que tiene, entrantes y salientes, sin repetir. */
   degree: number;
@@ -33,11 +33,10 @@ export type GraphOptions = {
   orphans?: boolean;
   /** Notas enlazadas que todavía no existen. */
   ghosts?: boolean;
-};
-
-const groupOf = (path: string) => {
-  const slash = path.indexOf("/");
-  return slash < 0 ? "" : path.slice(0, slash);
+  /** Categoría de cada nota (ruta → `categoria:` del frontmatter). */
+  categories?: Record<string, string>;
+  /** Solo estas notas y las que se enlazan con ellas (p. ej. las de una zona del grafo). */
+  only?: string[] | null;
 };
 
 export function buildGraph(
@@ -45,7 +44,23 @@ export function buildGraph(
   resolver: LinkResolver,
   options: GraphOptions = {},
 ): Graph {
-  const { focus = null, depth = 1, orphans = true, ghosts = false } = options;
+  const {
+    focus = null,
+    depth = 1,
+    orphans = true,
+    ghosts = false,
+    categories = {},
+    only = null,
+  } = options;
+  // Sin distinguir mayúsculas: «Ideas» e «ideas» son la misma; se muestra la primera que aparece.
+  const spelled = new Map<string, string>();
+  const groupOf = (id: string) => {
+    const raw = categories[id]?.trim();
+    if (!raw) return "";
+    const key = raw.toLowerCase();
+    if (!spelled.has(key)) spelled.set(key, raw);
+    return spelled.get(key) ?? raw;
+  };
   const neighbors = new Map<string, Set<string>>();
   const neighborsOf = (id: string) => {
     const known = neighbors.get(id);
@@ -89,6 +104,12 @@ export function buildGraph(
           }
       frontier = next;
     }
+    ids = [...seen];
+  } else if (only) {
+    // Las notas pedidas (las que existen) y sus vecinas directas.
+    const seen = new Set(only.filter((id) => resolver.has(id)));
+    for (const id of [...seen])
+      for (const n of neighbors.get(id) ?? []) if (ghosts || !n.startsWith("?")) seen.add(n);
     ids = [...seen];
   } else {
     ids = [...resolver.notes];

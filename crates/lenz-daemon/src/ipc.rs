@@ -528,6 +528,7 @@ fn handle_request(
         | Request::SavePastedImage { .. }
         | Request::ListNotes { .. }
         | Request::NoteLinks { .. }
+        | Request::SearchNotes { .. }
         | Request::CreateEntry { .. }
         | Request::RenameEntry { .. }
         | Request::TrashEntry { .. }) => file_request(request),
@@ -553,6 +554,7 @@ fn is_file_request(request: &Request) -> bool {
             | Request::SavePastedImage { .. }
             | Request::ListNotes { .. }
             | Request::NoteLinks { .. }
+            | Request::SearchNotes { .. }
             | Request::CreateEntry { .. }
             | Request::RenameEntry { .. }
             | Request::TrashEntry { .. }
@@ -596,6 +598,13 @@ fn file_request(request: Request) -> Response {
         Request::ListNotes { vault } => notes::list(&vault).map(Response::Notes),
         Request::NoteLinks { vault, paths } => {
             notes::links(&vault, paths.as_deref()).map(Response::NoteLinks)
+        }
+        Request::SearchNotes {
+            vault,
+            query,
+            limit,
+        } => {
+            notes::search(&vault, &query, limit.unwrap_or(100) as usize).map(Response::NoteMatches)
         }
         Request::CreateEntry { path, dir } => {
             files::create_entry(&path, dir).map(|()| Response::Ok)

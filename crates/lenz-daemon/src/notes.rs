@@ -17,7 +17,7 @@ use std::{
 };
 
 use anyhow::Context;
-use lenz_protocol::{Event, NoteEntry, NoteLink, NoteLinks};
+use lenz_protocol::{Event, NoteEntry, NoteLink, NoteLinks, NoteMatch};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use tokio::sync::{broadcast, mpsc};
 
@@ -170,15 +170,150 @@ pub fn links(vault: &str, paths: Option<&[String]>) -> anyhow::Result<Vec<NoteLi
                 return Some(NoteLinks {
                     path,
                     links: Vec::new(),
+                    category: None,
+                    zone: None,
                 });
             }
             let bytes = fs::read(&file).ok()?;
+            let text = String::from_utf8_lossy(&bytes);
             Some(NoteLinks {
-                links: parse_links(&String::from_utf8_lossy(&bytes)),
+                links: parse_links(&text),
+                category: parse_category(&text),
+                zone: parse_zone(&text),
                 path,
             })
         })
         .collect())
+}
+
+/// Coincidencias por nota, como mucho (así una nota con la palabra en cada línea no llena todo).
+const MATCHES_PER_NOTE: usize = 3;
+
+/// Busca `query` en el texto de las notas, sin distinguir mayúsculas. Con menos de 2 letras no
+/// busca nada. Lee las notas una por una (las de más de 2 MB no) y corta al llegar a `limit`.
+pub fn search(vault: &str, query: &str, limit: usize) -> anyhow::Result<Vec<NoteMatch>> {
+    let needle = query.trim().to_lowercase();
+    if needle.chars().count() < 2 {
+        return Ok(Vec::new());
+    }
+    let root = vault_dir(vault)?;
+    let mut out = Vec::new();
+    for entry in list(vault)?.into_iter().filter(|e| !e.is_dir) {
+        let file = entry
+            .path
+            .split('/')
+            .fold(root.clone(), |dir, part| dir.join(part));
+        let Ok(meta) = fs::metadata(&file) else {
+            continue;
+        };
+        if meta.len() > MAX_NOTE_BYTES {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&file) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let mut found = 0;
+        for (index, line) in text.lines().enumerate() {
+            let Some(at) = find_ignoring_case(line, &needle) else {
+                continue;
+            };
+            out.push(NoteMatch {
+                path: entry.path.clone(),
+                line: index as u32 + 1,
+                context: snippet(line, at),
+            });
+            found += 1;
+            if found >= MATCHES_PER_NOTE || out.len() >= limit {
+                break;
+            }
+        }
+        if out.len() >= limit {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// Posición (en caracteres) donde aparece `needle` (ya en minúsculas) dentro de `line`.
+fn find_ignoring_case(line: &str, needle: &str) -> Option<usize> {
+    let lower: Vec<char> = line.chars().flat_map(char::to_lowercase).collect();
+    let wanted: Vec<char> = needle.chars().collect();
+    if wanted.is_empty() || lower.len() < wanted.len() {
+        return None;
+    }
+    // Las mayúsculas que se vuelven más de una letra al pasar a minúsculas son raras: si pasa,
+    // la posición puede correrse un poco, pero solo afecta al recorte del contexto.
+    (0..=lower.len() - wanted.len()).find(|&i| lower[i..i + wanted.len()] == wanted[..])
+}
+
+/// La línea alrededor de la coincidencia, recortada a `CONTEXT_CHARS` con `…` si hace falta.
+fn snippet(line: &str, at: usize) -> String {
+    let chars: Vec<char> = line.trim_end().chars().collect();
+    if chars.len() <= CONTEXT_CHARS {
+        return chars.iter().collect::<String>().trim_start().to_string();
+    }
+    let start = at
+        .saturating_sub(CONTEXT_CHARS / 3)
+        .min(chars.len() - CONTEXT_CHARS);
+    let end = start + CONTEXT_CHARS;
+    let mut out = String::new();
+    if start > 0 {
+        out.push('…');
+    }
+    out.extend(&chars[start..end]);
+    if end < chars.len() {
+        out.push('…');
+    }
+    out.trim_start().to_string()
+}
+
+/// Categoría de la nota: la propiedad `categoria:` (o `categoría:` / `category:`) del frontmatter.
+pub fn parse_category(text: &str) -> Option<String> {
+    frontmatter_value(text, &["categoria", "categoría", "category"])
+}
+
+/// Cuadrante del grafo donde se dejó la nota: la propiedad `zona:` (o `zone:`) del frontmatter.
+pub fn parse_zone(text: &str) -> Option<String> {
+    frontmatter_value(text, &["zona", "zone"])
+}
+
+/// Valor de la primera de `keys` en el frontmatter, el bloque entre `---` al principio del
+/// archivo, como en Obsidian. Las claves no distinguen mayúsculas. Acepta el valor entre comillas
+/// o como lista (`[ideas]`, o `- ideas` en la línea siguiente): vale el primero.
+fn frontmatter_value(text: &str, keys: &[&str]) -> Option<String> {
+    let mut lines = text.trim_start_matches('\u{feff}').lines().peekable();
+    if lines.next()?.trim_end() != "---" {
+        return None;
+    }
+    let clean = |value: &str| {
+        let value = value.trim().trim_start_matches('[').trim_end_matches(']');
+        let value = value.split(',').next().unwrap_or("").trim();
+        let value = value.trim_matches(|c| c == '"' || c == '\'').trim();
+        (!value.is_empty()).then(|| value.to_string())
+    };
+    while let Some(line) = lines.next() {
+        let line = line.trim_end();
+        if line == "---" || line == "..." {
+            return None;
+        }
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let key = key.trim().to_lowercase();
+        if !keys.contains(&key.as_str()) {
+            continue;
+        }
+        if let Some(found) = clean(value) {
+            return Some(found);
+        }
+        // Lista en bloque: `categoria:` y debajo `  - ideas`.
+        return lines
+            .peek()
+            .and_then(|next| next.trim().strip_prefix("- "))
+            .and_then(clean);
+    }
+    None
 }
 
 /// Busca `[[destino]]` y `[texto](destino.md)` fuera de los bloques y trozos de código.
@@ -398,6 +533,83 @@ async fn forward(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_category_from_the_frontmatter() {
+        use super::parse_category;
+        let cat = |text: &str| parse_category(text);
+        assert_eq!(
+            cat("---\ncategoria: Ideas\n---\n# Hola").as_deref(),
+            Some("Ideas")
+        );
+        assert_eq!(
+            cat("---\r\ntitle: x\r\ncategory: \"proyectos\"\r\n---\r\n").as_deref(),
+            Some("proyectos")
+        );
+        assert_eq!(
+            cat("---\ncategoría: [notas, otra]\n---").as_deref(),
+            Some("notas")
+        );
+        assert_eq!(
+            cat("---\ncategoria:\n  - referencias\n---").as_deref(),
+            Some("referencias")
+        );
+        assert_eq!(
+            cat("\u{feff}---\ncategoria: ideas\n---").as_deref(),
+            Some("ideas")
+        );
+        // Fuera del frontmatter no cuenta.
+        assert_eq!(cat("# Nota\ncategoria: ideas"), None);
+        assert_eq!(cat("---\ntitle: x\n---\ncategoria: ideas"), None);
+        assert_eq!(cat("---\ncategoria:   \n---"), None);
+    }
+
+    #[test]
+    fn searches_inside_notes() {
+        let dir = std::env::temp_dir().join(format!("lenz-notes-search-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("ideas")).unwrap();
+        fs::write(
+            dir.join("Inicio.md"),
+            "# Inicio\nHablamos del Daemon hoy.\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("ideas").join("otra.md"),
+            "nada que ver\nEl daemon y el DAEMON\n",
+        )
+        .unwrap();
+        let vault = dir.to_string_lossy().to_string();
+        let found = super::search(&vault, "daemon", 100).unwrap();
+        let mut paths: Vec<_> = found.iter().map(|m| (m.path.as_str(), m.line)).collect();
+        paths.sort();
+        assert_eq!(paths, vec![("Inicio.md", 2), ("ideas/otra.md", 2)]);
+        assert!(super::search(&vault, "d", 100).unwrap().is_empty());
+        assert_eq!(super::search(&vault, "daemon", 1).unwrap().len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trims_long_lines_around_the_match() {
+        let line = format!("{}aguja{}", "x".repeat(300), "y".repeat(300));
+        let at = super::find_ignoring_case(&line, "aguja").unwrap();
+        let cut = super::snippet(&line, at);
+        assert!(cut.starts_with('…') && cut.ends_with('…'));
+        assert!(cut.contains("aguja"));
+        assert_eq!(super::find_ignoring_case("Hola MUNDO", "mundo"), Some(5));
+    }
+
+    #[test]
+    fn reads_the_zone_from_the_frontmatter() {
+        use super::parse_zone;
+        let text = "---\ncategoria: ideas\nzona: \"Laboratorio\"\n---\n# Hola";
+        assert_eq!(parse_zone(text).as_deref(), Some("Laboratorio"));
+        assert_eq!(
+            parse_zone("---\nZone: Ideas\n---").as_deref(),
+            Some("Ideas")
+        );
+        assert_eq!(parse_zone("---\ncategoria: ideas\n---"), None);
+    }
+
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {

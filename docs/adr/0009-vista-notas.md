@@ -31,3 +31,9 @@ El explorador de la vista Terminal se entera de los cambios preguntando cada 2,5
 - Al actualizar a esta versión, un daemon de protocolo 19 se reinicia aunque tenga terminales abiertas: vuelven dormidas (ADR 0008).
 - Una nota que se mueve o renombra desde afuera se ve como borrada: la pestaña avisa y deja cerrarla o guardarla de nuevo.
 - Los enlaces `[[nota]]`, los backlinks y la búsqueda rápida (fase 2) y el grafo (fase 3) se apoyan en esta misma lista y en el mismo evento.
+
+## Ajustes posteriores
+
+- **Buscar en el texto (protocolo 22, `SearchNotes`).** El buscador rápido (Mod+O) muestra, debajo de los nombres, las notas que tienen lo escrito dentro de su texto. Busca el daemon (`notes::search`): sin distinguir mayúsculas, desde 2 letras, hasta 3 coincidencias por nota y 60 en total, salteando las notas de más de 2 MB. Es un pedido nuevo que un daemon viejo no entiende, así que `MIN_DAEMON_PROTOCOL` sube a 22.
+- **Rutas al crear, renombrar o borrar.** El daemon rechaza rutas con `..` y nunca mueve ni manda a la papelera una raíz, una carpeta de primer nivel ni la carpeta del usuario (o una que la contenga). No se limita a la bóveda porque esos mismos pedidos los usan las skills (`~/.claude/skills`).
+- **Avisos de cambios.** Si solo cambió el contenido de notas conocidas (el guardado automático), la UI relee sus enlaces sin volver a listar la bóveda; si alguna es nueva o se borró, sí la relee. Con el orden por fecha, el árbol se refresca una vez, un momento después.

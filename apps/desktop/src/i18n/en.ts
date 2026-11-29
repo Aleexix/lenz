@@ -284,10 +284,16 @@ export const en: Messages = {
     root: "the root",
     linksUpdated: (links: number, notes: number) =>
       `Updated ${links === 1 ? "1 link" : `${links} links`} in ${notes === 1 ? "1 note" : `${notes} notes`}.`,
+    linksSkipped: (notes: string[]) =>
+      notes.length === 1
+        ? `Couldn't update the links in “${notes[0]}”: it changed on disk or couldn't be saved.`
+        : `Couldn't update the links in ${notes.length} notes (${notes.slice(0, 3).join(", ")}${notes.length > 3 ? "…" : ""}): they changed on disk or couldn't be saved.`,
     created: (name: string) => `Note “${name}” created.`,
     createNamed: (name: string) => `Create the note “${name}”`,
     quickOpen: "Open a note",
-    quickOpenHint: "Find a note by name…",
+    quickOpenHint: "Search a note by its name or by what it says…",
+    inText: "In the text",
+    lineNumber: (n: number) => `line ${n}`,
     recent: "Recent",
     graph: {
       open: "Notes graph",
@@ -299,7 +305,21 @@ export const en: Messages = {
       depth: "Hops",
       orphans: "Unlinked",
       ghosts: "Not created",
-      rootGroup: "root",
+      uncategorized: "uncategorized",
+      tab: "Graph",
+      zones: "Zones",
+      zone: (n: number) => `Zone ${n}`,
+      zoneName: (n: number) => `Zone ${n} name`,
+      zoneColor: (n: number) => `Zone ${n} color`,
+      zoneNoColor: "No color",
+      unpinAll: "Release all",
+      zoneFilter: "Show zone",
+      allZones: "All zones",
+      categoryFilter: "Show category",
+      allCategories: "All categories",
+      options: "Graph options",
+      unpinHint:
+        "Drag a note into a zone: it stays there, tagged with it · right-click releases it",
       empty: "No notes to draw yet.",
       ghost: (name: string) => `“${name}” (doesn’t exist yet)`,
       links: (n: number) => (n === 1 ? "1 link" : `${n} links`),
@@ -888,6 +908,13 @@ export const en: Messages = {
       change: "Change…",
       forget: "Remove",
       forgetHint: "Lenz stops using it; the folder and its notes aren't touched.",
+      zones: "Graph zones",
+      zonesHint:
+        "Splits the graph into zones. A note you drop in one stays there and gets `zona:` with its name.",
+      zoneCount: "How many zones",
+      zoneCountHint: "In a grid: 2 and 3 in columns, 4 as 2×2, 6 as 3×2 and 9 as 3×3.",
+      zoneList: "Names and colors",
+      zoneListHint: "Renaming a zone updates the `zona:` tag of its notes.",
     },
     canvas: {
       description: "Performance and visual aids for the infinite canvas.",

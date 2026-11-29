@@ -52,9 +52,11 @@ export function Workspace() {
   // Sin ningún proyecto, en lugar de la Terminal o el Lienzo va la bienvenida, que invita a abrir
   // una carpeta (aunque haya terminales vivas de antes: pasan al primer proyecto que se abra).
   // "Usar una terminal sin proyecto" la oculta hasta que se cierre la app.
+  // Notas no depende de los proyectos (usa su propia bóveda): ahí no va la bienvenida, sino la
+  // pantalla de Notas, que sin bóveda invita a elegir o crear la carpeta de notas.
   const [skipWelcome, setSkipWelcome] = useState(false);
   const noProjects = useSettingsStore((s) => s.loaded && s.settings.projects.length === 0);
-  const welcome = hasBackend() && noProjects && !skipWelcome;
+  const welcome = hasBackend() && noProjects && !skipWelcome && view !== "notes";
 
   const projectName = useSettingsStore(
     (s) => s.settings.projects.find((p) => p.id === s.settings.activeProject)?.name ?? "",

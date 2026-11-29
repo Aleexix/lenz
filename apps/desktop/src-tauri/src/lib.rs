@@ -55,6 +55,7 @@ pub fn run() {
             commands::read_image,
             commands::list_notes,
             commands::note_links,
+            commands::search_notes,
             commands::reveal_path,
             commands::watch_notes,
             commands::create_entry,

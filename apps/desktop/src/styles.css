@@ -86,6 +86,30 @@
   --syn-bracket-3: #3f7f1f;
 }
 
+/* Categorías del grafo de notas (`categoria:` en el frontmatter). Ocho tonos con la misma
+ * luminosidad y poco croma en OKLCH (L 0.74 · C 0.085 en oscuro, L 0.55 · C 0.095 en claro), sin
+ * azules: el azul queda para resaltar al pasar el mouse. */
+:root {
+  --graph-cat-1: #84ba8f;
+  --graph-cat-2: #cba36d;
+  --graph-cat-3: #b39fd9;
+  --graph-cat-4: #db978b;
+  --graph-cat-5: #65bcb7;
+  --graph-cat-6: #aeb070;
+  --graph-cat-7: #d096bc;
+  --graph-cat-8: #66b9cc;
+}
+:root[data-theme="light"] {
+  --graph-cat-1: #458153;
+  --graph-cat-2: #926929;
+  --graph-cat-3: #7a64a1;
+  --graph-cat-4: #a25b50;
+  --graph-cat-5: #00837e;
+  --graph-cat-6: #75762e;
+  --graph-cat-7: #965b83;
+  --graph-cat-8: #0b7f94;
+}
+
 /* Estados en modo claro: los de arriba son para fondo oscuro y sobre blanco no llegan a 4.5:1.
  * La zona de terminal sigue oscura (`.lenz-term`), así que ahí vuelven los de fondo oscuro. */
 :root[data-theme="light"] {

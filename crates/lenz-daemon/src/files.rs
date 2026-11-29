@@ -53,6 +53,38 @@ fn absolute(path: &str) -> anyhow::Result<PathBuf> {
     Ok(path)
 }
 
+/// Ruta para crear, renombrar o borrar: absoluta y sin `..` (nada de "salir" de la carpeta que
+/// la UI cree estar tocando, aunque la ruta venga armada con texto de una nota o un enlace).
+fn entry_path(path: &str) -> anyhow::Result<PathBuf> {
+    let path = absolute(path)?;
+    anyhow::ensure!(
+        !path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir)),
+        "ruta con '..': {}",
+        path.display()
+    );
+    Ok(path)
+}
+
+/// Lo que se mueve o se manda a la papelera nunca es una raíz, una carpeta de primer nivel
+/// (`C:\Windows`, `/Users`) ni la carpeta del usuario o una que la contenga: seguro es un error.
+fn guard_removal(path: &Path) -> anyhow::Result<()> {
+    let depth = path
+        .components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .count();
+    anyhow::ensure!(depth >= 2, "no se puede tocar {}", path.display());
+    if let Some(home) = dirs::home_dir() {
+        anyhow::ensure!(
+            !home.starts_with(path),
+            "no se puede tocar {} (contiene la carpeta del usuario)",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
 fn modified_ms(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
@@ -191,7 +223,7 @@ pub fn modified(path: &str) -> anyhow::Result<Option<i64>> {
 
 /// Crea un archivo vacío o una carpeta. Falla si ya existe algo con ese nombre: nunca pisa.
 pub fn create_entry(path: &str, dir: bool) -> anyhow::Result<()> {
-    let path = absolute(path)?;
+    let path = entry_path(path)?;
     if dir {
         fs::create_dir(&path)
     } else {
@@ -207,8 +239,9 @@ pub fn create_entry(path: &str, dir: bool) -> anyhow::Result<()> {
 /// Renombra o mueve. Falla si el destino ya existe, salvo que sea el mismo archivo con otras
 /// mayúsculas (`nota.md` → `Nota.md` en Windows y macOS, que no las distinguen).
 pub fn rename_entry(from: &str, to: &str) -> anyhow::Result<()> {
-    let from = absolute(from)?;
-    let to = absolute(to)?;
+    let from = entry_path(from)?;
+    let to = entry_path(to)?;
+    guard_removal(&from)?;
     anyhow::ensure!(
         fs::symlink_metadata(&from).is_ok(),
         "{} ya no existe",
@@ -224,13 +257,9 @@ pub fn rename_entry(from: &str, to: &str) -> anyhow::Result<()> {
 
 /// Manda un archivo o carpeta a la papelera del sistema (se puede recuperar desde ahí).
 pub fn trash_entry(path: &str) -> anyhow::Result<()> {
-    let path = absolute(path)?;
-    // Nunca una raíz (`C:\`, `/`): seguro es un error de quien llama.
-    anyhow::ensure!(
-        path.parent().is_some(),
-        "no se puede borrar {}",
-        path.display()
-    );
+    let path = entry_path(path)?;
+    // Nunca una raíz, una carpeta de primer nivel ni la del usuario: seguro es un error.
+    guard_removal(&path)?;
     anyhow::ensure!(
         fs::symlink_metadata(&path).is_ok(),
         "{} ya no existe",
@@ -285,6 +314,26 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn refuses_dangerous_entry_paths() {
+        use super::{entry_path, guard_removal};
+        let base = std::env::temp_dir();
+        let up = base.join("notas").join("..").join("otra.md");
+        assert!(entry_path(&up.to_string_lossy()).is_err());
+        assert!(entry_path("notas/relativa.md").is_err());
+        let ok = base.join("lenz-notas").join("idea.md");
+        assert!(entry_path(&ok.to_string_lossy()).is_ok());
+        // Raíces, carpetas de primer nivel y la del usuario (o una que la contenga): no.
+        let root = std::path::PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" });
+        assert!(guard_removal(&root).is_err());
+        assert!(guard_removal(&root.join("Windows")).is_err());
+        if let Some(home) = dirs::home_dir() {
+            assert!(guard_removal(&home).is_err());
+            assert!(guard_removal(home.parent().unwrap_or(&home)).is_err());
+            assert!(guard_removal(&home.join("Notas").join("idea.md")).is_ok());
+        }
+    }
+
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {

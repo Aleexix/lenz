@@ -19,7 +19,17 @@ describe("grafo: datos", () => {
     expect(graph.edges).toHaveLength(3);
     const inicio = graph.nodes.find((n) => n.id === "Inicio.md");
     expect(inicio?.degree).toBe(2);
-    expect(graph.nodes.find((n) => n.id === "Proyectos/Lenz.md")?.group).toBe("Proyectos");
+    expect(graph.nodes.find((n) => n.id === "Proyectos/Lenz.md")?.group).toBe("");
+  });
+
+  it("la categoría sale del frontmatter, sin distinguir mayúsculas", () => {
+    const graph = buildGraph(LINKS, resolver, {
+      categories: { "Inicio.md": "Ideas", "Ideas.md": "ideas", "Suelta.md": " " },
+    });
+    const group = (id: string) => graph.nodes.find((n) => n.id === id)?.group;
+    expect(group("Inicio.md")).toBe("Ideas");
+    expect(group("Ideas.md")).toBe("Ideas");
+    expect(group("Suelta.md")).toBe("");
   });
 
   it("puede esconder las huérfanas y mostrar las que no existen", () => {
@@ -28,6 +38,12 @@ describe("grafo: datos", () => {
     expect(ids).not.toContain("Suelta.md");
     expect(ids).toContain("?no existe");
     expect(graph.nodes.find((n) => n.ghost)?.label).toBe("No existe");
+  });
+
+  it("con `only`, solo esas notas y sus vecinas", () => {
+    const graph = buildGraph(LINKS, resolver, { only: ["Ideas.md"] });
+    expect(graph.nodes.map((n) => n.id).sort()).toEqual(["Ideas.md", "Inicio.md"]);
+    expect(buildGraph(LINKS, resolver, { only: [] }).nodes).toHaveLength(0);
   });
 
   it("el grafo local llega solo hasta la profundidad pedida", () => {

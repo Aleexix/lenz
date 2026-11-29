@@ -77,7 +77,8 @@ export function NotesScreen() {
         void store.createNote();
       } else if (isShortcut(e, "notesGraph")) {
         e.preventDefault();
-        store.setGraphOpen(!store.graphOpen);
+        if (store.graphOpen) store.closeGraph();
+        else store.setGraphOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);

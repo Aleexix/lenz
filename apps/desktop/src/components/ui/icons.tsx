@@ -27,6 +27,7 @@ import {
   Scan,
   Search,
   Settings,
+  SlidersHorizontal,
   SquareCheckBig,
   SquareTerminal,
   StickyNote,
@@ -117,6 +118,8 @@ export const UndoIcon = wrap(Undo2);
 export const RedoIcon = wrap(Redo2);
 /** Engranaje: ajustes. */
 export const SettingsIcon = wrap(Settings);
+
+export const OptionsIcon = wrap(SlidersHorizontal);
 /** Temporizador. */
 export const TimerIcon = wrap(Timer);
 /** Métricas: barras. */

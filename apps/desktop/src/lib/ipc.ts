@@ -400,11 +400,25 @@ export type NoteLink = {
 };
 
 /** Espejo de `lenz_protocol::NoteLinks`. */
-export type NoteLinks = { path: string; links: NoteLink[] };
+export type NoteLinks = {
+  path: string;
+  links: NoteLink[];
+  /** `categoria:` del frontmatter (protocolo 22): da el color en el grafo. */
+  category?: string | null;
+  /** `zona:` del frontmatter (protocolo 22): el cuadrante del grafo donde se dejó la nota. */
+  zone?: string | null;
+};
 
 /** Enlaces que salen de las notas (de todas, o solo de `paths`; las borradas no vienen). */
 export const noteLinks = (vault: string, paths: string[] | null = null) =>
   invoke<NoteLinks[]>("note_links", { vault, paths });
+
+/** Espejo de `lenz_protocol::NoteMatch`: una línea de una nota donde aparece lo buscado. */
+export type NoteMatch = { path: string; line: number; context: string };
+
+/** Busca `query` dentro del texto de las notas (sin distinguir mayúsculas; 2 letras o más). */
+export const searchNotes = (vault: string, query: string, limit = 60) =>
+  invoke<NoteMatch[]>("search_notes", { vault, query, limit });
 
 /** Muestra un archivo o carpeta en el Explorador de Windows o el Finder, ya seleccionado. */
 export const revealPath = (path: string) => invoke<void>("reveal_path", { path });

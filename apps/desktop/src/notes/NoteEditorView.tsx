@@ -22,8 +22,8 @@ import { insertAtPoint, refreshWikiLinks, wikiLinks } from "./wiki-links";
 
 /**
  * Pestañas de las notas abiertas y el editor de la activa: un solo modo, con el formato en vivo
- * (los `#`, `**` y `[[ ]]` se esconden solos y aparecen al poner el cursor encima). El grafo se
- * abre encima, con su botón o Mod+G.
+ * (los `#`, `**` y `[[ ]]` se esconden solos y aparecen al poner el cursor encima). El grafo es
+ * una pestaña más (con su botón o Mod+G): se abre encima de la nota sin desmontar el editor.
  */
 export function NoteEditorView() {
   const t = useT().notes;
@@ -33,11 +33,12 @@ export function NoteEditorView() {
   const resolveConflict = useNotesStore((s) => s.resolveConflict);
   const closeNote = useNotesStore((s) => s.closeNote);
   const graphOpen = useNotesStore((s) => s.graphOpen);
+  const graphTab = useNotesStore((s) => s.graphTab);
   const fontSize = useSettingsStore((s) => s.settings.editorFontSize);
   const showTree = useSettingsStore((s) => s.settings.notesSidebar);
   const update = useSettingsStore((s) => s.update);
   const graphKeys = useShortcutLabel("notesGraph");
-  const closeGraph = useCallback(() => useNotesStore.getState().setGraphOpen(false), []);
+  const leaveGraph = useCallback(() => useNotesStore.getState().setGraphOpen(false), []);
   const active = notes.find((n) => n.path === activePath) ?? null;
 
   return (
@@ -61,15 +62,20 @@ export function NoteEditorView() {
               note={n}
               last={i === notes.length - 1}
               selected={n.path === activePath && !graphOpen}
-              single={notes.length === 1}
+              single={notes.length === 1 && !graphTab}
             />
           ))}
+          {graphTab && <GraphTab selected={graphOpen} />}
         </div>
         <div className="flex flex-none items-center border-navy-800 border-l px-1">
           <IconButton
             label={`${t.graph.open} (${graphKeys})`}
             pressed={graphOpen}
-            onClick={() => useNotesStore.getState().setGraphOpen(!graphOpen)}
+            onClick={() => {
+              const store = useNotesStore.getState();
+              if (graphOpen) store.closeGraph();
+              else store.setGraphOpen(true);
+            }}
           >
             <GraphIcon className="size-3.5" />
           </IconButton>
@@ -133,7 +139,7 @@ export function NoteEditorView() {
       {/* El grafo tapa la nota sin desmontar el editor: no se pierde el deshacer ni el cursor. */}
       {graphOpen && (
         <div className="absolute inset-x-0 top-[34px] bottom-0 z-10">
-          <NoteGraph onClose={closeGraph} />
+          <NoteGraph onLeave={leaveGraph} />
         </div>
       )}
     </section>
@@ -203,6 +209,61 @@ function Breadcrumb({ path }: { path: string }) {
         <span className="truncate">{noteTitle(path)}</span>
       </span>
     </span>
+  );
+}
+
+/** La pestaña del grafo: como la de una nota, con su ícono. */
+function GraphTab({ selected }: { selected: boolean }) {
+  const t = useT().notes;
+  const close = () => useNotesStore.getState().closeGraph();
+  const middleClose = middleClickClose(close);
+  return (
+    <div
+      className={`group relative flex w-[160px] min-w-[110px] max-w-[160px] flex-[0_1_160px] items-center border-navy-800 border-l text-body ${
+        selected ? "bg-navy-900/70 text-ice" : "text-ice/60 hover:bg-ice/[0.03] hover:text-ice"
+      }`}
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={selected}
+        onClick={() => useNotesStore.getState().setGraphOpen(true)}
+        {...middleClose}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent pr-1 pl-3 text-left text-inherit focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-electric-400"
+      >
+        <GraphIcon className="size-3.5 flex-none" />
+        <span className="truncate">{t.graph.tab}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={t.close(t.graph.tab)}
+        title={t.close(t.graph.tab)}
+        onClick={close}
+        {...middleClose}
+        className={`mr-2 flex size-[18px] flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-ice/60 hover:bg-ice/10 hover:text-ice focus-visible:opacity-100 ${
+          selected ? "" : "opacity-0 group-hover:opacity-100"
+        }`}
+      >
+        <svg
+          width="9"
+          height="9"
+          viewBox="0 0 10 10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M2 2l6 6M8 2L2 8" />
+        </svg>
+      </button>
+      {selected && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-electric-400"
+        />
+      )}
+    </div>
   );
 }
 

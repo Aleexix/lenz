@@ -290,10 +290,16 @@ export const es = {
     root: "la raíz",
     linksUpdated: (links: number, notes: number) =>
       `Se ${links === 1 ? "actualizó 1 enlace" : `actualizaron ${links} enlaces`} en ${notes === 1 ? "1 nota" : `${notes} notas`}.`,
+    linksSkipped: (notes: string[]) =>
+      notes.length === 1
+        ? `No se pudieron actualizar los enlaces de «${notes[0]}»: cambió en el disco o no se pudo guardar.`
+        : `No se pudieron actualizar los enlaces de ${notes.length} notas (${notes.slice(0, 3).join(", ")}${notes.length > 3 ? "…" : ""}): cambiaron en el disco o no se pudieron guardar.`,
     created: (name: string) => `Nota «${name}» creada.`,
     createNamed: (name: string) => `Crear la nota «${name}»`,
     quickOpen: "Abrir una nota",
-    quickOpenHint: "Busca una nota por su nombre…",
+    quickOpenHint: "Busca una nota por su nombre o por lo que dice…",
+    inText: "En el texto",
+    lineNumber: (n: number) => `línea ${n}`,
     recent: "Recientes",
     graph: {
       open: "Grafo de notas",
@@ -305,7 +311,21 @@ export const es = {
       depth: "Saltos",
       orphans: "Sueltas",
       ghosts: "Por crear",
-      rootGroup: "raíz",
+      uncategorized: "sin categoría",
+      tab: "Grafo",
+      zones: "Zonas",
+      zone: (n: number) => `Zona ${n}`,
+      zoneName: (n: number) => `Nombre de la zona ${n}`,
+      zoneColor: (n: number) => `Color de la zona ${n}`,
+      zoneNoColor: "Sin color",
+      unpinAll: "Soltar todas",
+      zoneFilter: "Ver zona",
+      allZones: "Todas las zonas",
+      categoryFilter: "Ver categoría",
+      allCategories: "Todas las categorías",
+      options: "Opciones del grafo",
+      unpinHint:
+        "Arrastra una nota a una zona: queda ahí y con su etiqueta · clic derecho la suelta",
       empty: "Todavía no hay notas para dibujar.",
       ghost: (name: string) => `«${name}» (todavía no existe)`,
       links: (n: number) => (n === 1 ? "1 enlace" : `${n} enlaces`),
@@ -905,6 +925,13 @@ export const es = {
       change: "Cambiar…",
       forget: "Quitar",
       forgetHint: "Lenz deja de usarla; la carpeta y sus notas no se tocan.",
+      zones: "Zonas del grafo",
+      zonesHint:
+        "Divide el grafo en zonas. La nota que sueltes en una queda ahí y lleva `zona:` con su nombre.",
+      zoneCount: "Cuántas zonas",
+      zoneCountHint: "En cuadrícula: 2 y 3 en columnas, 4 de 2×2, 6 de 3×2 y 9 de 3×3.",
+      zoneList: "Nombres y colores",
+      zoneListHint: "Cambiar un nombre actualiza la etiqueta `zona:` de sus notas.",
     },
     canvas: {
       description: "Rendimiento y ayudas visuales del lienzo infinito.",

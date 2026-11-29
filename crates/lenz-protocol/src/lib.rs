@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 21;
+pub const PROTOCOL_VERSION: u32 = 22;
 
 /// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
 /// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
@@ -22,7 +22,8 @@ pub const PROTOCOL_VERSION: u32 = 21;
 /// 20: pedidos de la vista Notas (`ListNotes`, `WatchNotes`, `CreateEntry`…). Un daemon viejo
 /// no los entiende y cortaría la conexión, así que no se sigue usando.
 /// 21: `NoteLinks` (enlaces entre notas), por la misma razón.
-pub const MIN_DAEMON_PROTOCOL: u32 = 21;
+/// 22: `SearchNotes` (buscar dentro del texto de las notas), por la misma razón.
+pub const MIN_DAEMON_PROTOCOL: u32 = 22;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -232,6 +233,18 @@ pub struct NoteLink {
     pub context: String,
 }
 
+/// Una línea de una nota donde aparece lo que se buscó ([`Request::SearchNotes`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteMatch {
+    /// Ruta relativa a la bóveda, con `/`.
+    pub path: String,
+    /// Línea, desde 1.
+    pub line: u32,
+    /// El texto alrededor de lo encontrado (recortado si la línea es larga).
+    pub context: String,
+}
+
 /// Los enlaces de una nota de la bóveda.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,6 +252,13 @@ pub struct NoteLinks {
     /// Ruta relativa a la bóveda, con `/`.
     pub path: String,
     pub links: Vec<NoteLink>,
+    /// Categoría de la nota (`categoria:` o `category:` en el frontmatter): da el color en el
+    /// grafo. Campo nuevo del protocolo 22; un daemon viejo no lo manda.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// Cuadrante del grafo donde se dejó la nota (`zona:` en el frontmatter). Protocolo 22.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
 }
 
 /// Mensaje app → daemon. `id` se repite en la [`Response`] correspondiente.
@@ -419,6 +439,14 @@ pub enum Request {
         #[serde(default)]
         paths: Option<Vec<String>>,
     },
+    /// Busca `query` dentro del texto de las notas de la bóveda, sin distinguir mayúsculas
+    /// ([`Response::NoteMatches`]). Hasta `limit` coincidencias (y unas pocas por nota).
+    SearchNotes {
+        vault: String,
+        query: String,
+        #[serde(default)]
+        limit: Option<u32>,
+    },
     /// Vigila la bóveda y avisa con [`Event::NotesChanged`] cuando algo cambia en disco (Lenz,
     /// Obsidian, un agente). `None` deja de vigilar. Hay una sola bóveda para todo Lenz.
     WatchNotes {
@@ -499,6 +527,8 @@ pub enum Response {
     Notes(Vec<NoteEntry>),
     /// Respuesta a [`Request::NoteLinks`].
     NoteLinks(Vec<NoteLinks>),
+    /// Respuesta a [`Request::SearchNotes`].
+    NoteMatches(Vec<NoteMatch>),
     File(FileContent),
     /// Fecha de modificación, en milisegundos desde 1970 (`None`: el archivo no existe).
     Modified(Option<i64>),

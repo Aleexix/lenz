@@ -103,9 +103,45 @@ export type AppSettings = {
   notesSidebar: boolean;
   /** Notas fijadas arriba del árbol (rutas relativas, con `/`). */
   notesPinned: string[];
+  /** Cuadrantes del grafo de notas: sus nombres y dónde quedó cada nota que se movió a mano. */
+  notesGraph: NotesGraphLayout;
 };
 
 export type NotesSort = "name" | "modified";
+
+/**
+ * El grafo dividido en cuatro cuadrantes con nombre (arriba a la izquierda, arriba a la derecha,
+ * abajo a la izquierda, abajo a la derecha). Solo ordena a la vista: no toca las notas.
+ */
+export type NotesGraphLayout = {
+  /** Bóveda a la que corresponden `pins` (si se cambia de bóveda, no se usan). */
+  vault: string | null;
+  /** Se ven las zonas y las notas quedan donde se soltaron. */
+  zones: boolean;
+  /** Cuántas zonas hay (en cuadrícula: 2 y 3 en columnas, 4 de 2×2, 6 de 3×2, 9 de 3×3). */
+  count: ZoneCount;
+  /** Nombre de cada zona, hasta `MAX_ZONES` (`""` = el de siempre: «Zona 1»…). */
+  names: string[];
+  /** Color de cada zona: índice de la paleta del grafo (`--graph-cat-N`), o `null` sin color. */
+  colors: ZoneColor[];
+  /** Nota (ruta relativa, con `/`) → posición en el grafo donde se soltó. */
+  pins: Record<string, [number, number]>;
+  /** Dónde quedó la vista del grafo (centro y zoom), para volver igual al abrir la app. */
+  view: GraphView | null;
+  /** La pestaña del grafo estaba abierta. */
+  tab: boolean;
+};
+
+export type GraphView = { x: number; y: number; zoom: number };
+
+export type ZoneColor = number | null;
+export type ZoneCount = 2 | 3 | 4 | 6 | 9;
+export const MAX_ZONES = 9;
+const ZONE_COUNT_VALUES: readonly ZoneCount[] = [2, 3, 4, 6, 9];
+/** Colores que se pueden elegir para un cuadrante (los de la paleta del grafo). */
+export const ZONE_COLORS = 8;
+export const MAX_GRAPH_PINS = 2000;
+export const MAX_ZONE_NAME = 40;
 
 /** Ancho del árbol de notas que se puede elegir arrastrando su borde. */
 export const NOTES_SIDEBAR = { min: 180, max: 480, normal: 260 } as const;
@@ -177,6 +213,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notesSidebarWidth: NOTES_SIDEBAR.normal,
   notesSidebar: true,
   notesPinned: [],
+  notesGraph: {
+    vault: null,
+    zones: false,
+    count: 4,
+    names: Array.from({ length: MAX_ZONES }, () => ""),
+    colors: Array.from({ length: MAX_ZONES }, () => null),
+    pins: {},
+    view: null,
+    tab: false,
+  },
 };
 
 const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
@@ -304,6 +350,7 @@ function parseNotes(
   | "notesSidebarWidth"
   | "notesSidebar"
   | "notesPinned"
+  | "notesGraph"
 > {
   const paths = (value: unknown, max: number) =>
     Array.isArray(value)
@@ -325,6 +372,67 @@ function parseNotes(
     ),
     notesSidebar: bool(data.notesSidebar, d.notesSidebar),
     notesPinned: paths(data.notesPinned, MAX_PINNED_NOTES),
+    notesGraph: parseGraphLayout(data.notesGraph),
+  };
+}
+
+function parseGraphLayout(value: unknown): NotesGraphLayout {
+  const d = DEFAULT_SETTINGS.notesGraph;
+  if (!value || typeof value !== "object")
+    return { ...d, names: [...d.names], colors: [...d.colors], pins: {} };
+  const data = value as Record<string, unknown>;
+  const rawNames = Array.isArray(data.names) ? data.names : [];
+  const name = (i: number) => {
+    const n = rawNames[i];
+    return typeof n === "string" ? n.trim().slice(0, MAX_ZONE_NAME) : "";
+  };
+  const rawColors = Array.isArray(data.colors) ? data.colors : [];
+  const color = (i: number): ZoneColor => {
+    const c = rawColors[i];
+    return Number.isInteger(c) && (c as number) >= 0 && (c as number) < ZONE_COLORS
+      ? (c as number)
+      : null;
+  };
+  const pins: Record<string, [number, number]> = {};
+  const coord = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(-1e5, Math.min(1e5, v)) : null;
+  if (data.pins && typeof data.pins === "object") {
+    for (const [path, at] of Object.entries(data.pins as Record<string, unknown>).slice(
+      0,
+      MAX_GRAPH_PINS,
+    )) {
+      if (!shortString(path) || !Array.isArray(at)) continue;
+      const x = coord(at[0]);
+      const y = coord(at[1]);
+      if (x !== null && y !== null) pins[path] = [x, y];
+    }
+  }
+  return {
+    vault: shortString(data.vault),
+    zones: bool(data.zones, d.zones),
+    count: ZONE_COUNT_VALUES.includes(data.count as ZoneCount)
+      ? (data.count as ZoneCount)
+      : d.count,
+    names: Array.from({ length: MAX_ZONES }, (_, i) => name(i)),
+    colors: Array.from({ length: MAX_ZONES }, (_, i) => color(i)),
+    pins,
+    view: parseView(data.view),
+    tab: bool(data.tab, d.tab),
+  };
+}
+
+function parseView(value: unknown): GraphView | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const num = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n : null);
+  const x = num(v.x);
+  const y = num(v.y);
+  const zoom = num(v.zoom);
+  if (x === null || y === null || zoom === null) return null;
+  return {
+    x: Math.max(-1e5, Math.min(1e5, x)),
+    y: Math.max(-1e5, Math.min(1e5, y)),
+    zoom: Math.max(0.15, Math.min(4, zoom)),
   };
 }
 

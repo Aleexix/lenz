@@ -2,8 +2,8 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, DirEntry, FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks, Request,
-    Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
+    ClaudeLimits, DirEntry, FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks, NoteMatch,
+    Request, Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -547,6 +547,27 @@ pub async fn note_links(
 ) -> CmdResult<Vec<NoteLinks>> {
     match client.request(Request::NoteLinks { vault, paths }).await? {
         Response::NoteLinks(links) => Ok(links),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Busca un texto dentro de las notas de la bóveda (lo hace el daemon).
+#[tauri::command]
+pub async fn search_notes(
+    client: State<'_, DaemonClient>,
+    vault: String,
+    query: String,
+    limit: Option<u32>,
+) -> CmdResult<Vec<NoteMatch>> {
+    match client
+        .request(Request::SearchNotes {
+            vault,
+            query,
+            limit,
+        })
+        .await?
+    {
+        Response::NoteMatches(found) => Ok(found),
         other => Err(unexpected(other)),
     }
 }

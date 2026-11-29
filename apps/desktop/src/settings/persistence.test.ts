@@ -93,8 +93,41 @@ describe("ajustes", () => {
       notesSidebarWidth: 320,
       notesSidebar: false,
       notesPinned: ["Inicio.md"],
+      notesGraph: {
+        vault: "/Users/ana/Notas",
+        zones: true,
+        count: 6,
+        names: ["Ideas", "Proyectos", "", "Laboratorio", "Lecturas", "", "", "", ""],
+        colors: [0, null, 3, 7, null, 1, null, null, null],
+        pins: { "Inicio.md": [120, -40.5] },
+        view: { x: 10, y: -20, zoom: 1.5 },
+        tab: true,
+      },
     };
     expect(parseSettings(serializeSettings(settings))).toEqual(settings);
+  });
+
+  it("descarta las posiciones del grafo que no sirven", () => {
+    const s = parseSettings(
+      JSON.stringify({
+        notesGraph: {
+          zones: 1,
+          names: ["  Ideas  ", 3],
+          colors: [2, 9, -1, 1.5],
+          pins: { "a.md": [1, "x"], "b.md": [2, 3] },
+        },
+      }),
+    );
+    expect(s.notesGraph).toEqual({
+      vault: null,
+      zones: false,
+      count: 4,
+      names: ["Ideas", "", "", "", "", "", "", "", ""],
+      colors: [2, null, null, null, null, null, null, null, null],
+      pins: { "b.md": [2, 3] },
+      view: null,
+      tab: false,
+    });
   });
 
   it("usa los valores por defecto si el documento no sirve", () => {

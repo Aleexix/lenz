@@ -26,3 +26,9 @@ Para saber quién enlaza a una nota hay que leer todas. Mandar el texto de toda 
 - Las notas de más de 2 MB no aportan enlaces al índice.
 - **El grafo** (`NoteGraph.tsx`) sale de este mismo índice, sin leer nada más. Se dibuja en un `<canvas>` con una simulación de fuerzas propia (`graph-sim.ts`, sin dependencias): la repulsión solo mira los nodos cercanos (una grilla), así cuesta lo proporcional a la cantidad de notas, y la simulación se detiene sola al acomodarse; después solo se redibuja al moverlo. Con `prefers-reduced-motion` se acomoda de una vez, sin animar.
 - Un solo modo de edición: el formato en vivo esconde los `#` de los títulos también en la línea del cursor, salvo que el cursor esté sobre ellos.
+
+## Categorías (protocolo 22)
+
+- Al leer cada nota para sus enlaces, el daemon también lee su categoría: la propiedad `categoria:` (o `categoría:` / `category:`) del frontmatter, como en Obsidian. Va en `NoteLinks.category`, un campo aditivo (`MIN_DAEMON_PROTOCOL` sigue en 21).
+- El grafo pinta cada nota con el color de su categoría (ocho tonos suaves, `--graph-cat-*` en `styles.css`); sin categoría, gris. «Ideas» e «ideas» son la misma. Al pasar el mouse, sus enlaces se marcan un poco más y las notas que no son vecinas se apagan.
+- **Zonas del grafo.** Se prenden en Ajustes › Notas: 2, 3, 4, 6 o 9 zonas en cuadrícula (`notes/graph-zones.ts`), cada una con nombre y color (ajustes de Lenz, `notesGraph`, por bóveda). Al soltar una nota en una, queda fija ahí (la posición va en los ajustes) y Lenz le escribe `zona: <nombre>` en el frontmatter (`notes/frontmatter.ts`); el daemon la lee como la categoría (`NoteLinks.zone`). Así la nota dice de qué zona es aunque se cierre la app, y una nota con `zona:` pero sin posición guardada se acomoda sola en su cuadrante. Renombrar una zona actualiza la etiqueta de sus notas; soltar una nota (clic derecho) se la quita.
