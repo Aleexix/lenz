@@ -17,12 +17,18 @@ export const en: Messages = {
       later: "Later",
     },
     appUpdate: {
-      available: (version) =>
-        `Lenz ${version} is available. Your terminals stay open while it updates.`,
+      available: (version) => `Lenz ${version} is available`,
+      availableHint: "Your terminals stay open while it updates.",
       installing: (percent) =>
         percent === null ? "Downloading the update…" : `Downloading the update… ${percent}%`,
+      installingHint: "You can keep working. Lenz restarts by itself when it's done.",
       install: "Update and restart",
       later: "Later",
+      updated: (version) => `Lenz was updated to ${version}`,
+      updatedHint: "Your terminals are right where you left them.",
+      done: "Done",
+      notifyTitle: (version) => `Lenz ${version} is available`,
+      notifyBody: "Open Lenz to update. Your terminals stay open.",
     },
   },
 

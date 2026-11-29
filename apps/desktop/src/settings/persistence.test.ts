@@ -17,6 +17,8 @@ describe("ajustes", () => {
       notify: false,
       sound: true,
       checkUpdates: false,
+      lastVersion: "0.1.0",
+      notifiedUpdate: "0.2.0",
       theme: "custom-a",
       mode: "system",
       accent: "#123456",

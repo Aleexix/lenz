@@ -18,14 +18,20 @@ export const es = {
       later: "Más tarde",
     },
     appUpdate: {
-      available: (version: string) =>
-        `Lenz ${version} está disponible. Las terminales siguen abiertas al actualizar.`,
+      available: (version: string) => `Lenz ${version} está disponible`,
+      availableHint: "Las terminales siguen abiertas al actualizar.",
       installing: (percent: number | null) =>
         percent === null
           ? "Descargando la actualización…"
           : `Descargando la actualización… ${percent} %`,
+      installingHint: "Puedes seguir trabajando. Lenz se reinicia solo al terminar.",
       install: "Actualizar y reiniciar",
       later: "Más tarde",
+      updated: (version: string) => `Lenz se actualizó a ${version}`,
+      updatedHint: "Tus terminales siguen donde estaban.",
+      done: "Listo",
+      notifyTitle: (version: string) => `Lenz ${version} está disponible`,
+      notifyBody: "Abre Lenz para actualizar. Las terminales siguen abiertas.",
     },
   },
 

@@ -15,9 +15,11 @@ use crate::daemon_client::DaemonClient;
 
 type CmdResult<T> = Result<T, String>;
 
+/// La versión de la app es la de `tauri.conf.json` (la que publica el release y compara el
+/// actualizador), no la del crate.
 #[tauri::command]
-pub fn app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+pub fn app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 /// Datos de la app para Ajustes > Acerca de y el diagnóstico.
@@ -33,9 +35,9 @@ pub struct AppInfo {
 }
 
 #[tauri::command]
-pub fn app_info() -> AppInfo {
+pub fn app_info(app: tauri::AppHandle) -> AppInfo {
     AppInfo {
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: app.package_info().version.to_string(),
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
         dev: cfg!(debug_assertions),

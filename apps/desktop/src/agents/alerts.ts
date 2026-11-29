@@ -39,11 +39,16 @@ export function ensureNotifyPermission(): Promise<boolean> {
   return asking;
 }
 
-function notify(title: string, body: string) {
-  if (!useSettingsStore.getState().settings.notify || isWindowActive()) return;
+/**
+ * Notificación del sistema si está activa en General y la ventana no está al frente.
+ * Devuelve `false` si no se intentó mandar (para que quien llama no la dé por avisada).
+ */
+export function notify(title: string, body: string): boolean {
+  if (!useSettingsStore.getState().settings.notify || isWindowActive()) return false;
   void ensureNotifyPermission().then((granted) => {
     if (granted) systemNotification.send(title, body);
   });
+  return true;
 }
 
 let audio: AudioContext | null = null;

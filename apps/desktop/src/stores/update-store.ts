@@ -1,5 +1,8 @@
 import { create } from "zustand";
+import { notify } from "@/agents/alerts";
+import { t } from "@/i18n/i18n";
 import { type AppUpdate, checkAppUpdate, hasBackend, relaunchApp } from "@/lib/ipc";
+import { useSettingsStore } from "./settings-store";
 
 type UpdateStatus = "idle" | "checking" | "current" | "available" | "installing" | "error";
 
@@ -9,11 +12,16 @@ type UpdateState = {
   version: string | null;
   /** Avance de la descarga (0 a 1), o `null` si no se sabe. */
   progress: number | null;
-  /** El aviso de arriba se cerró con "Más tarde" (vuelve al abrir Lenz otra vez). */
+  /** El aviso se cerró con "Más tarde" (vuelve al abrir Lenz otra vez). */
   dismissed: boolean;
+  /** Lenz se acaba de actualizar a esta versión (se avisa una vez al abrir). */
+  updatedTo: string | null;
   check: () => Promise<void>;
   install: () => Promise<void>;
   dismiss: () => void;
+  /** Al abrir: compara la versión con la de la última vez. */
+  noteVersion: (version: string) => void;
+  clearUpdated: () => void;
 };
 
 /** El objeto del plugin no va en el estado: no es un dato, es la descarga pendiente. */
@@ -25,6 +33,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   version: null,
   progress: null,
   dismissed: false,
+  updatedTo: null,
 
   check: async () => {
     if (!hasBackend() || get().status === "checking" || get().status === "installing") return;
@@ -36,6 +45,7 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
           ? { status: "available", version: pending.version }
           : { status: "current", version: null },
       );
+      if (pending) notifyOnce(pending.version);
     } catch (error) {
       console.warn("check_update", error);
       set({ status: "error" });
@@ -55,4 +65,25 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
   },
 
   dismiss: () => set({ dismissed: true }),
+
+  noteVersion: (version) => {
+    const settings = useSettingsStore.getState();
+    const last = settings.settings.lastVersion;
+    if (last === version) return;
+    // La primera vez que se abre (recién instalado) no hay nada que avisar.
+    if (last) set({ updatedTo: version });
+    settings.update({ lastVersion: version });
+  },
+
+  clearUpdated: () => set({ updatedTo: null }),
 }));
+
+/** Notificación del sistema una sola vez por versión, y solo si Lenz no está al frente. */
+function notifyOnce(version: string) {
+  const settings = useSettingsStore.getState();
+  if (settings.settings.notifiedUpdate === version) return;
+  const text = t().app.appUpdate;
+  if (notify(text.notifyTitle(version), text.notifyBody)) {
+    settings.update({ notifiedUpdate: version });
+  }
+}

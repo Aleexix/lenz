@@ -39,6 +39,10 @@ export type AppSettings = {
   sound: boolean;
   /** Buscar una versión nueva de Lenz al abrir (solo en la app instalada, no en desarrollo). */
   checkUpdates: boolean;
+  /** Versión de Lenz de la última vez que se abrió: si cambia, se avisa "Lenz se actualizó". */
+  lastVersion: string | null;
+  /** Última versión nueva avisada con una notificación del sistema (una sola vez por versión). */
+  notifiedUpdate: string | null;
   /** Id del tema (de Lenz o importado). */
   theme: string;
   mode: ThemeMode;
@@ -180,6 +184,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notify: true,
   sound: false,
   checkUpdates: true,
+  lastVersion: null,
+  notifiedUpdate: null,
   theme: DEFAULT_THEME,
   mode: "dark",
   accent: "electric",
@@ -267,6 +273,8 @@ export function parseSettings(document: string): AppSettings {
     notify: bool(data.notify, d.notify),
     sound: bool(data.sound, d.sound),
     checkUpdates: bool(data.checkUpdates, d.checkUpdates),
+    lastVersion: shortString(data.lastVersion, 64),
+    notifiedUpdate: shortString(data.notifiedUpdate, 64),
     theme: typeof data.theme === "string" ? data.theme : d.theme,
     mode: pick(data.mode, ["dark", "light", "system"], d.mode),
     accent:
