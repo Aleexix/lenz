@@ -28,8 +28,12 @@ mkdirSync(outDir, { recursive: true });
 const dest = join(outDir, `lenz-daemon-${triple}${ext}`);
 
 if (triple === "universal-apple-darwin") {
+  // Tauri compila la app universal una vez por arquitectura y busca el sidecar de cada una
+  // (`lenz-daemon-aarch64-apple-darwin`, `-x86_64-apple-darwin`), además del universal.
   const arm = build("aarch64-apple-darwin");
   const intel = build("x86_64-apple-darwin");
+  copyFileSync(arm, join(outDir, "lenz-daemon-aarch64-apple-darwin"));
+  copyFileSync(intel, join(outDir, "lenz-daemon-x86_64-apple-darwin"));
   execFileSync("lipo", ["-create", "-output", dest, arm, intel], { stdio: "inherit" });
 } else {
   copyFileSync(build(triple), dest);

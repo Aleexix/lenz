@@ -87,8 +87,9 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           PATHS: ${{ steps.tauri.outputs.artifactPaths }}
           RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+          SUFFIX: ${{ matrix.suffix }}
         run: |
-          file=$(node -e 'const p=JSON.parse(process.env.PATHS).find(f=>f.endsWith(process.argv[1]));if(!p)process.exit(1);console.log(p)' "${{ matrix.suffix }}")
+          file=$(node -e 'const p=JSON.parse(process.env.PATHS).find(f=>f.endsWith(process.env.SUFFIX));if(!p)process.exit(1);console.log(p)')
           curl -sSf -X POST \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Content-Type: application/octet-stream" \
