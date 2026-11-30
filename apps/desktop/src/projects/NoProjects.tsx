@@ -11,7 +11,7 @@ type NoProjectsProps = {
 
 /**
  * Bienvenida cuando todavía no hay ningún proyecto: el logo de Lenz junto a los agentes que se van
- * turnando (Claude Code, Codex, Gemini…), y la invitación a abrir una carpeta.
+ * turnando (Claude Code, Codex, Antigravity…), y la invitación a abrir una carpeta.
  */
 export function NoProjects({ onSkip }: NoProjectsProps) {
   const t = useT().projects.welcome;

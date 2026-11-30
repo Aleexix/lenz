@@ -1,12 +1,12 @@
+import antigravitySvg from "@/assets/providers/antigravity.svg?raw";
 import claudeCodeSvg from "@/assets/providers/claude-code.svg?raw";
-import geminiSvg from "@/assets/providers/googlegemini.svg?raw";
 import openaiSvg from "@/assets/providers/openai.svg?raw";
 
 /** Nombre visible y color de marca de cada agente (ver `assets/providers/README.md`). */
 export const PROVIDERS: Record<string, { name: string; color: string }> = {
   claude: { name: "Claude Code", color: "#D97757" },
   codex: { name: "Codex", color: "var(--color-ice)" },
-  gemini: { name: "Gemini CLI", color: "#8E75B2" },
+  antigravity: { name: "Antigravity", color: "#3186FF" },
 };
 
 /** Saca el trazo de un SVG con un único `<path d="…">` (ver `assets/providers/README.md`). */
@@ -14,12 +14,12 @@ const pathOf = (svg: string) => /\sd="([^"]+)"/.exec(svg)?.[1] ?? "";
 
 const PATHS: Record<string, string> = {
   claude: pathOf(claudeCodeSvg),
-  gemini: pathOf(geminiSvg),
+  antigravity: pathOf(antigravitySvg),
   codex: pathOf(openaiSvg),
 };
 
 /** Logos cuyo trazo tiene huecos. */
-const EVEN_ODD = new Set(["codex", "claude"]);
+const EVEN_ODD = new Set(["codex", "claude", "antigravity"]);
 
 type ProviderLogoProps = { provider: string; size?: number; className?: string };
 

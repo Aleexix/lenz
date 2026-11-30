@@ -3,9 +3,9 @@
  * variables de entorno y carpeta. Se guardan con el resto de los ajustes en el daemon.
  */
 
-export type ProviderId = "claude" | "codex" | "gemini" | "custom";
+export type ProviderId = "claude" | "codex" | "antigravity" | "custom";
 
-export const PROVIDER_IDS: readonly ProviderId[] = ["claude", "codex", "gemini", "custom"];
+export const PROVIDER_IDS: readonly ProviderId[] = ["claude", "codex", "antigravity", "custom"];
 
 export type EnvVar = { key: string; value: string };
 
@@ -30,7 +30,7 @@ export type AgentProfile = {
 export const BUILTIN_PROFILES: readonly AgentProfile[] = [
   base("claude", "Claude Code", "claude", "claude"),
   base("codex", "Codex", "codex", "codex"),
-  base("gemini", "Gemini CLI", "gemini", "gemini"),
+  base("antigravity", "Antigravity", "antigravity", "agy"),
 ];
 
 function base(id: string, name: string, provider: ProviderId, command: string): AgentProfile {
@@ -80,6 +80,16 @@ export function launchSpec(profile: AgentProfile) {
   };
 }
 
+const ANTIGRAVITY = BUILTIN_PROFILES.find((p) => p.id === "antigravity") as AgentProfile;
+
+/** El perfil de fábrica de Gemini CLI de versiones anteriores, sin cambios del usuario. */
+const isOldGemini = (id: string, command: string, d: Record<string, unknown>) =>
+  id === "gemini" &&
+  command === "gemini" &&
+  !d.args &&
+  !(Array.isArray(d.env) && d.env.length > 0) &&
+  d.workdir !== "fixed";
+
 const str = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 
 /** Lee un perfil guardado; `null` si no sirve. */
@@ -90,6 +100,8 @@ export function parseProfile(raw: unknown): AgentProfile | null {
   // Un comando vacío se conserva (el usuario lo está editando): el perfil sale como "no encontrado".
   const command = str(d.command, 1024).trim();
   if (!id) return null;
+  // Gemini CLI salió de los perfiles de fábrica: el suyo, sin tocar, pasa a ser el de Antigravity.
+  if (isOldGemini(id, command, d)) return { ...ANTIGRAVITY, env: [] };
   const provider = PROVIDER_IDS.includes(d.provider as ProviderId)
     ? (d.provider as ProviderId)
     : "custom";

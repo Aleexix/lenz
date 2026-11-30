@@ -58,6 +58,43 @@ export const en: Messages = {
     hint: "move the cursor over the water",
   },
 
+  welcome: {
+    dialog: "Welcome to Lenz",
+    skip: "Skip",
+    tapToContinue: "Click anywhere to continue",
+    boot: {
+      daemon: "starting lenz-daemon",
+      agents: "looking for agents",
+      ready: "ready",
+      missing: "not found",
+      canvas: "opening the canvas",
+      hello: "all set.",
+    },
+    step: (n: number, total: number) => `${n} of ${total}`,
+    back: "Back",
+    next: "Next",
+    start: "Get started",
+    language: {
+      title: "Which language do you want?",
+      hint: "You can change it later in Settings.",
+    },
+    agents: {
+      title: "Your main agent",
+      hint: "It opens with “New agent”. These are the ones I looked for on your computer.",
+      found: "found",
+      missing: "not installed",
+      searching: "looking…",
+      none: "I didn’t find any. Install Claude Code, Codex or Antigravity and check again in Settings › Providers.",
+    },
+    alerts: {
+      title: "Alerts",
+      notify: "Tell me when an agent needs me",
+      notifyHint: "Only when you’re in another app.",
+      sound: "With sound",
+      soundHint: "A short tone with each alert.",
+    },
+  },
+
   workspace: {
     nav: "Views",
     sidebar: "Projects and settings",
@@ -117,7 +154,7 @@ export const en: Messages = {
   projects: {
     welcome: {
       title: "Open a project.",
-      body: "Claude, Codex, Gemini and whatever else you use, working together in the folder you choose.",
+      body: "Claude, Codex, Antigravity and whatever else you use, working together in the folder you choose.",
       open: "Open a folder",
       skip: "or use a terminal without a project",
     },
@@ -847,7 +884,12 @@ export const en: Messages = {
       default: "default",
       name: "Name",
       provider: "Agent",
-      providers: { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", custom: "Other" },
+      providers: {
+        claude: "Claude Code",
+        codex: "Codex",
+        antigravity: "Antigravity",
+        custom: "Other",
+      },
       command: "Command",
       commandHint: "A name from PATH (claude) or the program's full path.",
       args: "Arguments",

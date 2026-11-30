@@ -273,6 +273,25 @@ body.lenz-resizing-y * {
   }
 }
 
+/* Bienvenida (src/welcome/): cursor del log, cambio de fase y de paso. Quien las usa lleva
+   `motion-reduce:animate-none`. */
+@keyframes lenz-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes lenz-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lenz-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
 /* ---- Mascota (tiburón martillo) ---------------------------------------------------------- */
 
 .lenz-m :is(.lenz-m-body, .lenz-m-eyes, .lenz-m-fin-l, .lenz-m-fin-r, .lenz-m-alert) {

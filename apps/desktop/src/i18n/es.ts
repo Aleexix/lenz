@@ -61,6 +61,43 @@ export const es = {
     hint: "mueve el cursor sobre el agua",
   },
 
+  welcome: {
+    dialog: "Bienvenida a Lenz",
+    skip: "Saltar",
+    tapToContinue: "Toca la pantalla para avanzar",
+    boot: {
+      daemon: "arrancando lenz-daemon",
+      agents: "buscando agentes",
+      ready: "listo",
+      missing: "no está",
+      canvas: "abriendo el lienzo",
+      hello: "todo listo.",
+    },
+    step: (n: number, total: number) => `${n} de ${total}`,
+    back: "Atrás",
+    next: "Siguiente",
+    start: "Empezar",
+    language: {
+      title: "¿En qué idioma usas Lenz?",
+      hint: "Lo puedes cambiar después en Ajustes.",
+    },
+    agents: {
+      title: "Tu agente principal",
+      hint: "Es el que se abre con «Nuevo agente». Estos son los que busqué en tu equipo.",
+      found: "encontrado",
+      missing: "no está instalado",
+      searching: "buscando…",
+      none: "No encontré ninguno. Instala Claude Code, Codex o Antigravity y vuelve a buscarlo en Ajustes › Proveedores.",
+    },
+    alerts: {
+      title: "Avisos",
+      notify: "Avisarme cuando un agente me necesite",
+      notifyHint: "Solo si estás en otra app.",
+      sound: "Con sonido",
+      soundHint: "Un tono corto con cada aviso.",
+    },
+  },
+
   workspace: {
     nav: "Vistas",
     sidebar: "Proyectos y ajustes",
@@ -122,7 +159,7 @@ export const es = {
   projects: {
     welcome: {
       title: "Abre un proyecto.",
-      body: "Claude, Codex, Gemini y los que uses, trabajando juntos en la carpeta que elijas.",
+      body: "Claude, Codex, Antigravity y los que uses, trabajando juntos en la carpeta que elijas.",
       open: "Abrir una carpeta",
       skip: "o usa una terminal sin proyecto",
     },
@@ -865,7 +902,12 @@ export const es = {
       default: "predeterminado",
       name: "Nombre",
       provider: "Agente",
-      providers: { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", custom: "Otro" },
+      providers: {
+        claude: "Claude Code",
+        codex: "Codex",
+        antigravity: "Antigravity",
+        custom: "Otro",
+      },
       command: "Comando",
       commandHint: "Un nombre del PATH (claude) o la ruta completa del programa.",
       args: "Argumentos",

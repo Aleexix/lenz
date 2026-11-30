@@ -1,8 +1,8 @@
 import { type CSSProperties, useEffect, useState } from "react";
+import antigravity from "@/assets/agents/antigravity.svg?url";
 import codex from "@/assets/agents/codex.svg?url";
 import deepseek from "@/assets/agents/deepseek.svg?url";
 import copilot from "@/assets/agents/github-copilot.svg?url";
-import gemini from "@/assets/agents/google-gemini.svg?url";
 import grok from "@/assets/agents/grok.svg?url";
 import mistral from "@/assets/agents/mistral.svg?url";
 import hermes from "@/assets/agents/nousresearch-hermes.svg?url";
@@ -23,7 +23,7 @@ const ICE = "var(--color-ice)";
 const AGENTS: Agent[] = [
   { name: "Claude Code", url: claude, color: "#d97757" },
   { name: "Codex", url: codex, color: ICE },
-  { name: "Gemini CLI", url: gemini, color: "#8e75b2" },
+  { name: "Antigravity", url: antigravity, color: "#3186ff" },
   { name: "DeepSeek", url: deepseek, color: "#4d6bfe" },
   { name: "Hermes", url: hermes, color: "#4fb0c6" },
   { name: "Grok", url: grok, color: ICE },

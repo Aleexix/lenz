@@ -3,7 +3,7 @@
 //! Los hooks de Claude Code avisan recién cuando el agente terminó de arrancar, y eso puede tardar
 //! varios segundos (carga sus servidores MCP y plugins). Esto lo nota apenas se aprieta Enter, así
 //! la pestaña muestra el logo enseguida. Solo dice *qué* agente es: su estado (trabajando, te
-//! necesita, terminó) sigue saliendo de los hooks (ADR 0004). Codex y Gemini no tienen hooks, así
+//! necesita, terminó) sigue saliendo de los hooks (ADR 0004). Codex y Antigravity no tienen hooks, así
 //! que para ellos esta es la única forma de saberlo.
 //!
 //! No mira la salida de la terminal: solo la tabla de procesos del sistema, en un hilo aparte, y
@@ -29,7 +29,7 @@ const AFTER_ENTER: &[Duration] = &[
     Duration::from_millis(5000),
 ];
 
-/// Si ya se sabe el agente (sin hooks: Codex, Gemini), un Enter solo confirma que sigue vivo.
+/// Si ya se sabe el agente (sin hooks: Codex, Antigravity), un Enter solo confirma que sigue vivo.
 const STILL_THERE: &[Duration] = &[Duration::from_millis(500)];
 
 /// Programas que ejecutan el CLI de un agente como script.
@@ -49,8 +49,8 @@ pub fn agent_of(name: &str, cmd: &[String]) -> Option<&'static str> {
     if base == "codex" || base.starts_with("codex-") {
         return Some("codex");
     }
-    if base == "gemini" {
-        return Some("gemini");
+    if base == "agy" {
+        return Some("antigravity");
     }
     if !RUNTIMES.contains(&base) {
         return None;
@@ -60,8 +60,6 @@ pub fn agent_of(name: &str, cmd: &[String]) -> Option<&'static str> {
         Some("claude")
     } else if line.contains("@openai/codex") {
         Some("codex")
-    } else if line.contains("@google/gemini-cli") {
-        Some("gemini")
     } else {
         None
     }
@@ -280,18 +278,14 @@ mod tests {
             agent_of("codex-x86_64-pc-windows-msvc.exe", &[]),
             Some("codex")
         );
-        assert_eq!(agent_of("gemini.cmd", &[]), Some("gemini"));
+        assert_eq!(agent_of("agy.exe", &[]), Some("antigravity"));
+        assert_eq!(agent_of("agy", &[]), Some("antigravity"));
         let node_claude = [
             "node",
             r"C:\Users\x\AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code\cli.js",
         ];
         let node_claude: Vec<String> = node_claude.iter().map(|s| (*s).to_string()).collect();
         assert_eq!(agent_of("node.exe", &node_claude), Some("claude"));
-        let gemini = vec![
-            "node".to_string(),
-            "/usr/lib/node_modules/@google/gemini-cli/dist/index.js".to_string(),
-        ];
-        assert_eq!(agent_of("node", &gemini), Some("gemini"));
         assert_eq!(agent_of("powershell.exe", &[]), None);
         assert_eq!(agent_of("node", &["node".into(), "server.js".into()]), None);
     }

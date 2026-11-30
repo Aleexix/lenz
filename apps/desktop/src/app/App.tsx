@@ -16,8 +16,10 @@ import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { useWelcomeStore } from "@/stores/welcome-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { detectShells } from "@/terminal/shells";
+import { Welcome } from "@/welcome/Welcome";
 import { AppUpdateNotice } from "./AppUpdateNotice";
 import { DaemonUpdateNotice } from "./DaemonUpdateNotice";
 import { PerfOverlay } from "./PerfOverlay";
@@ -33,6 +35,8 @@ export function App() {
   const [disconnected, setDisconnected] = useState(false);
   const [entered, setEntered] = useState(false);
   const loadSessions = useSessionsStore((s) => s.load);
+  const welcomeOpen = useWelcomeStore((s) => s.open);
+  const firstRun = useSettingsStore((s) => s.loaded && !s.settings.welcomed);
 
   useEffect(() => {
     if (!backend) return;
@@ -91,10 +95,22 @@ export function App() {
     document.documentElement.lang = language;
   }, [language]);
 
+  // Instalación nueva: la bienvenida sale una vez, cuando ya llegaron los ajustes del daemon.
+  useEffect(() => {
+    if (backend && firstRun) useWelcomeStore.getState().show();
+  }, [backend, firstRun]);
+
   // Se entra en la vista elegida en Ajustes > General.
   const enter = () => {
     useWorkspaceStore.getState().setView(resolveStartView(useSettingsStore.getState().settings));
     setEntered(true);
+  };
+
+  // Al terminar la bienvenida se vuelve al inicio (el océano).
+  const finishWelcome = () => {
+    useSettingsStore.getState().update({ welcomed: true });
+    useWelcomeStore.getState().close();
+    setEntered(false);
   };
 
   const reconnect = () => {
@@ -122,6 +138,7 @@ export function App() {
       {/* Solo en el inicio: en el espacio de trabajo la barra superior ya arrastra la ventana, y
       esta franja invisible taparía sus botones. */}
       {!entered && <TitleBar />}
+      {welcomeOpen && <Welcome onDone={finishWelcome} />}
       <PerfOverlay />
     </div>
   );

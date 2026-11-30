@@ -51,6 +51,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Logos y assets de marca (fuente original)                  | `lenz-brand/` (no se edita; se copia desde aquí)                      |
 | CI y releases                                              | `.github/workflows/`                                                  |
 | Actualizador de la app (aviso, Ajustes › Acerca de)        | `src/app/AppUpdateNotice.tsx`, `src/stores/update-store.ts`           |
+| Bienvenida de la primera vez (animación y configuración)   | `apps/desktop/src/welcome/`, `settings.welcomed`                      |
 | Decisiones de arquitectura                                 | `docs/adr/NNNN-titulo.md`                                             |
 | Ideas próximas por validar                                 | `IDEAS.md` (se agregan ahí cuando el usuario las propone)             |
 
@@ -115,7 +116,7 @@ Requisitos locales: Rust estable, Node 22+, pnpm (vía `corepack enable`). En Wi
 
 ### Arte ASCII
 
-Todavía no hay piezas propias (el océano del inicio es un componente vendorizado en `src/vendor/ascii-ocean/`). Cuando se agregue la primera:
+Las piezas propias están en `apps/desktop/src/ascii/art/` (la primera es `shark.txt`, el tiburón de la bienvenida, sacado del isotipo de `lenz-brand/`). El océano del inicio es aparte: un componente vendorizado en `src/vendor/ascii-ocean/`. Para agregar otra:
 
 - Guárdala en `apps/desktop/src/ascii/art/*.txt` e impórtala con `?raw`. Nunca como strings dentro del código.
 - Renderízala en un `<pre>` con Geist Mono y `aria-hidden`.

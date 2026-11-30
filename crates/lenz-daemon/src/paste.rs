@@ -1,4 +1,4 @@
-//! Imágenes pegadas en una terminal: los agentes de CLI (Claude Code, Codex, Gemini…) aceptan la
+//! Imágenes pegadas en una terminal: los agentes de CLI (Claude Code, Codex, Antigravity…) aceptan la
 //! ruta de una imagen, así que se guarda en un archivo temporal y la UI escribe esa ruta en la
 //! terminal. Las de más de [`MAX_AGE`] se borran al arrancar el daemon y cada vez que se pega una.
 //!

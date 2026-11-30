@@ -43,6 +43,8 @@ export type AppSettings = {
   lastVersion: string | null;
   /** Última versión nueva avisada con una notificación del sistema (una sola vez por versión). */
   notifiedUpdate: string | null;
+  /** Ya vio la bienvenida (animación y configuración de la primera vez). */
+  welcomed: boolean;
   /** Id del tema (de Lenz o importado). */
   theme: string;
   mode: ThemeMode;
@@ -186,6 +188,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   checkUpdates: true,
   lastVersion: null,
   notifiedUpdate: null,
+  welcomed: false,
   theme: DEFAULT_THEME,
   mode: "dark",
   accent: "electric",
@@ -275,6 +278,8 @@ export function parseSettings(document: string): AppSettings {
     checkUpdates: bool(data.checkUpdates, d.checkUpdates),
     lastVersion: shortString(data.lastVersion, 64),
     notifiedUpdate: shortString(data.notifiedUpdate, 64),
+    // Sin la clave, los ajustes son de antes de la bienvenida: quien ya usaba Lenz no la ve.
+    welcomed: bool(data.welcomed, true),
     theme: typeof data.theme === "string" ? data.theme : d.theme,
     mode: pick(data.mode, ["dark", "light", "system"], d.mode),
     accent:
@@ -294,7 +299,12 @@ export function parseSettings(document: string): AppSettings {
         ).slice(0, MAX_PROFILES)
       : d.profiles,
     defaultProfile:
-      typeof data.defaultProfile === "string" ? data.defaultProfile : d.defaultProfile,
+      // El perfil de Gemini CLI pasó a ser el de Antigravity (ver `parseProfile`).
+      data.defaultProfile === "gemini"
+        ? "antigravity"
+        : typeof data.defaultProfile === "string"
+          ? data.defaultProfile
+          : d.defaultProfile,
     shell: pick(data.shell, SHELL_IDS, d.shell),
     terminalFontSize: clampInt(
       data.terminalFontSize,

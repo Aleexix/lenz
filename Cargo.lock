@@ -2172,6 +2172,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "trash",
+ "winreg 0.56.0",
 ]
 
 [[package]]

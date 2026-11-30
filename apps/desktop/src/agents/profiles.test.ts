@@ -49,4 +49,24 @@ describe("perfiles de agentes", () => {
       workdir: "home",
     });
   });
+
+  it("el perfil de fábrica de Gemini CLI pasa a ser el de Antigravity", () => {
+    const old = {
+      id: "gemini",
+      name: "Gemini CLI",
+      provider: "gemini",
+      command: "gemini",
+      args: "",
+      env: [],
+      workdir: "home",
+      cwd: "",
+    };
+    expect(parseProfile(old)).toEqual(BUILTIN_PROFILES.find((p) => p.id === "antigravity"));
+    // Si el usuario lo cambió, se respeta (como perfil propio).
+    expect(parseProfile({ ...old, args: "--yolo" })).toMatchObject({
+      id: "gemini",
+      provider: "custom",
+      args: "--yolo",
+    });
+  });
 });

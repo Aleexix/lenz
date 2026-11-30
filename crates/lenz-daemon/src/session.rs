@@ -313,6 +313,10 @@ impl SessionManager {
             .unwrap_or(program);
         cmd.cwd(&cwd);
         pty::clean_env(&mut cmd);
+        // El PATH de ahora (no el de cuando arrancó el daemon): los CLIs recién instalados andan.
+        if let Some(path) = pty::search_path() {
+            cmd.env("PATH", path);
+        }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         for (key, value) in &spec.env {

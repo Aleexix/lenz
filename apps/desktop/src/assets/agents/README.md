@@ -5,12 +5,12 @@ Logos que se turnan al lado del logo de Lenz en la pantalla de bienvenida sin pr
 Solo indican agentes de CLI que se pueden usar desde Lenz (uso nominativo); las marcas son de sus
 dueños.
 
-Todos vienen de [thesvg](https://github.com/glincker/thesvg) (repositorio MIT), sin cambios en el dibujo. A `deepseek.svg`, `grok.svg` y `kimi.svg` se les agregó `<title>` (accesibilidad).
+Todos vienen de [thesvg](https://github.com/glincker/thesvg) (repositorio MIT), sin cambios en el dibujo, salvo `antigravity.svg`, que viene de [LobeHub Icons](https://github.com/lobehub/lobe-icons) 1.106.0 (MIT). A `deepseek.svg`, `grok.svg` y `kimi.svg` se les agregó `<title>` (accesibilidad).
 
 | Archivo                         | Marca                  | Variante | Licencia del ícono |
 | ------------------------------- | ---------------------- | -------- | ------------------ |
 | `codex.svg`                     | Codex (OpenAI)         | default  | brand-use          |
-| `google-gemini.svg`             | Google Gemini          | mono     | CC0-1.0            |
+| `antigravity.svg`               | Antigravity (Google)   | mono     | MIT                |
 | `deepseek.svg`                  | DeepSeek               | default  | MIT                |
 | `perplexity.svg`                | Perplexity             | mono     | CC0-1.0            |
 | `nousresearch-hermes.svg`       | Hermes (Nous Research) | mono     | MIT                |

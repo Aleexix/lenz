@@ -19,6 +19,7 @@ describe("ajustes", () => {
       checkUpdates: false,
       lastVersion: "0.1.0",
       notifiedUpdate: "0.2.0",
+      welcomed: true,
       theme: "custom-a",
       mode: "system",
       accent: "#123456",
@@ -140,7 +141,7 @@ describe("ajustes", () => {
       parseSettings(
         '{"language":"fr","startView":"settings","notify":"si","mode":"x","accent":"rojo","customThemes":[{"name":"x"}]}',
       ),
-    ).toEqual(DEFAULT_SETTINGS);
+    ).toEqual({ ...DEFAULT_SETTINGS, welcomed: true });
   });
 
   it("ajusta los números de la terminal a sus límites", () => {
@@ -160,7 +161,14 @@ describe("ajustes", () => {
     expect(parseSettings('{"v":1,"language":"en"}')).toEqual({
       ...DEFAULT_SETTINGS,
       language: "en",
+      welcomed: true,
     });
+  });
+
+  it("la bienvenida sale solo en una instalación nueva", () => {
+    expect(DEFAULT_SETTINGS.welcomed).toBe(false);
+    expect(parseSettings('{"v":1}').welcomed).toBe(true);
+    expect(parseSettings('{"welcomed":false}').welcomed).toBe(false);
   });
 
   it("limpia las pestañas de notas guardadas", () => {
