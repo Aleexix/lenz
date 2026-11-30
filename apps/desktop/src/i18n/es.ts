@@ -63,7 +63,6 @@ export const es = {
 
   welcome: {
     dialog: "Bienvenida a Lenz",
-    skip: "Saltar",
     tapToContinue: "Toca la pantalla para avanzar",
     boot: {
       daemon: "arrancando lenz-daemon",

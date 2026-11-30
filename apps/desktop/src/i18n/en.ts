@@ -60,7 +60,6 @@ export const en: Messages = {
 
   welcome: {
     dialog: "Welcome to Lenz",
-    skip: "Skip",
     tapToContinue: "Click anywhere to continue",
     boot: {
       daemon: "starting lenz-daemon",

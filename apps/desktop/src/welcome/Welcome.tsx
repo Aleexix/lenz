@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n/i18n";
 import { useCommandsStore } from "@/stores/commands-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -44,7 +43,8 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 /**
  * Bienvenida de la primera vez que se abre Lenz: la animación de arranque y la
  * configuración en 3 pasos. Es un `<dialog>` modal para quedar encima de todo, también de Ajustes.
- * Esc o «Saltar» se saltan la animación; la configuración se termina con «Empezar».
+ * No se puede saltar: la animación avanza con un toque al terminar y la configuración se cierra
+ * con «Empezar» (Esc no hace nada).
  */
 export function Welcome({ onDone }: { onDone: () => void }) {
   const t = useT().welcome;
@@ -63,10 +63,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
     <dialog
       ref={ref}
       aria-label={t.dialog}
-      onCancel={(e) => {
-        e.preventDefault();
-        setPhase("setup");
-      }}
+      onCancel={(e) => e.preventDefault()}
       className="m-0 h-full max-h-none w-full max-w-none border-0 bg-navy-975 p-0 text-ice backdrop:bg-navy-975"
     >
       <div
@@ -79,14 +76,6 @@ export function Welcome({ onDone }: { onDone: () => void }) {
           <WelcomeSetup onDone={onDone} />
         )}
       </div>
-      {phase === "intro" && (
-        <div className="absolute right-6 bottom-6 flex items-center gap-2.5">
-          <span className="font-mono text-caption text-ice/45">Esc</span>
-          <Button variant="ghost" onClick={() => setPhase("setup")}>
-            {t.skip}
-          </Button>
-        </div>
-      )}
     </dialog>
   );
 }
