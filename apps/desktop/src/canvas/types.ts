@@ -38,6 +38,11 @@ export type TaskNodeData = {
   agent?: string;
   /** Cuándo pasó a Hecho (ms): el tablero muestra los últimos 7 días y archiva las demás. */
   doneAt?: number;
+  /**
+   * `false`: la tarea vive solo en el tablero (se creó ahí sin pedir ponerla en el lienzo). Sin
+   * él, se ve en el lienzo como siempre.
+   */
+  onCanvas?: boolean;
 };
 
 /** Datos de una tarea nueva (o los que faltan en una guardada con una versión anterior). */

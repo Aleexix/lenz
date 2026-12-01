@@ -74,6 +74,7 @@ export const en: Messages = {
       dashed: "Pending",
       blocked: "Blocked",
       paused: "Paused",
+      lab: "Lab",
     },
     edit: "Edit",
     delete: "Delete task",
@@ -113,10 +114,79 @@ export const en: Messages = {
     noAgent: "Install an agent (Claude Code, Codex…) to launch it from here",
     openInCanvas: "Show on the canvas",
     launched: (agent, code) => `${agent} started on ${code}`,
-    promptTask: (code, title) => `Work on task ${code}: ${title}.`,
     promptSteps: (list) => `Pending subtasks: ${list}.`,
     agentStates: { working: "working", needsInput: "needs you", done: "finished", idle: "idle" },
     cardLabel: (code, title, column) => `${code} ${title}, in ${column}`,
+    putOnCanvasHint: "Also put it on the canvas (otherwise it lives only on the board)",
+    toCanvas: "To canvas",
+    addToCanvas: "Put on the canvas",
+    addedToCanvas: (code) => `${code} is now on the canvas`,
+    labOnly: "In the lab: not shown on the canvas",
+    work: {
+      title: (code) => `Hand ${code} to an agent`,
+      agent: "Agent",
+      model: "Model",
+      models: { "": "Its configured one", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" },
+      modelPlaceholder: "Its configured one",
+      modelFixed: "This agent uses whatever model it is configured with.",
+      mode: "What it will do",
+      modes: { do: "Do it", review: "Review only", plan: "Plan", custom: "Custom" },
+      modeHints: {
+        do: "Works on the task and changes whatever is needed.",
+        review: "Reads it and reports back, without changing any file.",
+        plan: "Proposes a plan and waits for your go-ahead before touching anything.",
+        custom: "Write whatever you want: it is sent as is, with no template.",
+      },
+      intro: {
+        do: (code, title) => `Work on task ${code}: ${title}.`,
+        review: (code, title) => `Review task ${code}: ${title}.`,
+        plan: (code, title) => `Plan task ${code}: ${title}.`,
+      },
+      close: {
+        do: "",
+        review: "Only analyze it and tell me what you find; do not change any file.",
+        plan: "Propose a step-by-step plan and wait for my approval before changing anything.",
+      },
+      message: "Message",
+      messageHint: "Sent as a single line. Modes with a template rewrite it.",
+      customPlaceholder: "What you want the agent to do…",
+      reset: "Back to the suggested one",
+      launch: "Launch",
+      cancel: "Cancel",
+    },
+    help: {
+      open: "How the board works",
+      title: "How the board works",
+      close: "Close",
+      intro:
+        "This project's tasks in columns. They are the same as on the canvas: what you change here shows up there.",
+      iconsTitle: "Column icons",
+      icons: {
+        empty: "Not started.",
+        quarter: "Progress: a quarter.",
+        half: "Progress: halfway.",
+        threeQuarter: "Progress: almost done.",
+        done: "Done. Its tasks show on one line, get archived after 7 days and are hidden on the canvas.",
+        dashed: "Pending.",
+        blocked: "Blocked: something is holding it up.",
+        paused: "Paused.",
+        lab: "Lab: ideas to approve or try out. Its tasks live only on the board; they are hidden on the canvas.",
+      },
+      iconsNote:
+        "Only Done and Lab change how tasks behave; the rest mark progress. Change them in “Columns”.",
+      actionsTitle: "On each card",
+      actions: {
+        move: "Move it to the next column (or drag it).",
+        edit: "Edit the title and description (or double-click).",
+        work: "Hand it to an agent: pick the agent, model, what it will do and the message.",
+        canvas: "Show it on the canvas, or put it there if it lives only on the board.",
+        delete: "Delete it (asks to confirm).",
+        priority: "Click the priority to change it.",
+      },
+      newTitle: "New tasks",
+      newText:
+        "They live only on the board. To take one to the canvas, turn on the canvas icon when creating it or use “To canvas” on the card.",
+    },
   },
 
   welcome: {
@@ -329,6 +399,18 @@ export const en: Messages = {
 
   notes: {
     title: "Notes",
+    highlight: {
+      toolbar: "Highlight",
+      colors: {
+        yellow: "Yellow",
+        green: "Green",
+        blue: "Blue",
+        pink: "Pink",
+        red: "Red",
+        purple: "Purple",
+      },
+      remove: "Remove highlight",
+    },
     tree: "Vault notes",
     emptyTitle: "Your notes, as Markdown files",
     emptyBody:
@@ -1161,6 +1243,7 @@ export const en: Messages = {
       notesNew: "New note",
       notesGraph: "Open or close the graph",
       notesTask: "Add or tick a checkbox",
+      notesHighlight: "Highlight in yellow",
     },
     skills: {
       description:

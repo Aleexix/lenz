@@ -121,6 +121,7 @@ function taskData(raw: unknown): TaskNodeData {
       : {}),
     ...(typeof d.agent === "string" && d.agent.length <= 64 ? { agent: d.agent } : {}),
     ...(typeof d.doneAt === "number" && Number.isFinite(d.doneAt) ? { doneAt: d.doneAt } : {}),
+    ...(d.onCanvas === false ? { onCanvas: false } : {}),
   };
 }
 

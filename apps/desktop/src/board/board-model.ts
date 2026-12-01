@@ -112,6 +112,8 @@ export function cleanPrompt(text: string): string {
 export type PromptTexts = {
   task: (code: string, title: string) => string;
   steps: (list: string) => string;
+  /** Lo que va al final: qué se espera del agente (p. ej. «no cambies nada»). */
+  close?: string;
 };
 
 /** Lo que se le pide al agente: la tarea, su detalle y las subtareas que faltan. */
@@ -121,6 +123,45 @@ export function taskPrompt(data: TaskNodeData, m: PromptTexts): string {
     m.task(data.code, data.title),
     data.description.trim(),
     pending.length > 0 ? m.steps(pending.join("; ")) : "",
+    m.close ?? "",
   ];
   return cleanPrompt(parts.filter(Boolean).join(" "));
+}
+
+/**
+ * Qué se le pide al agente al pasarle una tarea: que la haga, que solo la revise (sin cambiar
+ * nada), que proponga un plan y espere la aprobación, o lo que se escriba (sin plantilla).
+ */
+export type WorkMode = "do" | "review" | "plan" | "custom";
+
+export const WORK_MODES: readonly WorkMode[] = ["do", "review", "plan", "custom"];
+
+/** Modos en que el agente no edita nada. */
+const readOnly = (mode: WorkMode) => mode === "review" || mode === "plan";
+
+/** Modelos de Claude Code por alias (`claude --model opus`); `""` = el que tenga configurado. */
+export const CLAUDE_MODELS = ["", "opus", "sonnet", "haiku"] as const;
+
+/** Cómo se elige el modelo de cada agente: de una lista, escrito a mano o no se puede. */
+export function modelChoice(provider: string): "list" | "text" | null {
+  if (provider === "claude") return "list";
+  if (provider === "codex") return "text";
+  return null;
+}
+
+/**
+ * Argumentos para lanzar el agente con el modelo y el modo elegidos, antes del mensaje. Claude
+ * Code en revisión o plan arranca en modo plan (no edita); Codex, con la sandbox de solo lectura.
+ */
+export function workArgs(provider: string, model: string, mode: WorkMode): string[] {
+  const name = model.trim().replace(/[^\w.:/-]/g, "");
+  const args: string[] = [];
+  if (provider === "claude") {
+    if (name) args.push("--model", name);
+    if (readOnly(mode)) args.push("--permission-mode", "plan");
+  } else if (provider === "codex") {
+    if (name) args.push("-m", name);
+    if (readOnly(mode)) args.push("--sandbox", "read-only");
+  }
+  return args;
 }

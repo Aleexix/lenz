@@ -1,13 +1,13 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n/i18n";
-import { doneColumnIds } from "@/settings/persistence";
+import { doneColumnIds, labColumnIds } from "@/settings/persistence";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { PRIORITY, PRIORITY_ORDER, tagColor } from "../task-meta";
 import type { TaskNodeData, TaskPriority } from "../types";
 import { PanelFrame } from "./PanelFrame";
-import { allTags, groupTasks, TASK_STATES, type TaskRow } from "./task-list";
+import { allTags, groupTasks, onCanvas, TASK_STATES, type TaskRow } from "./task-list";
 
 /**
  * Todas las tareas del lienzo en una lista: en curso, pendientes y hechas, con su prioridad,
@@ -26,12 +26,14 @@ export function TasksPanel({ onHide }: { onHide: () => void }) {
   );
   // Terminadas: las que están en una columna de cierre del tablero (ícono de check).
   const doneIds = useSettingsStore(useShallow((s) => doneColumnIds(s.settings.boardColumns)));
+  // Las de laboratorio y las creadas solo para el tablero no son del lienzo.
+  const labIds = useSettingsStore(useShallow((s) => labColumnIds(s.settings.boardColumns)));
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [tag, setTag] = useState<string | null>(null);
 
   const tasks = useMemo<TaskRow[]>(
-    () => datas.map((data, i) => ({ id: ids[i] ?? "", data })),
-    [datas, ids],
+    () => datas.flatMap((data, i) => (onCanvas(data, labIds) ? [{ id: ids[i] ?? "", data }] : [])),
+    [datas, ids, labIds],
   );
   const tags = useMemo(() => allTags(tasks), [tasks]);
   // Una etiqueta que ya no existe deja de filtrar.

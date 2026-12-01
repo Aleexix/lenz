@@ -77,6 +77,7 @@ export const es = {
       dashed: "Pendiente",
       blocked: "Bloqueada",
       paused: "En pausa",
+      lab: "Laboratorio",
     },
     edit: "Editar",
     delete: "Eliminar tarea",
@@ -121,7 +122,6 @@ export const es = {
     noAgent: "Instala un agente (Claude Code, Codex…) para lanzarlo desde aquí",
     openInCanvas: "Ver en el lienzo",
     launched: (agent: string, code: string) => `${agent} empezó con ${code}`,
-    promptTask: (code: string, title: string) => `Trabaja en la tarea ${code}: ${title}.`,
     promptSteps: (list: string) => `Subtareas pendientes: ${list}.`,
     agentStates: {
       working: "trabajando",
@@ -130,6 +130,81 @@ export const es = {
       idle: "en espera",
     },
     cardLabel: (code: string, title: string, column: string) => `${code} ${title}, en ${column}`,
+    putOnCanvasHint: "Ponerla también en el lienzo (si no, queda solo en el tablero)",
+    toCanvas: "Al lienzo",
+    addToCanvas: "Poner en el lienzo",
+    addedToCanvas: (code: string) => `${code} ya está en el lienzo`,
+    labOnly: "En laboratorio: no se ve en el lienzo",
+    work: {
+      title: (code: string) => `Pasar ${code} a un agente`,
+      agent: "Agente",
+      model: "Modelo",
+      models: {
+        "": "El que tenga configurado",
+        opus: "Opus",
+        sonnet: "Sonnet",
+        haiku: "Haiku",
+      } as Record<string, string>,
+      modelPlaceholder: "El que tenga configurado",
+      modelFixed: "Este agente usa el modelo que tenga configurado.",
+      mode: "Qué va a hacer",
+      modes: { do: "Hacerla", review: "Solo revisar", plan: "Planear", custom: "Personalizado" },
+      modeHints: {
+        do: "Trabaja en la tarea y cambia lo que haga falta.",
+        review: "La lee y te cuenta lo que encuentra, sin cambiar archivos.",
+        plan: "Propone un plan y espera tu visto bueno antes de tocar algo.",
+        custom: "Escribe lo que quieras: se envía tal cual, sin plantilla.",
+      },
+      intro: {
+        do: (code: string, title: string) => `Trabaja en la tarea ${code}: ${title}.`,
+        review: (code: string, title: string) => `Revisa la tarea ${code}: ${title}.`,
+        plan: (code: string, title: string) => `Planea la tarea ${code}: ${title}.`,
+      },
+      close: {
+        do: "",
+        review: "Solo analiza y cuéntame lo que encuentres; no cambies ningún archivo.",
+        plan: "Propón un plan paso a paso y espera mi aprobación antes de cambiar algo.",
+      },
+      message: "Mensaje",
+      messageHint: "Se envía en una sola línea. Los modos con plantilla lo vuelven a escribir.",
+      customPlaceholder: "Qué quieres que haga el agente…",
+      reset: "Volver al sugerido",
+      launch: "Lanzar",
+      cancel: "Cancelar",
+    },
+    help: {
+      open: "Cómo funciona el tablero",
+      title: "Cómo funciona el tablero",
+      close: "Cerrar",
+      intro:
+        "Las tareas del proyecto en columnas. Son las mismas del lienzo: lo que cambies aquí se ve allá.",
+      iconsTitle: "Íconos de las columnas",
+      icons: {
+        empty: "Sin empezar.",
+        quarter: "Avance: un cuarto.",
+        half: "Avance: a la mitad.",
+        threeQuarter: "Avance: casi lista.",
+        done: "Terminado. Sus tareas se ven en una línea, se archivan a los 7 días y no aparecen en el lienzo.",
+        dashed: "Pendiente.",
+        blocked: "Bloqueada: algo la frena.",
+        paused: "En pausa.",
+        lab: "Laboratorio: ideas por aprobar o probar. Sus tareas viven solo en el tablero; no aparecen en el lienzo.",
+      },
+      iconsNote:
+        "Solo Terminado y Laboratorio cambian cómo se comportan las tareas; los demás marcan el avance. Cámbialos en «Columnas».",
+      actionsTitle: "En cada tarjeta",
+      actions: {
+        move: "Pasarla a la columna de al lado (o arrástrala).",
+        edit: "Editar el título y la descripción (o doble clic).",
+        work: "Pasársela a un agente: eliges agente, modelo, qué va a hacer y el mensaje.",
+        canvas: "Verla en el lienzo, o ponerla ahí si vive solo en el tablero.",
+        delete: "Eliminarla (pide confirmar).",
+        priority: "Clic en la prioridad para cambiarla.",
+      },
+      newTitle: "Tareas nuevas",
+      newText:
+        "Quedan solo en el tablero. Para llevarlas al lienzo, activa el ícono del lienzo al crearlas o usa «Al lienzo» en la tarjeta.",
+    },
   },
 
   welcome: {
@@ -345,6 +420,18 @@ export const es = {
 
   notes: {
     title: "Notas",
+    highlight: {
+      toolbar: "Subrayar",
+      colors: {
+        yellow: "Amarillo",
+        green: "Verde",
+        blue: "Azul",
+        pink: "Rosa",
+        red: "Rojo",
+        purple: "Morado",
+      },
+      remove: "Quitar subrayado",
+    },
     tree: "Notas de la bóveda",
     emptyTitle: "Tus notas, en archivos Markdown",
     emptyBody:
@@ -1188,6 +1275,7 @@ export const es = {
       notesNew: "Nota nueva",
       notesGraph: "Abrir o cerrar el grafo",
       notesTask: "Poner o marcar un check",
+      notesHighlight: "Subrayar en amarillo",
     },
     skills: {
       description:

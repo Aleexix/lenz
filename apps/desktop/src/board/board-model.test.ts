@@ -10,6 +10,7 @@ import {
   NO_AGENT,
   newColumnId,
   taskPrompt,
+  workArgs,
 } from "./board-model";
 
 const task = (patch: Partial<TaskNodeData>): TaskNodeData => ({ ...emptyTask("LNZ-1"), ...patch });
@@ -83,5 +84,27 @@ describe("tablero", () => {
     );
     expect(cleanPrompt("a | b > c")).toBe("a b c");
     expect(newColumnId([{ id: "col-1", name: "" }], 1)).toBe("col-1x");
+  });
+
+  it("lanza el agente con el modelo y el modo elegidos", () => {
+    expect(workArgs("claude", "opus", "do")).toEqual(["--model", "opus"]);
+    expect(workArgs("claude", "", "review")).toEqual(["--permission-mode", "plan"]);
+    expect(workArgs("codex", "gpt-5 & x", "plan")).toEqual([
+      "-m",
+      "gpt-5x",
+      "--sandbox",
+      "read-only",
+    ]);
+    expect(workArgs("antigravity", "x", "review")).toEqual([]);
+    expect(workArgs("claude", "sonnet", "custom")).toEqual(["--model", "sonnet"]);
+  });
+
+  it("cierra el prompt con lo que se espera del agente", () => {
+    const prompt = taskPrompt(task({ code: "LNZ-2", title: "Login" }), {
+      task: (code, title) => `Revisa ${code}: ${title}.`,
+      steps: (list) => list,
+      close: "No cambies nada.",
+    });
+    expect(prompt).toBe("Revisa LNZ-2: Login. No cambies nada.");
   });
 });

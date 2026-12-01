@@ -34,6 +34,7 @@ export const BOARD_ICONS = [
   "dashed",
   "blocked",
   "paused",
+  "lab",
 ] as const;
 export type BoardIconId = (typeof BOARD_ICONS)[number];
 
@@ -57,6 +58,13 @@ export const defaultColumnIcon = (id: string): BoardIconId => COLUMN_ICONS[id] ?
  */
 export const doneColumnIds = (columns: readonly BoardColumn[]): string[] =>
   columns.filter((c) => (c.icon ?? defaultColumnIcon(c.id)) === "done").map((c) => c.id);
+
+/**
+ * Columnas de laboratorio (ícono de matraz): ideas por aprobar o probar. Sus tareas viven solo en
+ * el tablero: no se ven en el lienzo ni en su panel de Tareas.
+ */
+export const labColumnIds = (columns: readonly BoardColumn[]): string[] =>
+  columns.filter((c) => c.icon === "lab").map((c) => c.id);
 
 /** Columnas de fábrica del tablero (sus nombres están en `i18n`). */
 export const DEFAULT_BOARD_COLUMNS: readonly BoardColumn[] = [

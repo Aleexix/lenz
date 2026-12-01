@@ -18,7 +18,7 @@ import { hasMod, isMac } from "@/lib/platform";
 import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut } from "@/lib/use-shortcuts";
 import { resolveAppearance } from "@/settings/apply-appearance";
-import { doneColumnIds } from "@/settings/persistence";
+import { doneColumnIds, labColumnIds } from "@/settings/persistence";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import {
   nodeSize,
@@ -38,7 +38,7 @@ import { FocusView } from "./FocusView";
 import { FlowHighlightContext, flowOf, NO_HIGHLIGHT } from "./flow-highlight";
 import { SNAP } from "./layout";
 import { edgeTypes, nodeTypes } from "./node-types";
-import { taskState } from "./panels/task-list";
+import { onCanvas, taskState } from "./panels/task-list";
 import { QuickMenu } from "./QuickMenu";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { type ContentKind, isContent, isSquad, type LenzNode } from "./types";
@@ -98,15 +98,18 @@ function FlowCanvas() {
   const colorMode = useSettingsStore((s) => resolveAppearance(s.settings).mode);
   const nodes = useCanvasStore((s) => s.nodes);
   // Las tareas terminadas (en una columna de cierre del tablero) no se ven en el lienzo; siguen
-  // en el tablero y en el panel de Tareas.
+  // en el tablero y en el panel de Tareas. Las de laboratorio y las creadas solo para el tablero
+  // tampoco.
   const doneIds = useSettingsStore(useShallow((s) => doneColumnIds(s.settings.boardColumns)));
+  const labIds = useSettingsStore(useShallow((s) => labColumnIds(s.settings.boardColumns)));
   const shownNodes = useMemo(
     () =>
       nodes.map((n) => {
-        const hide = n.type === "task" && taskState(n.data, doneIds) === "done";
+        const hide =
+          n.type === "task" && (taskState(n.data, doneIds) === "done" || !onCanvas(n.data, labIds));
         return !!n.hidden === hide ? n : { ...n, hidden: hide };
       }),
-    [nodes, doneIds],
+    [nodes, doneIds, labIds],
   );
   const edges = useCanvasStore((s) => s.edges);
   const viewport = useCanvasStore((s) => s.viewport);

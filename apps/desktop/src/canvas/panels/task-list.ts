@@ -23,6 +23,15 @@ export function taskState(
   return done > 0 ? "doing" : "todo";
 }
 
+/**
+ * ¿La tarea es del lienzo? No lo es si se creó solo para el tablero (`onCanvas: false`) o si
+ * está en una columna de laboratorio (`labIds`).
+ */
+export const onCanvas = (
+  data: Pick<TaskNodeData, "status" | "onCanvas">,
+  labIds: readonly string[] = [],
+): boolean => data.onCanvas !== false && !(data.status && labIds.includes(data.status));
+
 export type TaskRow = { id: string; data: TaskNodeData };
 
 export type TaskFilter = { priority: TaskPriority | null; tag: string | null };

@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { type AgentProfile, launchSpec } from "@/agents/profiles";
 import { useInstalledAgents } from "@/agents/use-installed-agents";
+import { ProviderLogo } from "@/canvas/ProviderLogo";
 import { PRIORITY, PRIORITY_ORDER, tagColor } from "@/canvas/task-meta";
 import type { TaskPriority } from "@/canvas/types";
 import { Dropdown, DropdownChevron } from "@/components/ui/Dropdown";
@@ -25,6 +26,7 @@ import {
   type BoardIconId,
   defaultColumnIcon,
   doneColumnIds,
+  labColumnIds,
   MAX_BOARD_COLUMNS,
   MAX_COLUMN_NAME,
 } from "@/settings/persistence";
@@ -37,15 +39,21 @@ import {
   type BoardCard,
   type BoardFilter,
   type BoardLane,
+  CLAUDE_MODELS,
+  cleanPrompt,
   columnOf,
   DONE_VISIBLE_DAYS,
   isArchived,
   laneOf,
   matches,
+  modelChoice,
   NO_AGENT,
   NO_FILTER,
   newColumnId,
   taskPrompt,
+  WORK_MODES,
+  type WorkMode,
+  workArgs,
 } from "./board-model";
 
 /** Color de cada columna de fábrica; las nuevas toman uno según su id. */
@@ -104,6 +112,11 @@ export function BoardScreen() {
   const [filter, setFilter] = useState<BoardFilter>(NO_FILTER);
   const [editingColumns, setEditingColumns] = useState(false);
   const [editingTask, setEditingTask] = useState<string | null>(null);
+  /** La tarea recién creada en el tablero: al editarla se elige si va también al lienzo. */
+  const [creating, setCreating] = useState<string | null>(null);
+  /** Tarea que se le está pasando a un agente (el diálogo abierto). */
+  const [working, setWorking] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   /** En Hecho también se ven las archivadas (terminadas hace más de 7 días). */
   const [showArchived, setShowArchived] = useState(false);
   /** Orden congelado (ids como se ven) hasta que el mouse sale de la columna. */
@@ -141,6 +154,7 @@ export function BoardScreen() {
   // Columna de cada tarea que pasa el filtro, ordenadas por prioridad y código.
   // Columnas de cierre (con el ícono de check): ahí las tareas están terminadas.
   const doneIds = useMemo(() => new Set(doneColumnIds(columns)), [columns]);
+  const labIds = useMemo(() => labColumnIds(columns), [columns]);
   const archived = useMemo(
     () => cards.filter((c) => doneIds.has(columnOf(c.data, columns)) && isArchived(c.data)).length,
     [cards, columns, doneIds],
@@ -194,11 +208,17 @@ export function BoardScreen() {
     useCanvasStore.getState().patchData(id, "task", { ...data, ...extra });
   };
 
-  const openInCanvas = (id: string) => {
+  /** Va a la tarea en el lienzo; si vivía solo en el tablero, antes la pone ahí. */
+  const openInCanvas = (card: BoardCard) => {
+    if (card.data.onCanvas === false) {
+      useCanvasStore.getState().patchData(card.id, "task", { onCanvas: undefined });
+      showToast(m.addedToCanvas(card.data.code));
+    }
     useWorkspaceStore.getState().setView("canvas");
-    useCanvasStore.getState().reveal(id);
+    useCanvasStore.getState().reveal(card.id);
   };
 
+  /** Las tareas nuevas del tablero quedan solo aquí, salvo que al crearlas se pida el lienzo. */
   const addTask = async (status: string) => {
     const store = useCanvasStore.getState();
     const before = new Set(store.nodes.map((n) => n.id));
@@ -207,7 +227,9 @@ export function BoardScreen() {
       .getState()
       .nodes.find((n) => n.type === "task" && !before.has(n.id));
     if (!created) return;
+    useCanvasStore.getState().patchData(created.id, "task", { onCanvas: false });
     patch(created.id, { status });
+    setCreating(created.id);
     setEditingTask(created.id);
   };
 
@@ -217,24 +239,31 @@ export function BoardScreen() {
   /** Con qué se trabaja en una tarea: su agente si está instalado; si no, el principal. */
   const agentFor = (card: BoardCard) =>
     installed.find((p) => p.id === assignedTo(card)) ?? installed[0];
-  const work = (card: BoardCard) => {
-    const agent = agentFor(card);
-    if (!agent) return;
+  /** Lanza el agente elegido en el diálogo, en una terminal conectada a la tarea. */
+  const work = (card: BoardCard, choice: WorkChoice) => {
+    const { agent, model, mode } = choice;
     const spec = launchSpec(agent);
+    const message = cleanPrompt(choice.message);
     spec.command = [
       ...spec.command,
-      taskPrompt(card.data, { task: m.promptTask, steps: m.promptSteps }),
+      ...workArgs(agent.provider, model, mode),
+      ...(message ? [message] : []),
     ];
-    spec.title = `${card.data.code} · ${spec.title}`;
+    // La terminal se llama como la tarea (LNZ-1): así se encuentra fácil.
+    spec.title = card.data.code;
     useCanvasStore.getState().createAt("terminal", { kind: "after", nodeId: card.id }, spec);
-    // Queda asignada a ese agente y, si estaba pendiente, pasa a en curso.
+    // Queda asignada a ese agente y, si estaba pendiente y se va a hacer, pasa a en curso.
     const here = columnOf(card.data, columns);
     patch(card.id, {
       agent: agent.id,
-      ...(here === "todo" && columns.some((c) => c.id === "doing") ? { status: "doing" } : {}),
+      ...(mode === "do" && here === "todo" && columns.some((c) => c.id === "doing")
+        ? { status: "doing" }
+        : {}),
     });
+    setWorking(null);
     showToast(m.launched(agent.name, card.data.code));
   };
+  const workingCard = working ? cards.find((c) => c.id === working) : undefined;
 
   const drag = useCardDrag((id, status) => patch(id, { status }));
 
@@ -285,6 +314,15 @@ export function BoardScreen() {
           </div>
         )}
         <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label={m.help.open}
+            title={m.help.open}
+            onClick={() => setHelpOpen(true)}
+            className="grid size-7 place-items-center rounded-md border border-navy-800 font-semibold text-small text-ice/70 transition-[color,border-color,transform] duration-150 hover:border-ice/25 hover:text-ice active:scale-[0.96] motion-reduce:transition-none"
+          >
+            ?
+          </button>
           {editingColumns && columns.length < MAX_BOARD_COLUMNS && (
             <button
               type="button"
@@ -387,14 +425,26 @@ export function BoardScreen() {
                           card={card}
                           agent={agents.get(card.id) ?? null}
                           editing={editingTask === card.id}
+                          isNew={creating === card.id}
                           onEdit={() => setEditingTask(card.id)}
-                          onDoneEditing={() => setEditingTask(null)}
+                          onDoneEditing={() => {
+                            setEditingTask(null);
+                            setCreating(null);
+                          }}
                           workLabel={
                             agentFor(card) ? m.workWith(agentFor(card)?.name ?? "") : m.noAgent
                           }
                           canWork={!!agentFor(card)}
-                          onWork={() => work(card)}
-                          onOpen={() => openInCanvas(card.id)}
+                          onWork={() => setWorking(card.id)}
+                          canvasLabel={
+                            labIds.includes(key)
+                              ? m.labOnly
+                              : card.data.onCanvas === false
+                                ? m.addToCanvas
+                                : m.openInCanvas
+                          }
+                          canOpen={!labIds.includes(key)}
+                          onOpen={() => openInCanvas(card)}
                           onStep={(step) => {
                             const target = columns[index + step];
                             if (target) patch(card.id, { status: target.id });
@@ -433,8 +483,314 @@ export function BoardScreen() {
           </div>,
           document.body,
         )}
+      {workingCard && agentFor(workingCard) && (
+        <WorkDialog
+          card={workingCard}
+          agents={installed}
+          initial={agentFor(workingCard) as AgentProfile}
+          onClose={() => setWorking(null)}
+          onLaunch={(choice) => work(workingCard, choice)}
+        />
+      )}
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       <Toast />
     </div>
+  );
+}
+
+/** Lo que se eligió en el diálogo para pasarle una tarea a un agente. */
+type WorkChoice = { agent: AgentProfile; model: string; mode: WorkMode; message: string };
+
+/** Fondo y marco de los diálogos del tablero. Esc o un clic afuera cierran. */
+function Modal({
+  label,
+  onClose,
+  width,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  width: number;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[900] grid place-items-center bg-black/45 p-4"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className="lenz-pop lenz-scroll flex max-h-full w-full flex-col overflow-auto rounded-xl border border-navy-800 bg-navy-900 shadow-overlay"
+        style={{ maxWidth: width }}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+const fieldLabel = "font-medium text-caption text-ice/60 uppercase tracking-[0.06em]";
+
+/**
+ * Pasarle una tarea a un agente: qué agente, con qué modelo, qué va a hacer (hacerla, solo
+ * revisarla o planearla) y el mensaje, que se puede cambiar antes de lanzarlo.
+ */
+function WorkDialog({
+  card,
+  agents,
+  initial,
+  onClose,
+  onLaunch,
+}: {
+  card: BoardCard;
+  agents: AgentProfile[];
+  initial: AgentProfile;
+  onClose: () => void;
+  onLaunch: (choice: WorkChoice) => void;
+}) {
+  const t = useT();
+  const m = t.board.work;
+  const [agentId, setAgentId] = useState(initial.id);
+  const [model, setModel] = useState("");
+  const [mode, setMode] = useState<WorkMode>("do");
+  /** El mensaje de la plantilla de cada modo; el personalizado empieza vacío. */
+  const suggest = (next: WorkMode) =>
+    next === "custom"
+      ? ""
+      : taskPrompt(card.data, {
+          task: m.intro[next],
+          steps: t.board.promptSteps,
+          close: m.close[next] || undefined,
+        });
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const [message, setMessage] = useState(() => suggest("do"));
+  const agent = agents.find((a) => a.id === agentId) ?? initial;
+  const choice = modelChoice(agent.provider);
+  const launch = () => onLaunch({ agent, model, mode, message });
+
+  return (
+    <Modal label={m.title(card.data.code)} onClose={onClose} width={500}>
+      <form
+        className="flex flex-col gap-4 p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          launch();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            launch();
+          }
+        }}
+      >
+        <div className="flex flex-col gap-0.5">
+          <h2 className="m-0 font-semibold text-[14px] text-ice">{m.title(card.data.code)}</h2>
+          <p className="m-0 truncate text-small text-ice/55">{card.data.title}</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className={fieldLabel}>{m.agent}</span>
+            <Dropdown
+              label={m.agent}
+              value={agent.id}
+              onChange={(id) => {
+                setAgentId(id);
+                setModel("");
+              }}
+              listWidth={200}
+              options={agents.map((a) => ({
+                value: a.id,
+                label: a.name,
+                icon: <ProviderLogo provider={a.provider} />,
+              }))}
+              className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-navy-800 bg-navy-975 px-2.5 text-small text-ice hover:border-ice/25"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className={fieldLabel}>{m.model}</span>
+            {choice === "list" ? (
+              <Dropdown
+                label={m.model}
+                value={model}
+                onChange={setModel}
+                options={CLAUDE_MODELS.map((id) => ({ value: id, label: m.models[id] ?? id }))}
+                className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-navy-800 bg-navy-975 px-2.5 text-small text-ice hover:border-ice/25"
+              />
+            ) : choice === "text" ? (
+              <input
+                value={model}
+                maxLength={64}
+                aria-label={m.model}
+                placeholder={m.modelPlaceholder}
+                onChange={(e) => setModel(e.target.value)}
+                className="h-8 rounded-md border border-navy-800 bg-navy-975 px-2.5 text-small text-ice outline-none placeholder:text-ice/35 focus-visible:border-electric-400"
+              />
+            ) : (
+              <p className="m-0 text-micro text-ice/50 leading-relaxed">{m.modelFixed}</p>
+            )}
+          </div>
+        </div>
+
+        <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+          <legend className={`${fieldLabel} mb-1.5 p-0`}>{m.mode}</legend>
+          <div className="flex rounded-lg bg-navy-950 p-[3px] shadow-[inset_0_0_0_1px_var(--color-navy-800)]">
+            {WORK_MODES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                onClick={() => {
+                  setMode(id);
+                  // Al personalizado se lleva lo que ya se escribió a mano; la plantilla no.
+                  if (id !== "custom" || message === suggest(mode)) setMessage(suggest(id));
+                  if (id === "custom") messageRef.current?.focus();
+                }}
+                className={`h-7 flex-1 cursor-pointer rounded-md border-0 font-medium text-small transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${
+                  mode === id ? "bg-navy-800 text-ice" : "bg-transparent text-ice/60 hover:text-ice"
+                }`}
+              >
+                {m.modes[id]}
+              </button>
+            ))}
+          </div>
+          <p className="m-0 text-micro text-ice/55">{m.modeHints[mode]}</p>
+        </fieldset>
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <label htmlFor="lenz-work-message" className={fieldLabel}>
+              {m.message}
+            </label>
+            {mode !== "custom" && message !== suggest(mode) && (
+              <button
+                type="button"
+                onClick={() => setMessage(suggest(mode))}
+                className="rounded px-1.5 py-0.5 text-micro text-ice/55 hover:bg-navy-800 hover:text-ice"
+              >
+                {m.reset}
+              </button>
+            )}
+          </div>
+          <textarea
+            id="lenz-work-message"
+            ref={messageRef}
+            placeholder={m.customPlaceholder}
+            // biome-ignore lint/a11y/noAutofocus: se abre para escribir el mensaje.
+            autoFocus
+            value={message}
+            rows={6}
+            onFocus={(e) => {
+              const end = e.currentTarget.value.length;
+              e.currentTarget.setSelectionRange(end, end);
+            }}
+            onChange={(e) => setMessage(e.target.value)}
+            className="lenz-scroll min-h-24 resize-y rounded-md border border-navy-800 bg-navy-975 px-2.5 py-2 text-small text-ice leading-relaxed outline-none focus-visible:border-electric-400"
+          />
+          <p className="m-0 text-micro text-ice/45">{m.messageHint}</p>
+        </div>
+
+        <div className="flex justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-navy-800 px-3 py-1.5 text-small text-ice/70 transition-transform duration-150 hover:text-ice active:scale-[0.96]"
+          >
+            {m.cancel}
+          </button>
+          <button
+            type="submit"
+            className="flex items-center gap-1.5 rounded-md bg-electric-600 px-3 py-1.5 font-medium text-small text-white transition-transform duration-150 hover:bg-electric-400 active:scale-[0.96]"
+          >
+            <ProviderLogo provider={agent.provider} size={12} className="brightness-200" />
+            {m.launch}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Ayuda del tablero: qué es, qué significa cada ícono de columna y qué hace cada botón. */
+function HelpDialog({ onClose }: { onClose: () => void }) {
+  const m = useT().board;
+  const h = m.help;
+  const muted = "color-mix(in srgb, var(--color-ice) 65%, transparent)";
+  const iconColor = (id: BoardIconId) =>
+    id === "done" ? "var(--color-ok)" : id === "lab" ? "var(--color-electric-400)" : muted;
+  const actions: { glyph: ReactNode; text: string }[] = [
+    { glyph: "‹ ›", text: h.actions.move },
+    { glyph: "✎", text: h.actions.edit },
+    { glyph: "▶", text: h.actions.work },
+    { glyph: <CanvasIcon className="size-3.5" />, text: h.actions.canvas },
+    { glyph: <TrashIcon className="size-3.5" />, text: h.actions.delete },
+  ];
+  return (
+    <Modal label={h.title} onClose={onClose} width={520}>
+      <div className="flex flex-col gap-4 p-4">
+        <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h2 className="m-0 font-semibold text-[14px] text-ice">{h.title}</h2>
+            <p className="m-0 text-small text-ice/65 leading-relaxed">{h.intro}</p>
+          </div>
+          <SmallButton label={h.close} onClick={onClose}>
+            ✕
+          </SmallButton>
+        </div>
+
+        <section className="flex flex-col gap-2">
+          <h3 className={`m-0 ${fieldLabel}`}>{h.iconsTitle}</h3>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {BOARD_ICONS.map((id) => (
+              <li key={id} className="flex items-start gap-2.5 text-small">
+                <span className="mt-[3px]">
+                  <ColumnIcon icon={id} color={iconColor(id)} />
+                </span>
+                <span className="text-ice/75 leading-snug">
+                  <strong className="font-medium text-ice">{m.icons[id]}</strong> · {h.icons[id]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 text-micro text-ice/50 leading-relaxed">{h.iconsNote}</p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h3 className={`m-0 ${fieldLabel}`}>{h.actionsTitle}</h3>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {actions.map((a) => (
+              <li key={a.text} className="flex items-start gap-2.5 text-small">
+                <span className="grid h-5 w-7 flex-none place-items-center rounded bg-navy-800 text-caption text-ice/80">
+                  {a.glyph}
+                </span>
+                <span className="text-ice/75 leading-snug">{a.text}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 text-micro text-ice/50 leading-relaxed">{h.actions.priority}</p>
+        </section>
+
+        <section className="flex flex-col gap-1">
+          <h3 className={`m-0 ${fieldLabel}`}>{h.newTitle}</h3>
+          <p className="m-0 text-small text-ice/75 leading-relaxed">{h.newText}</p>
+        </section>
+      </div>
+    </Modal>
   );
 }
 
@@ -675,6 +1031,25 @@ function ColumnHeader({
  */
 function ColumnIcon({ icon, color }: { icon: BoardIconId; color: string }) {
   const pie = { quarter: 0.25, half: 0.5, threeQuarter: 0.75 }[icon as string];
+  // Laboratorio: un matraz, para que se distinga de los de avance.
+  if (icon === "lab")
+    return (
+      <svg viewBox="0 0 14 14" className="size-3.5 flex-none" aria-hidden="true">
+        <path
+          d="M4.1 8.7h5.8l1.5 2.6a.7.7 0 0 1-.6 1H3.2a.7.7 0 0 1-.6-1z"
+          fill={color}
+          opacity="0.55"
+        />
+        <path
+          d="M5.6 1.6v4L2 11.6a.9.9 0 0 0 .8 1.3h8.4a.9.9 0 0 0 .8-1.3L8.4 5.6v-4M4.8 1.6h4.4"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
   return (
     <svg viewBox="0 0 14 14" className="size-3.5 flex-none" aria-hidden="true">
       {icon === "done" ? (
@@ -836,6 +1211,7 @@ function CardFace({
   agent,
   lifted = false,
   actions,
+  footer,
   interactive = false,
   compact = false,
 }: {
@@ -843,6 +1219,8 @@ function CardFace({
   agent: LinkedAgent | null;
   lifted?: boolean;
   actions?: ReactNode;
+  /** Al final de la última fila (p. ej. «Al lienzo» en las que viven solo en el tablero). */
+  footer?: ReactNode;
   /** La prioridad se cambia con un clic (en la tarjeta; no en la que flota al arrastrar). */
   interactive?: boolean;
   /** Una sola línea: las terminadas ocupan poco. */
@@ -917,21 +1295,33 @@ function CardFace({
             {doneItems}/{data.items.length}
           </span>
         )}
+        {footer}
       </div>
     </div>
   );
 }
 
 /** Editar título y descripción en la misma tarjeta. Enter (o Mod+Enter en la descripción) guarda; Esc cancela. */
-function CardEditor({ card, onDone }: { card: BoardCard; onDone: () => void }) {
+function CardEditor({
+  card,
+  isNew,
+  onDone,
+}: {
+  card: BoardCard;
+  /** Recién creada: se elige si va también al lienzo (si no, queda solo en el tablero). */
+  isNew: boolean;
+  onDone: () => void;
+}) {
   const m = useT().board;
   const [title, setTitle] = useState(card.data.title);
   const [description, setDescription] = useState(card.data.description);
+  const [toCanvas, setToCanvas] = useState(false);
   const save = () => {
     const next = title.trim();
     useCanvasStore.getState().patchData(card.id, "task", {
       ...(next ? { title: next } : {}),
       description: description.trim(),
+      ...(isNew && toCanvas ? { onCanvas: undefined } : {}),
     });
     onDone();
   };
@@ -972,7 +1362,24 @@ function CardEditor({ card, onDone }: { card: BoardCard; onDone: () => void }) {
         }}
         className="lenz-scroll min-h-16 resize-y rounded-md border border-navy-800 bg-navy-975 px-2 py-1.5 text-small text-ice leading-relaxed outline-none placeholder:text-ice/35 focus-visible:border-electric-400"
       />
-      <div className="flex justify-end gap-1.5">
+      <div className="flex items-center justify-end gap-1.5">
+        {isNew && (
+          // Un ícono que se prende: encendido, la tarea va también al lienzo.
+          <button
+            type="button"
+            aria-pressed={toCanvas}
+            aria-label={m.putOnCanvasHint}
+            title={m.putOnCanvasHint}
+            onClick={() => setToCanvas(!toCanvas)}
+            className={`mr-auto grid size-7 place-items-center rounded-md border transition-[color,border-color,background-color,transform] duration-150 active:scale-[0.96] motion-reduce:transition-none ${
+              toCanvas
+                ? "border-electric-400 bg-electric-400/15 text-electric-400"
+                : "border-navy-800 text-ice/45 hover:border-ice/25 hover:text-ice"
+            }`}
+          >
+            <CanvasIcon className="size-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onDone}
@@ -995,11 +1402,14 @@ type CardProps = {
   card: BoardCard;
   agent: LinkedAgent | null;
   editing: boolean;
+  isNew: boolean;
   onEdit: () => void;
   onDoneEditing: () => void;
   workLabel: string;
   canWork: boolean;
   onWork: () => void;
+  canvasLabel: string;
+  canOpen: boolean;
   onOpen: () => void;
   onStep: (step: -1 | 1) => void;
   columnName: string;
@@ -1012,11 +1422,14 @@ function Card({
   card,
   agent,
   editing,
+  isNew,
   onEdit,
   onDoneEditing,
   workLabel,
   canWork,
   onWork,
+  canvasLabel,
+  canOpen,
   onOpen,
   onStep,
   columnName,
@@ -1026,7 +1439,9 @@ function Card({
   const m = useT().board;
   // Eliminar pide confirmar con un segundo clic; al sacar el mouse de la tarjeta se cancela.
   const [confirming, setConfirming] = useState(false);
-  if (editing) return <CardEditor card={card} onDone={onDoneEditing} />;
+  if (editing) return <CardEditor card={card} isNew={isNew} onDone={onDoneEditing} />;
+  // Vive solo en el tablero (y no está en un laboratorio): se puede llevar al lienzo.
+  const boardOnly = card.data.onCanvas === false && canOpen;
   const remove = () => {
     useCanvasStore.getState().removeNodes([card.id]);
     showToast(m.deleted(card.data.code));
@@ -1048,6 +1463,19 @@ function Card({
         agent={agent}
         interactive
         compact={compact}
+        footer={
+          boardOnly && !compact ? (
+            <button
+              type="button"
+              title={m.putOnCanvasHint}
+              onClick={onOpen}
+              className="ml-auto flex items-center gap-1 rounded border border-navy-800 border-dashed px-1.5 py-px text-micro text-ice/50 transition-[color,border-color,transform] duration-150 hover:border-electric-400/60 hover:text-ice active:scale-[0.96] motion-reduce:transition-none"
+            >
+              <CanvasIcon className="size-3" />
+              {m.toCanvas}
+            </button>
+          ) : null
+        }
         actions={
           // Al pasar el mouse (o con el teclado). Ocultos no atajan el clic: se arrastra desde ahí.
           confirming ? (
@@ -1077,9 +1505,11 @@ function Card({
               <SmallButton label={workLabel} disabled={!canWork} onClick={onWork}>
                 ▶
               </SmallButton>
-              <SmallButton label={m.openInCanvas} onClick={onOpen}>
-                <CanvasIcon className="size-3.5" />
-              </SmallButton>
+              {!boardOnly && (
+                <SmallButton label={canvasLabel} disabled={!canOpen} onClick={onOpen}>
+                  <CanvasIcon className="size-3.5" />
+                </SmallButton>
+              )}
               <SmallButton label={m.delete} onClick={() => setConfirming(true)}>
                 <TrashIcon className="size-3.5" />
               </SmallButton>

@@ -26,7 +26,8 @@ export type ShortcutAction =
   | "notesQuickOpen"
   | "notesNew"
   | "notesGraph"
-  | "notesTask";
+  | "notesTask"
+  | "notesHighlight";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
@@ -80,6 +81,7 @@ export const SHORTCUTS: readonly {
   { action: "notesNew", scope: "notes", binding: bind("n", { mod: true }) },
   { action: "notesGraph", scope: "notes", binding: bind("g", { mod: true }) },
   { action: "notesTask", scope: "notes", binding: bind("l", { mod: true }) },
+  { action: "notesHighlight", scope: "notes", binding: bind("h", { mod: true, shift: true }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },
   { action: "group", scope: "canvas", binding: bind("g") },

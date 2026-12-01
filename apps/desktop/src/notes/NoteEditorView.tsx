@@ -15,6 +15,7 @@ import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
 import { useExplorerStore } from "@/stores/explorer-store";
 import { isDirty, type OpenNote, useNotesStore } from "@/stores/notes-store";
 import { useSettingsStore } from "@/stores/settings-store";
+import { applyHighlight, noteHighlights } from "./highlight";
 import { NoteGraph } from "./NoteGraph";
 import { setEditorDrop } from "./note-drag";
 import { nameOf, noteTitle, parentOf } from "./note-paths";
@@ -425,9 +426,15 @@ function NoteCode({ note, fontSize }: { note: OpenNote; fontSize: number }) {
             true,
           ),
           markdownLivePreview({ headingMarksNearCursor: true }),
-          // Mod+L (configurable): pone un check o lo marca.
+          // Subrayado de colores: barra al elegir texto.
+          noteHighlights(),
+          // Mod+L (configurable): pone un check o lo marca. Mod+Shift+H: subraya en amarillo.
           EditorView.domEventHandlers({
             keydown: (e, view) => {
+              if (isShortcut(e, "notesHighlight")) {
+                e.preventDefault();
+                return applyHighlight(view, "yellow");
+              }
               if (!isShortcut(e, "notesTask")) return false;
               e.preventDefault();
               return toggleTask(view);

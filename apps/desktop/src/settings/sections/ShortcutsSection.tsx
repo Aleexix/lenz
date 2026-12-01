@@ -50,6 +50,7 @@ export function ShortcutsSection() {
     notesNew: s.notesNew,
     notesGraph: s.notesGraph,
     notesTask: s.notesTask,
+    notesHighlight: s.notesHighlight,
   };
 
   const describe = (p: BindingProblem) =>
