@@ -3,15 +3,19 @@ import { useToastStore } from "@/stores/toast-store";
 
 const VISIBLE_MS = 2200;
 
-/** Aviso corto arriba y al centro de su contenedor (el lienzo, la vista Terminal). */
+/** Aviso corto arriba y al centro de su contenedor (el lienzo, la vista Terminal, Notas). */
 export function Toast() {
   const toast = useToastStore((s) => s.toast);
   const [visible, setVisible] = useState(false);
 
+  // Cada vista (lienzo, Terminal, Notas) tiene su `<Toast>`. Al cambiar de vista se monta otro con el
+  // último aviso guardado: solo se muestra lo que le quede de tiempo, y si ya pasó, nada.
   useEffect(() => {
     if (!toast) return;
+    const left = VISIBLE_MS - (Date.now() - toast.at);
+    if (left <= 0) return;
     setVisible(true);
-    const timer = setTimeout(() => setVisible(false), VISIBLE_MS);
+    const timer = setTimeout(() => setVisible(false), left);
     return () => clearTimeout(timer);
   }, [toast]);
 

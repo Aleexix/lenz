@@ -1,9 +1,17 @@
 import { useState } from "react";
 import { useT } from "@/i18n/i18n";
-import { type ClaudeLimits, type LimitWindow, setClaudeStatusline } from "@/lib/ipc";
+import {
+  type AccountLimits,
+  type ClaudeLimits,
+  type LimitWindow,
+  setClaudeStatusline,
+} from "@/lib/ipc";
 import { useUsagePolling, useUsageStore } from "@/stores/usage-store";
 import { PROVIDERS, ProviderLogo } from "./ProviderLogo";
 import {
+  accountName,
+  accountOf,
+  claudeAccounts,
   formatTokens,
   fresh,
   modelName,
@@ -30,12 +38,30 @@ export function CanvasUsage({ placement = "canvas" }: { placement?: "canvas" | "
   const refresh = useUsageStore((s) => s.refresh);
   useUsagePolling();
 
-  // Sin daemon o sin ningún uso registrado, no se muestra nada.
+  const accounts = claudeAccounts(limits);
+  const many = accounts.length > 1;
+  // % de la sesión de cada cuenta conectada (con nombre si hay más de una).
+  const sessions = accounts.flatMap((a) =>
+    a.connected && a.fiveHour
+      ? [{ id: a.id, label: many ? accountName(a) : null, percent: a.fiveHour.usedPercent }]
+      : [],
+  );
+  // Sin daemon, o sin ningún uso ni límites, no se muestra nada.
   const latest = usage[0];
-  if (!latest?.summary.lastModel) return null;
+  if (!latest?.summary.lastModel && sessions.length === 0) return null;
   const windowTokens = usage.reduce((sum, u) => sum + fresh(u.summary.window), 0);
-  const sessionPercent = limits?.connected ? limits.fiveHour?.usedPercent : undefined;
-  const names = usage.map((u) => PROVIDERS[u.provider]?.name ?? u.provider).join(", ");
+  const providers = [...new Set(usage.map((u) => u.provider))];
+  const names = providers.map((p) => PROVIDERS[p]?.name ?? p).join(", ");
+  // Cuentas con límites pero sin uso reciente: igual se muestran en el detalle.
+  const idle = accounts.filter(
+    (a) => !usage.some((u) => u.provider === "claude" && accountOf(accounts, u.account) === a),
+  );
+  const sectionName = (u: ProviderUsage) => {
+    const name = PROVIDERS[u.provider]?.name ?? u.provider;
+    return many && u.provider === "claude"
+      ? `${name} · ${accountName(accountOf(accounts, u.account))}`
+      : name;
+  };
 
   return (
     <div className={`group/usage ${sidebar ? "relative" : "absolute top-3 left-3 z-[6]"}`}>
@@ -49,37 +75,44 @@ export function CanvasUsage({ placement = "canvas" }: { placement?: "canvas" | "
       >
         {/* Un logo por agente usado, superpuestos como avatares. */}
         <span className="flex items-center">
-          {usage.map((u, i) => (
+          {(providers.length > 0 ? providers : ["claude"]).map((p, i) => (
             <span
-              key={u.provider}
+              key={p}
               className={`grid size-[22px] place-items-center rounded-full border border-navy-950 bg-navy-900 ${i > 0 ? "-ml-1.5" : ""}`}
-              style={{ zIndex: usage.length - i }}
+              style={{ zIndex: providers.length - i }}
             >
-              <ProviderLogo provider={u.provider} size={12} />
+              <ProviderLogo provider={p} size={12} />
             </span>
           ))}
         </span>
-        <span className={`text-ice/70 ${sidebar ? "min-w-0 truncate" : ""}`}>
-          {modelName(latest.summary.lastModel)}
-        </span>
-        <span aria-hidden className="text-ice/20">
-          ·
-        </span>
-        <span>{formatTokens(windowTokens)}</span>
-        <span className="text-ice/60">5 h</span>
-        {sessionPercent !== undefined && (
+        {latest?.summary.lastModel && (
           <>
+            <span className={`text-ice/70 ${sidebar ? "min-w-0 truncate" : ""}`}>
+              {modelName(latest.summary.lastModel)}
+            </span>
             <span aria-hidden className="text-ice/20">
               ·
             </span>
-            <span
-              className={sidebar ? "ml-auto" : ""}
-              style={{ color: levelColor(sessionPercent) }}
-            >
-              {Math.round(sessionPercent)}%
-            </span>
+            <span>{formatTokens(windowTokens)}</span>
+            <span className="text-ice/60">5 h</span>
           </>
         )}
+        {sessions.map((session, i) => (
+          <span
+            key={session.id}
+            className={`flex items-center gap-1 ${sidebar && i === 0 ? "ml-auto" : ""}`}
+          >
+            {(latest?.summary.lastModel || i > 0) && (
+              <span aria-hidden className="text-ice/20">
+                ·
+              </span>
+            )}
+            {session.label && <span className="text-ice/60">{session.label}</span>}
+            <span style={{ color: levelColor(session.percent) }}>
+              {Math.round(session.percent)}%
+            </span>
+          </span>
+        ))}
       </button>
 
       {/* Detalle: aparece al pasar el mouse o al enfocar la píldora. */}
@@ -92,13 +125,31 @@ export function CanvasUsage({ placement = "canvas" }: { placement?: "canvas" | "
       >
         {usage.map((u, i) => (
           <ProviderSection
-            key={u.provider}
+            key={u.key}
             usage={u}
+            name={sectionName(u)}
             now={now}
             first={i === 0}
-            limits={u.provider === "claude" ? limits : null}
+            limits={u.provider === "claude" ? (accountOf(accounts, u.account) ?? null) : null}
             onLimits={setLimits}
           />
+        ))}
+        {idle.map((a, i) => (
+          <section
+            key={a.id}
+            className={
+              usage.length === 0 && i === 0 ? "" : "mt-3 border-electric-400/15 border-t pt-3"
+            }
+          >
+            <div className="mb-2.5 flex items-center gap-2">
+              <ProviderLogo provider="claude" size={14} />
+              <span className="font-semibold text-body text-ice">
+                {PROVIDERS.claude?.name}
+                {many && ` · ${accountName(a)}`}
+              </span>
+            </div>
+            <PlanLimits limits={a} now={now} onChange={setLimits} />
+          </section>
         ))}
         <p className="m-0 mt-3 text-micro text-ice/60 leading-relaxed">{t.canvas.usage.source}</p>
       </div>
@@ -108,15 +159,17 @@ export function CanvasUsage({ placement = "canvas" }: { placement?: "canvas" | "
 
 function ProviderSection({
   usage,
+  name,
   now,
   first,
   limits,
   onLimits,
 }: {
   usage: ProviderUsage;
+  name: string;
   now: number;
   first: boolean;
-  limits: ClaudeLimits | null;
+  limits: PlanState | null;
   onLimits: (limits: ClaudeLimits) => void;
 }) {
   const t = useT();
@@ -126,9 +179,7 @@ function ProviderSection({
     <section className={first ? "" : "mt-3 border-electric-400/15 border-t pt-3"}>
       <div className="mb-2.5 flex items-center gap-2">
         <ProviderLogo provider={provider} size={14} />
-        <span className="font-semibold text-body text-ice">
-          {PROVIDERS[provider]?.name ?? provider}
-        </span>
+        <span className="font-semibold text-body text-ice">{name}</span>
         {summary.lastMs && (
           <span className="ml-auto text-micro text-ice/60">{timeAgo(summary.lastMs, now)}</span>
         )}
@@ -236,8 +287,14 @@ export function levelColor(percent: number) {
   return "var(--color-electric-400)";
 }
 
+/** Lo que necesita `PlanLimits` de una cuenta (o de los límites de un daemon viejo). */
+type PlanState = Pick<
+  AccountLimits,
+  "connected" | "conflict" | "updatedMs" | "fiveHour" | "sevenDay"
+>;
+
 type PlanLimitsProps = {
-  limits: ClaudeLimits;
+  limits: PlanState;
   now: number;
   onChange: (limits: ClaudeLimits) => void;
 };

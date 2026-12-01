@@ -1,16 +1,25 @@
-import type { NodeProps } from "@xyflow/react";
+import {
+  type ControlPosition,
+  type NodeProps,
+  NodeResizeControl,
+  ResizeControlVariant,
+  useStore,
+} from "@xyflow/react";
 import { type ReactNode, useState } from "react";
 import { useT } from "@/i18n/i18n";
-import { hasBackend, type LimitWindow } from "@/lib/ipc";
+import { type AccountLimits, hasBackend, type LimitWindow, setClaudeStatusline } from "@/lib/ipc";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useUsagePolling, useUsageStore } from "@/stores/usage-store";
 import { levelColor } from "../CanvasUsage";
-import { METRICS_NODE_WIDTH } from "../layout";
+import { METRICS_MIN, METRICS_NODE_HEIGHT, METRICS_NODE_WIDTH } from "../layout";
 import { PROVIDERS, ProviderLogo } from "../ProviderLogo";
 import { type CostParts, costTotal, formatUsd } from "../pricing";
 import type { MetricsNodeData, MetricsNodeType } from "../types";
 import {
+  accountName,
+  accountOf,
+  claudeAccounts,
   formatTokens,
   fresh,
   limitPace,
@@ -25,18 +34,54 @@ import { NodeWindow } from "./NodeWindow";
 
 const TONE = "#c792ff";
 
+/** Bordes y esquinas desde donde se cambia el tamaño (como las terminales). */
+const SIDES: ControlPosition[] = ["top", "right", "bottom", "left"];
+const CORNERS: ControlPosition[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
 export function MetricsNode({ id, data, selected }: NodeProps<MetricsNodeType>) {
   const t = useT();
   const removeNodes = useCanvasStore((s) => s.removeNodes);
+  // El tamaño elegido por el usuario (o el de siempre); se guarda con el lienzo.
+  const width = useStore((s) => s.nodeLookup.get(id)?.width) ?? METRICS_NODE_WIDTH;
+  const height = useStore((s) => s.nodeLookup.get(id)?.height) ?? METRICS_NODE_HEIGHT;
   return (
     <NodeWindow
       id={id}
       kind="metrics"
       title={t.canvas.metrics.title}
       selected={selected}
-      width={METRICS_NODE_WIDTH}
+      width={width}
+      height={height}
       onClose={() => removeNodes([id])}
       closeLabel={t.canvas.metrics.delete}
+      overlay={
+        <>
+          {SIDES.map((side) => (
+            <NodeResizeControl
+              key={side}
+              position={side}
+              variant={ResizeControlVariant.Line}
+              className="lenz-node-edge"
+              {...METRICS_MIN}
+            />
+          ))}
+          {CORNERS.map((corner) => (
+            <NodeResizeControl
+              key={corner}
+              position={corner}
+              className="lenz-node-corner"
+              style={{ background: "transparent", border: "none" }}
+              {...METRICS_MIN}
+            >
+              {corner === "bottom-right" && (
+                <svg viewBox="0 0 12 12" className="lenz-node-grip size-full" aria-hidden="true">
+                  <path d="M11 4 4 11M11 8 8 11" />
+                </svg>
+              )}
+            </NodeResizeControl>
+          ))}
+        </>
+      }
     >
       <MetricsBody id={id} data={data} />
     </NodeWindow>
@@ -59,7 +104,13 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
 
   if (!hasBackend()) return <p className="m-0 p-4 text-small text-ice/60">{m.desktopOnly}</p>;
 
-  const shown = data.provider ? usage.filter((u) => u.provider === data.provider) : usage;
+  // `data.provider`: el agente o el agente y su cuenta (`ProviderUsage.key`) elegidos arriba.
+  const shown = data.provider
+    ? usage.filter((u) => u.key === data.provider || u.provider === data.provider)
+    : usage;
+  const accounts = claudeAccounts(limits);
+  const many = accounts.length > 1;
+  const selected = usage.find((u) => u.key === data.provider);
   const sum = (pick: (u: (typeof shown)[number]) => number) =>
     shown.reduce((total, u) => total + pick(u), 0);
   const today = sum((u) => fresh(u.summary.today));
@@ -102,185 +153,127 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
     .flatMap((u) => u.summary.models)
     .sort((a, b) => b.tokens - a.tokens)
     .slice(0, 3);
-  const showPlan = data.provider === null || data.provider === "claude";
+  const showPlan =
+    data.provider === null || data.provider === "claude" || selected?.provider === "claude";
+  const planAccounts = selected
+    ? [accountOf(accounts, selected.account)].filter((a): a is AccountLimits => a !== undefined)
+    : accounts;
+  const chipName = (u: (typeof usage)[number]) => {
+    const name = PROVIDERS[u.provider]?.name ?? u.provider;
+    return many && u.provider === "claude"
+      ? `${name} · ${accountName(accountOf(accounts, u.account))}`
+      : name;
+  };
   const delta = soFar > 0 ? Math.round(((today - soFar) / soFar) * 100) : null;
 
   return (
-    <div className="flex flex-col gap-4 px-4 pt-3 pb-4">
-      {usage.length > 1 && (
-        <div className="nodrag flex flex-wrap gap-1">
-          <FilterChip
-            on={data.provider === null}
-            onClick={() => patchData(id, "metrics", { provider: null })}
-          >
-            {m.all}
-          </FilterChip>
-          {usage.map((u) => (
+    // Se ordena solo según el ancho del panel (container queries): angosto, una columna; ancho,
+    // dos. Si no entra en el alto, se desplaza adentro.
+    <div className="lenz-scroll nowheel @container min-h-0 flex-1 overflow-y-auto">
+      <div className="flex flex-col gap-3 p-3">
+        {usage.length > 1 && (
+          <div className="nodrag flex flex-wrap gap-1">
             <FilterChip
-              key={u.provider}
-              on={data.provider === u.provider}
-              onClick={() => patchData(id, "metrics", { provider: u.provider })}
+              on={data.provider === null}
+              onClick={() => patchData(id, "metrics", { provider: null })}
             >
-              <ProviderLogo provider={u.provider} size={11} />
-              {PROVIDERS[u.provider]?.name ?? u.provider}
+              {m.all}
             </FilterChip>
-          ))}
-        </div>
-      )}
+            {usage.map((u) => (
+              <FilterChip
+                key={u.key}
+                on={data.provider === u.key}
+                onClick={() => patchData(id, "metrics", { provider: u.key })}
+              >
+                <ProviderLogo provider={u.provider} size={11} />
+                {chipName(u)}
+              </FilterChip>
+            ))}
+          </div>
+        )}
 
-      {shown.length === 0 ? (
-        <>
-          {showPlan && (
-            <Section label={m.pace}>
-              {limits?.connected && (limits.fiveHour || limits.sevenDay) ? (
-                <div className="flex flex-col gap-3">
-                  {limits.fiveHour && (
-                    <PaceMeter
-                      label={m.session}
-                      window={limits.fiveHour}
-                      span={SESSION_SPAN_MS}
-                      now={now}
-                    />
-                  )}
-                  {limits.sevenDay && (
-                    <PaceMeter
-                      label={m.week}
-                      window={limits.sevenDay}
-                      span={WEEK_SPAN_MS}
-                      now={now}
-                    />
-                  )}
-                </div>
-              ) : (
-                <p className="m-0 text-caption text-ice/60 leading-relaxed">{m.notConnected}</p>
-              )}
-            </Section>
-          )}
-          <p className="m-0 text-small text-ice/60">{m.empty}</p>
-        </>
-      ) : (
-        <>
-          {/* Ancho antes que largo: tres columnas arriba (hoy, costo, plan y modelos) y abajo
-          las sesiones al lado de las herramientas. */}
-          <div className="grid grid-cols-3 gap-5">
-            <div className="flex min-w-0 flex-col gap-4">
-              <Section label={m.today}>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-semibold text-[28px] tabular-nums leading-none tracking-[-0.03em]">
-                    {formatTokens(today)}
-                  </span>
-                  <span className="text-caption text-ice/60">
-                    {delta === null
-                      ? m.noYesterday
-                      : delta === 0
-                        ? m.sameAsYesterday
-                        : m.vsYesterday(delta)}
-                  </span>
-                </div>
-                {cost > 0 && (
-                  <div className="flex items-baseline gap-2.5" title={m.note}>
-                    <span className="font-semibold text-[#4fd1a1] text-[17px] tabular-nums tracking-[-0.02em]">
-                      {m.cost(formatUsd(cost))}
-                    </span>
-                    {costDelta !== null && costDelta !== 0 && (
-                      <span className="text-caption text-ice/60">
-                        {m.costVsYesterday(costDelta)}
-                      </span>
-                    )}
-                  </div>
-                )}
-                <HourBars
-                  today={hourly}
-                  yesterday={yesterdayHourly}
-                  current={new Date(now).getHours()}
-                />
-                <div className="flex items-center gap-3 text-micro text-ice/60">
-                  <span className="flex items-center gap-1.5">
-                    <i className="size-2 rounded-[2px]" style={{ background: TONE }} />
-                    {m.today.toLowerCase()}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <i className="size-2 rounded-[2px] border border-ice/30" />
-                    {m.yesterday}
-                  </span>
-                  {today > 0 && (
-                    <span className="ml-auto">
-                      {m.peak} {String(peak).padStart(2, "0")}:00
-                    </span>
-                  )}
-                </div>
-              </Section>
+        {/* Lo primero: cuánto va del plan (sesión de 5 h y semana) de cada cuenta. */}
+        {showPlan && (
+          <Card label={m.plan}>
+            <PlanPace accounts={planAccounts} many={many} now={now} />
+          </Card>
+        )}
+
+        {shown.length === 0 ? (
+          <p className="m-0 px-1 text-small text-ice/60">{m.empty}</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
+              <Stat
+                label={m.today}
+                hint={m.today}
+                value={formatTokens(today)}
+                sub={
+                  delta === null
+                    ? m.noYesterday
+                    : delta === 0
+                      ? m.sameAsYesterday
+                      : m.vsYesterday(delta)
+                }
+              />
+              <Stat
+                label={m.costLabel}
+                hint={m.note}
+                value={cost > 0 ? formatUsd(cost) : "—"}
+                tone="#4fd1a1"
+                sub={
+                  costDelta !== null && costDelta !== 0 ? m.costVsYesterday(costDelta) : undefined
+                }
+              />
+              <Stat
+                label={m.responses}
+                hint={m.responsesHint}
+                value={responses > 0 ? String(responses) : "—"}
+                sub={
+                  responses > 0
+                    ? m.perResponseShort(formatTokens(Math.round(today / responses)))
+                    : undefined
+                }
+              />
+              <Stat
+                label={m.cache}
+                hint={m.cacheHint}
+                value={input > 0 ? `${Math.round((cacheRead / input) * 100)}%` : "—"}
+                sub={saved > 0 ? m.saved(formatUsd(saved)) : undefined}
+              />
             </div>
-            <div className="flex min-w-0 flex-col gap-4">
-              {cost > 0 && <CostBreakdown parts={parts} saved={saved} />}
-              <div className="grid grid-cols-2 gap-2">
-                <Stat
-                  label={m.cache}
-                  hint={m.cacheHint}
-                  value={input > 0 ? `${Math.round((cacheRead / input) * 100)}%` : "—"}
-                />
-                <Stat label={m.output} hint={m.outputHint} value={formatTokens(output)} />
-                <Stat
-                  label={m.responses}
-                  hint={m.responsesHint}
-                  value={responses > 0 ? String(responses) : "—"}
-                />
-                <Stat
-                  label={m.perResponse}
-                  hint={m.perResponseHint}
-                  value={responses > 0 ? formatTokens(Math.round(today / responses)) : "—"}
-                />
-                {cost > 0 && responses > 0 && (
-                  <Stat
-                    label={m.perResponseCost}
-                    hint={m.perResponseCostHint}
-                    value={formatUsd(cost / responses)}
-                  />
-                )}
-                {saved > 0 && (
-                  <Stat
-                    label={m.savedLabel}
-                    hint={m.saved(formatUsd(saved))}
-                    value={`−${formatUsd(saved)}`}
-                  />
-                )}
+
+            <Card
+              label={m.activity}
+              aside={today > 0 ? `${m.peak} ${String(peak).padStart(2, "0")}:00` : undefined}
+            >
+              <HourBars
+                today={hourly}
+                yesterday={yesterdayHourly}
+                current={new Date(now).getHours()}
+              />
+              <div className="flex items-center gap-3 text-micro text-ice/60">
+                <span className="flex items-center gap-1.5">
+                  <i className="size-2 rounded-[2px]" style={{ background: TONE }} />
+                  {m.today.toLowerCase()}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <i className="size-2 rounded-[2px] border border-ice/30" />
+                  {m.yesterday}
+                </span>
+                <span className="ml-auto">{m.outputShort(formatTokens(output))}</span>
               </div>
-            </div>
-            <div className="flex min-w-0 flex-col gap-4">
-              {showPlan && (
-                <Section label={m.pace}>
-                  {limits?.connected && (limits.fiveHour || limits.sevenDay) ? (
-                    <div className="flex flex-col gap-3">
-                      {limits.fiveHour && (
-                        <PaceMeter
-                          label={m.session}
-                          window={limits.fiveHour}
-                          span={SESSION_SPAN_MS}
-                          now={now}
-                        />
-                      )}
-                      {limits.sevenDay && (
-                        <PaceMeter
-                          label={m.week}
-                          window={limits.sevenDay}
-                          span={WEEK_SPAN_MS}
-                          now={now}
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <p className="m-0 text-caption text-ice/60 leading-relaxed">{m.notConnected}</p>
-                  )}
-                </Section>
-              )}
+            </Card>
+
+            <div className="grid gap-3 @2xl:grid-cols-2">
               {models.length > 0 && (
-                <Section label={m.models}>
+                <Card label={m.models}>
                   {models.map((model) => (
                     <div key={model.model} className="flex items-center gap-2 text-caption">
                       <span className="min-w-0 flex-1 truncate text-ice/70">
                         {modelName(model.model)}
                       </span>
-                      <span className="h-1 w-20 overflow-hidden rounded-full bg-ice/[0.08]">
+                      <span className="h-1 w-16 overflow-hidden rounded-full bg-ice/[0.08]">
                         <span
                           className="block h-full rounded-full"
                           style={{
@@ -289,33 +282,59 @@ export function MetricsBody({ id, data }: { id: string; data: MetricsNodeData })
                           }}
                         />
                       </span>
-                      <span className="w-9 text-right font-mono text-caption text-ice/60 tabular-nums">
+                      <span className="w-9 text-right font-mono text-ice/60 tabular-nums">
                         {today > 0 ? `${Math.round((model.tokens / today) * 100)}%` : ""}
                       </span>
-                      <span className="w-14 text-right font-mono text-caption text-[#4fd1a1]/80 tabular-nums">
+                      <span className="w-14 text-right font-mono text-[#4fd1a1]/80 tabular-nums">
                         {formatUsd(modelCosts.find((c) => c.model === model.model)?.cost ?? 0)}
                       </span>
                     </div>
                   ))}
-                </Section>
+                </Card>
+              )}
+              {cost > 0 && (
+                <Card>
+                  <CostBreakdown parts={parts} saved={0} />
+                </Card>
               )}
             </div>
-          </div>
 
-          <div className="grid grid-cols-[3fr_2fr] gap-5 border-navy-800 border-t pt-4">
-            <BySession provider={data.provider} total={today} now={now} />
-            {tools.length > 0 ? <ToolList tools={tools} /> : <span />}
-          </div>
+            <div className="grid gap-3 @2xl:grid-cols-[3fr_2fr]">
+              <Card>
+                <BySession provider={data.provider} total={today} now={now} />
+              </Card>
+              {tools.length > 0 && (
+                <Card>
+                  <ToolList tools={tools} />
+                </Card>
+              )}
+            </div>
 
-          {(cost > 0 || unpriced > 0) && (
-            <p className="m-0 text-micro text-ice/40 leading-relaxed">
-              {m.note}
-              {unpriced > 0 && ` ${m.unpriced(formatTokens(unpriced))}`}
-            </p>
-          )}
-        </>
-      )}
+            {(cost > 0 || unpriced > 0) && (
+              <p className="m-0 px-1 text-micro text-ice/40 leading-relaxed">
+                {m.note}
+                {unpriced > 0 && ` ${m.unpriced(formatTokens(unpriced))}`}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** Un bloque del panel: borde fino, título chico arriba y, si hay, un dato a la derecha. */
+function Card({ label, aside, children }: { label?: string; aside?: string; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-navy-800 bg-navy-950/50 p-3">
+      {label && (
+        <div className="flex items-baseline gap-2">
+          <span className="text-micro text-ice/60 uppercase tracking-[0.08em]">{label}</span>
+          {aside && <span className="ml-auto text-micro text-ice/50">{aside}</span>}
+        </div>
+      )}
+      {children}
+    </section>
   );
 }
 
@@ -353,14 +372,106 @@ function FilterChip({
   );
 }
 
-function Stat({ label, hint, value }: { label: string; hint: string; value: string }) {
+function Stat({
+  label,
+  hint,
+  value,
+  sub,
+  tone,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  sub?: string;
+  tone?: string;
+}) {
   return (
     <div
       title={hint}
-      className="flex flex-col gap-0.5 rounded-lg border border-navy-800 bg-navy-950/60 px-2.5 py-2"
+      className="flex min-w-0 flex-col gap-1 rounded-lg border border-navy-800 bg-navy-950/50 px-3 py-2.5"
     >
       <span className="text-micro text-ice/60 uppercase tracking-[0.08em]">{label}</span>
-      <span className="font-semibold text-[17px] tabular-nums tracking-[-0.02em]">{value}</span>
+      <span
+        className="font-semibold text-[22px] tabular-nums leading-none tracking-[-0.03em]"
+        style={tone ? { color: tone } : undefined}
+      >
+        {value}
+      </span>
+      {sub && <span className="truncate text-micro text-ice/50">{sub}</span>}
+    </div>
+  );
+}
+
+/**
+ * Uso del plan de cada cuenta de Claude Code: la sesión de 5 horas y la semana, lado a lado, con
+ * su ritmo. Una cuenta sin conectar ofrece conectarla aquí mismo.
+ */
+function PlanPace({
+  accounts,
+  many,
+  now,
+}: {
+  accounts: AccountLimits[];
+  many: boolean;
+  now: number;
+}) {
+  const t = useT();
+  const m = t.canvas.metrics;
+  const setLimits = useUsageStore((s) => s.setLimits);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const connect = () => {
+    setBusy(true);
+    setError(null);
+    setClaudeStatusline(true)
+      .then(setLimits)
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+  if (accounts.length === 0)
+    return <p className="m-0 text-caption text-ice/60 leading-relaxed">{m.notConnected}</p>;
+  return (
+    <div className="flex flex-col gap-4">
+      {accounts.map((a) => (
+        <div key={a.id || "main"} className="flex flex-col gap-2.5">
+          {many && (
+            <span className="font-medium text-caption text-ice/70" title={a.email ?? undefined}>
+              {accountName(a)}
+            </span>
+          )}
+          {a.conflict ? (
+            <p className="m-0 text-caption text-ice/60 leading-relaxed">
+              {t.canvas.usage.conflict}
+            </p>
+          ) : !a.connected ? (
+            <div className="nodrag flex flex-wrap items-center gap-3">
+              <span className="text-caption text-ice/60">{t.canvas.usage.connectPitch}</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={connect}
+                className="rounded-md bg-electric-600 px-2.5 py-1 font-medium text-small text-white hover:bg-electric-400 disabled:opacity-50"
+              >
+                {busy ? t.canvas.usage.connecting : t.canvas.usage.connect}
+              </button>
+            </div>
+          ) : a.fiveHour || a.sevenDay ? (
+            <div className="grid grid-cols-2 gap-5">
+              {a.fiveHour ? (
+                <PaceMeter label={m.session} window={a.fiveHour} span={SESSION_SPAN_MS} now={now} />
+              ) : (
+                <span />
+              )}
+              {a.sevenDay && (
+                <PaceMeter label={m.week} window={a.sevenDay} span={WEEK_SPAN_MS} now={now} />
+              )}
+            </div>
+          ) : (
+            <p className="m-0 text-caption text-ice/60 leading-relaxed">{t.canvas.usage.waiting}</p>
+          )}
+        </div>
+      ))}
+      {error && <p className="m-0 text-caption text-err">{error}</p>}
     </div>
   );
 }
@@ -400,15 +511,20 @@ function PaceMeter({ label, window, span, now }: PaceMeterProps) {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline gap-2 text-caption">
-        <span className="text-ice/70">{label}</span>
+      <div className="flex items-baseline gap-2">
+        <span className="text-caption text-ice/70">{label}</span>
         <span
-          className="ml-auto font-mono tabular-nums"
+          className="ml-auto font-semibold text-[22px] tabular-nums leading-none tracking-[-0.02em]"
           style={{ color: levelColor(window.usedPercent) }}
         >
           {Math.round(window.usedPercent)}%
         </span>
       </div>
+      {window.resetsAtMs !== null && (
+        <span className="-mt-1 text-micro text-ice/50">
+          {t.canvas.usage.resets(resetsIn(window.resetsAtMs, now))}
+        </span>
+      )}
       <span className="relative h-1.5 rounded-full bg-ice/[0.08]">
         <span
           className="absolute inset-y-0 left-0 rounded-full"

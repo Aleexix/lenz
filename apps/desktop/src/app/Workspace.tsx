@@ -1,7 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { BoardScreen } from "@/board/BoardScreen";
 import { BelltechLogo } from "@/components/ui/BelltechLogo";
 import { BrandMark } from "@/components/ui/BrandMark";
-import { CanvasIcon, NotesIcon, SettingsIcon, TerminalIcon } from "@/components/ui/icons";
+import {
+  BoardIcon,
+  CanvasIcon,
+  NotesIcon,
+  SettingsIcon,
+  TerminalIcon,
+} from "@/components/ui/icons";
 import { preloadFileEditor } from "@/explorer/FileEditor";
 import { useT } from "@/i18n/i18n";
 import { whenIdle } from "@/lib/idle";
@@ -29,6 +36,7 @@ const VIEWS: ViewItem[] = [
   { id: "terminal", action: "viewTerminal", icon: <TerminalIcon className="size-[14px]" /> },
   { id: "canvas", action: "viewCanvas", icon: <CanvasIcon className="size-[14px]" /> },
   { id: "notes", action: "viewNotes", icon: <NotesIcon className="size-[14px]" /> },
+  { id: "board", action: "viewBoard", icon: <BoardIcon className="size-[14px]" /> },
 ];
 
 /** Ajustes va aparte, abajo a la izquierda de la barra lateral, y se abre como modal. */
@@ -80,7 +88,7 @@ export function Workspace() {
     [],
   );
 
-  // Mod+1 / Mod+2 / Mod+3 cambian de vista (y cierran Ajustes); Mod+, abre o cierra Ajustes.
+  // Mod+1 a Mod+4 cambian de vista (y cierran Ajustes); Mod+, abre o cierra Ajustes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isShortcut(e, SETTINGS_VIEW.action)) {
@@ -166,6 +174,7 @@ export function Workspace() {
           ) : null}
           {!welcome && view === "terminal" && <TerminalScreen />}
           {!welcome && view === "notes" && <NotesScreen />}
+          {!welcome && view === "board" && <BoardScreen />}
           {!welcome && view === "canvas" && (
             <CanvasScreen>
               <Suspense fallback={null}>

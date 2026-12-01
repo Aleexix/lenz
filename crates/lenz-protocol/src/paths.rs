@@ -34,6 +34,29 @@ pub fn claude_limits() -> PathBuf {
     data_dir().join("claude-limits.json")
 }
 
+/// Límites del plan de cada cuenta de Claude Code (un archivo por cuenta).
+pub fn claude_limits_dir() -> PathBuf {
+    data_dir().join("claude-limits")
+}
+
+/// Carpetas de datos de las dos builds (instalada y de desarrollo) que existan en este equipo.
+/// La línea de estado de Claude Code es una sola para las dos: escribe en ambas.
+pub fn all_data_dirs() -> Vec<PathBuf> {
+    if std::env::var_os(DATA_DIR_ENV).is_some() {
+        return vec![data_dir()];
+    }
+    let base = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    let mut dirs: Vec<PathBuf> = ["Lenz", "Lenz-dev"]
+        .iter()
+        .map(|name| base.join(name))
+        .filter(|dir| dir.is_dir())
+        .collect();
+    if !dirs.contains(&data_dir()) {
+        dirs.push(data_dir());
+    }
+    dirs
+}
+
 /// Imagen de fondo del lienzo (el formato se reconoce por su contenido).
 pub fn canvas_background() -> PathBuf {
     data_dir().join("canvas-background.img")

@@ -1,7 +1,7 @@
 {
   "name": "@lenz/desktop",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/language": "6.13.1",
     "@codemirror/language-data": "6.5.2",
     "@codemirror/search": "6.7.2",

@@ -8,6 +8,7 @@
 
 mod agent_detect;
 mod canvas_background;
+mod claude_accounts;
 mod claude_limits;
 mod commit_message;
 mod files;
@@ -64,7 +65,10 @@ fn main() -> anyhow::Result<()> {
     // Limpia las imágenes pegadas viejas sin demorar el arranque.
     std::thread::spawn(paste::remove_old);
     // Hooks de Claude Code para el estado de los agentes en las pestañas.
-    std::thread::spawn(hooks::install);
+    std::thread::spawn(|| {
+        hooks::install();
+        claude_limits::repair();
+    });
     let daemon = ipc::Daemon::new(build_id);
     let result = runtime.block_on(ipc::serve(daemon.clone()));
     if let Err(e) = &result {

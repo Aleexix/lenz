@@ -6,6 +6,7 @@ import { isMac } from "@/lib/platform";
 import { resolveAppearance, xtermTheme } from "@/settings/apply-appearance";
 import type { AppSettings } from "@/settings/persistence";
 import { useSettingsStore } from "@/stores/settings-store";
+import { terminalScale } from "./render-scale";
 
 type ExtrasOptions = {
   /** Se llama con cada uso: teclas, mouse, entrada o salida de la terminal. */
@@ -111,8 +112,12 @@ export function attachTerminalExtras(
     }
     term.options.cursorStyle = settings.cursorStyle;
     term.options.scrollback = settings.scrollback;
-    if (term.options.fontSize !== settings.terminalFontSize) {
-      term.options.fontSize = settings.terminalFontSize;
+    // En el lienzo, la letra va multiplicada por el zoom para verse nítida (render-scale.ts).
+    const size = settings.terminalFontSize * terminalScale(term);
+    if (term.options.fontSize !== size) {
+      const fontChanged = !prev || settings.terminalFontSize !== prev.terminalFontSize;
+      term.options.fontSize = size;
+      if (!fontChanged) return;
       // Otra fuente = otras columnas y filas: se reajusta y xterm avisa al daemon.
       try {
         fit.fit();

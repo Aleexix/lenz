@@ -1,0 +1,126 @@
+import { taskState } from "@/canvas/panels/task-list";
+import { PRIORITY } from "@/canvas/task-meta";
+import type { TaskNodeData, TaskPriority } from "@/canvas/types";
+import { type BoardColumn, doneColumnIds } from "@/settings/persistence";
+
+/**
+ * Lo que la vista Tablero hace con las tareas del lienzo, sin React: en qué columna va cada una,
+ * los filtros y el prompt para que un agente trabaje en ella.
+ */
+
+export type BoardCard = { id: string; data: TaskNodeData };
+
+export type BoardFilter = { query: string; priority: TaskPriority | null; tag: string | null };
+
+export const NO_FILTER: BoardFilter = { query: "", priority: null, tag: null };
+
+/**
+ * Columna de una tarea. Si su columna ya no existe (se borró), va a la primera. Sin columna, va
+ * según sus subtareas a `todo`, `doing` o `done` si esas columnas existen.
+ */
+export function columnOf(data: TaskNodeData, columns: readonly BoardColumn[]): string {
+  const first = columns[0]?.id ?? "todo";
+  if (data.status) return columns.some((c) => c.id === data.status) ? data.status : first;
+  const done = doneColumnIds(columns);
+  const state = taskState(data, done);
+  if (state === "done") return done[0] ?? first;
+  return columns.some((c) => c.id === state) ? state : first;
+}
+
+export function matches(card: BoardCard, filter: BoardFilter): boolean {
+  if (filter.priority && card.data.priority !== filter.priority) return false;
+  if (filter.tag && !card.data.tags.includes(filter.tag)) return false;
+  const query = filter.query.trim().toLowerCase();
+  if (!query) return true;
+  const { code, title, description, tags } = card.data;
+  return [code, title, description, ...tags].some((s) => s.toLowerCase().includes(query));
+}
+
+/** Las tareas que pasan el filtro, repartidas por columna: la más prioritaria arriba. */
+export function groupByColumn(
+  cards: readonly BoardCard[],
+  columns: readonly BoardColumn[],
+  filter: BoardFilter = NO_FILTER,
+): Record<string, BoardCard[]> {
+  const groups: Record<string, BoardCard[]> = Object.fromEntries(columns.map((c) => [c.id, []]));
+  for (const card of cards) {
+    if (!matches(card, filter)) continue;
+    groups[columnOf(card.data, columns)]?.push(card);
+  }
+  for (const list of Object.values(groups)) {
+    list.sort(
+      (a, b) =>
+        PRIORITY[b.data.priority].level - PRIORITY[a.data.priority].level ||
+        a.data.code.localeCompare(b.data.code, undefined, { numeric: true }),
+    );
+  }
+  return groups;
+}
+
+/** Un carril del tablero: un perfil de agente, o `""` para las tareas sin agente. */
+export type BoardLane = { id: string; provider: string | null };
+
+export const NO_AGENT = "";
+
+/**
+ * Carril de una tarea: el agente que se le asignó en el tablero; si no tiene, el de la terminal
+ * conectada a ella (`linked`, el agente que informan sus hooks: `claude`, `codex`…); si no,
+ * sin agente.
+ */
+export function laneOf(
+  data: TaskNodeData,
+  linked: string | null,
+  lanes: readonly BoardLane[],
+): string {
+  if (data.agent !== undefined && lanes.some((l) => l.id === data.agent)) return data.agent;
+  if (linked) {
+    const lane = lanes.find((l) => l.provider === linked);
+    if (lane) return lane.id;
+  }
+  return NO_AGENT;
+}
+
+/** Días que una tarea terminada se sigue viendo en Hecho; después queda archivada. */
+export const DONE_VISIBLE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Terminada hace más de `DONE_VISIBLE_DAYS` (sin fecha, todavía no: se le pone al verla). */
+export function isArchived(data: TaskNodeData, now = Date.now()): boolean {
+  return data.doneAt !== undefined && now - data.doneAt > DONE_VISIBLE_DAYS * DAY_MS;
+}
+
+/** Id para una columna nueva, distinto de los que hay. */
+export function newColumnId(columns: readonly BoardColumn[], now = Date.now()): string {
+  let id = `col-${now.toString(36)}`;
+  while (columns.some((c) => c.id === id)) id += "x";
+  return id;
+}
+
+/**
+ * El prompt va como argumento del agente (`claude "<prompt>"`): en una sola línea y sin los
+ * caracteres que la shell de Windows interpreta al lanzar un `.cmd` (`& | < > ^ % "`).
+ */
+export function cleanPrompt(text: string): string {
+  return text
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/["&|<>^%`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 2000);
+}
+
+export type PromptTexts = {
+  task: (code: string, title: string) => string;
+  steps: (list: string) => string;
+};
+
+/** Lo que se le pide al agente: la tarea, su detalle y las subtareas que faltan. */
+export function taskPrompt(data: TaskNodeData, m: PromptTexts): string {
+  const pending = data.items.filter((i) => !i.done && i.text.trim()).map((i) => i.text.trim());
+  const parts = [
+    m.task(data.code, data.title),
+    data.description.trim(),
+    pending.length > 0 ? m.steps(pending.join("; ")) : "",
+  ];
+  return cleanPrompt(parts.filter(Boolean).join(" "));
+}

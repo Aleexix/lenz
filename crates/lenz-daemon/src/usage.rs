@@ -1,7 +1,8 @@
 //! Uso de tokens de los agentes, leído de sus registros locales (sin red ni credenciales).
 //!
 //! - **Claude Code** guarda cada conversación en `~/.claude/projects/<proyecto>/<sesión>.jsonl`
-//!   (o en `$CLAUDE_CONFIG_DIR/projects`). Cada respuesta trae `message.model`, `message.usage`
+//!   (o en `$CLAUDE_CONFIG_DIR/projects`). Se leen todas las cuentas del equipo (ver
+//!   `claude_accounts`) y cada grupo dice de cuál sale. Cada respuesta trae `message.model`, `message.usage`
 //!   y `timestamp`. Una respuesta con varios bloques se repite en varias líneas con el mismo
 //!   `message.id`: se cuenta una sola vez. Los bloques `tool_use` de cada línea dicen qué
 //!   herramientas usó.
@@ -43,20 +44,23 @@ impl Provider {
         }
     }
 
-    /// Carpeta donde el agente guarda sus registros, si existe.
-    fn logs_dir(self) -> Option<PathBuf> {
-        let home = dirs::home_dir();
-        let dir = match self {
-            Self::Claude => std::env::var_os("CLAUDE_CONFIG_DIR")
-                .map(PathBuf::from)
-                .or_else(|| home.map(|h| h.join(".claude")))?
-                .join("projects"),
+    /// Carpetas donde el agente guarda sus registros, con la cuenta de cada una (solo Claude).
+    fn logs_dirs(self) -> Vec<(PathBuf, Option<String>)> {
+        match self {
+            Self::Claude => crate::claude_accounts::discover()
+                .into_iter()
+                .map(|a| (a.projects_dir(), Some(a.id)))
+                .filter(|(dir, _)| dir.is_dir())
+                .collect(),
             Self::Codex => std::env::var_os("CODEX_HOME")
                 .map(PathBuf::from)
-                .or_else(|| home.map(|h| h.join(".codex")))?
-                .join("sessions"),
-        };
-        dir.is_dir().then_some(dir)
+                .or_else(|| dirs::home_dir().map(|h| h.join(".codex")))
+                .map(|d| d.join("sessions"))
+                .filter(|d| d.is_dir())
+                .map(|d| (d, None))
+                .into_iter()
+                .collect(),
+        }
     }
 }
 
@@ -80,6 +84,8 @@ struct Entry {
 
 struct FileCache {
     provider: Provider,
+    /// Cuenta de Claude Code dueña del archivo.
+    account: Option<String>,
     /// Bytes ya leídos (siempre al final de una línea completa).
     offset: u64,
     entries: Vec<Entry>,
@@ -88,9 +94,10 @@ struct FileCache {
 }
 
 impl FileCache {
-    fn new(provider: Provider) -> Self {
+    fn new(provider: Provider, account: Option<String>) -> Self {
         Self {
             provider,
+            account,
             offset: 0,
             entries: Vec::new(),
             model: None,
@@ -112,23 +119,23 @@ impl UsageReader {
 
         let mut found = Vec::new();
         for provider in PROVIDERS {
-            if let Some(root) = provider.logs_dir() {
+            for (root, account) in provider.logs_dirs() {
                 let mut paths = Vec::new();
                 collect_jsonl(&root, 0, since_ms, &mut paths);
-                found.extend(paths.into_iter().map(|p| (p, provider)));
+                found.extend(paths.into_iter().map(|p| (p, provider, account.clone())));
             }
         }
-        for (path, provider) in &found {
+        for (path, provider, account) in &found {
             let cache = files
                 .entry(path.clone())
-                .or_insert_with(|| FileCache::new(*provider));
+                .or_insert_with(|| FileCache::new(*provider, account.clone()));
             if let Err(e) = read_new_lines(path, cache) {
                 tracing::debug!(path = %path.display(), error = %e, "no se pudo leer el registro");
             }
             cache.entries.retain(|e| e.ts_ms >= now - KEEP_MS);
         }
         // Se olvidan los archivos que ya no tienen uso reciente ni aparecen en la búsqueda.
-        files.retain(|path, c| !c.entries.is_empty() || found.iter().any(|(p, _)| p == path));
+        files.retain(|path, c| !c.entries.is_empty() || found.iter().any(|(p, _, _)| p == path));
         drop(files);
         self.aggregate(since_ms)
     }
@@ -137,7 +144,7 @@ impl UsageReader {
     fn aggregate(&self, since_ms: i64) -> Vec<UsageBucket> {
         let files = self.files.lock().unwrap();
         let mut seen = HashSet::new();
-        type Key = (i64, &'static str, String, Option<String>);
+        type Key = (i64, &'static str, Option<String>, String, Option<String>);
         let mut buckets: BTreeMap<Key, UsageBucket> = BTreeMap::new();
         for cache in files.values() {
             let provider = cache.provider.id();
@@ -155,11 +162,13 @@ impl UsageReader {
                     .entry((
                         hour_ms,
                         provider,
+                        cache.account.clone(),
                         entry.model.clone(),
                         entry.conversation.clone(),
                     ))
                     .or_insert_with(|| UsageBucket {
                         provider: provider.into(),
+                        account: cache.account.clone(),
                         model: entry.model.clone(),
                         hour_ms,
                         last_ms: 0,
@@ -215,7 +224,7 @@ fn read_new_lines(path: &Path, cache: &mut FileCache) -> std::io::Result<()> {
     let len = file.metadata()?.len();
     if len < cache.offset {
         // El archivo se reescribió: empezar de nuevo.
-        *cache = FileCache::new(cache.provider);
+        *cache = FileCache::new(cache.provider, cache.account.take());
     }
     if len == cache.offset {
         return Ok(());
@@ -404,7 +413,7 @@ mod tests {
             + "\n";
         let file = temp_file("claude.jsonl", &content);
 
-        let mut cache = FileCache::new(Provider::Claude);
+        let mut cache = FileCache::new(Provider::Claude, None);
         read_new_lines(&file, &mut cache).unwrap();
         assert_eq!(cache.entries.len(), 3);
         let unique: HashSet<_> = cache.entries.iter().map(|e| e.key.clone()).collect();
@@ -434,7 +443,7 @@ mod tests {
         assert_eq!(entries[2].tools, ["Edit", "Bash"]);
 
         let reader = UsageReader::default();
-        let mut cache = FileCache::new(Provider::Claude);
+        let mut cache = FileCache::new(Provider::Claude, None);
         cache.entries = entries.to_vec();
         reader
             .files
@@ -467,7 +476,7 @@ mod tests {
             + "\n";
         let file = temp_file("rollout.jsonl", &content);
 
-        let mut cache = FileCache::new(Provider::Codex);
+        let mut cache = FileCache::new(Provider::Codex, None);
         read_new_lines(&file, &mut cache).unwrap();
         assert_eq!(cache.entries.len(), 2);
         let entry = &cache.entries[0];

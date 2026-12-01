@@ -226,6 +226,16 @@ export function lenzEditorExtensions(handlers: EditorHandlers, wrap: boolean): E
 export async function languageFor(fileName: string): Promise<Extension | null> {
   const description = LanguageDescription.matchFilename(languages, fileName);
   if (!description) return null;
+  // Markdown con las extensiones de GitHub (listas de tareas `- [ ]`, tachado, tablas): la carga de
+  // `language-data` usa CommonMark puro y el formato en vivo no vería los checks.
+  if (description.name === "Markdown") {
+    try {
+      const { markdown, markdownLanguage } = await import("@codemirror/lang-markdown");
+      return markdown({ base: markdownLanguage, codeLanguages: languages });
+    } catch {
+      return null;
+    }
+  }
   try {
     return await description.load();
   } catch {

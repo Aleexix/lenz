@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 22;
+pub const PROTOCOL_VERSION: u32 = 23;
 
 /// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
 /// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
@@ -97,6 +97,10 @@ pub struct UsageBucket {
     /// hooks como `SessionInfo::conversation`). `None` si el agente no la informa (Codex).
     #[serde(default)]
     pub conversation: Option<String>,
+    /// Cuenta de Claude Code de la que sale (id de [`AccountLimits`]: su carpeta de
+    /// configuración). `None` para los demás agentes.
+    #[serde(default)]
+    pub account: Option<String>,
     /// Respuestas del agente que entran en el grupo (para el promedio por respuesta).
     #[serde(default)]
     pub responses: u32,
@@ -128,6 +132,27 @@ pub struct ClaudeLimits {
     /// Hay otra línea de estado configurada: Lenz no la reemplaza.
     pub conflict: bool,
     /// Última vez que Claude Code mandó datos, en milisegundos desde 1970.
+    pub updated_ms: Option<i64>,
+    pub five_hour: Option<LimitWindow>,
+    pub seven_day: Option<LimitWindow>,
+    /// Cada cuenta de Claude Code del equipo (`~/.claude`, `~/.claude-trabajo`…), con sus
+    /// límites. Los campos de arriba son los de la primera (la de `~/.claude`).
+    #[serde(default)]
+    pub accounts: Vec<AccountLimits>,
+}
+
+/// Una cuenta de Claude Code (una carpeta de configuración) y los límites de su plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountLimits {
+    /// La carpeta de configuración, normalizada: identifica la cuenta en [`UsageBucket`].
+    pub id: String,
+    /// Lo que sigue a `.claude-` en el nombre de la carpeta (`trabajo`); `None` en `~/.claude`.
+    pub name: Option<String>,
+    /// Correo de la cuenta, si Claude Code lo guardó (solo se muestra en la app).
+    pub email: Option<String>,
+    pub connected: bool,
+    pub conflict: bool,
     pub updated_ms: Option<i64>,
     pub five_hour: Option<LimitWindow>,
     pub seven_day: Option<LimitWindow>,

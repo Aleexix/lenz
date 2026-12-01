@@ -29,9 +29,11 @@ import {
   Settings,
   SlidersHorizontal,
   SquareCheckBig,
+  SquareKanban,
   SquareTerminal,
   StickyNote,
   Timer,
+  Trash2,
   Undo2,
   Waypoints,
   Workflow,
@@ -98,6 +100,8 @@ export const TerminalIcon = wrap(SquareTerminal);
 export const CanvasIcon = wrap(Workflow);
 /** Flecha hacia la derecha. */
 export const ArrowRightIcon = wrap(ArrowRight);
+/** Columnas de un tablero (la vista Tablero). */
+export const BoardIcon = wrap(SquareKanban);
 /** Tarea: casilla marcada. */
 export const TaskIcon = wrap(SquareCheckBig);
 /** Nota adhesiva. */
@@ -106,6 +110,8 @@ export const NoteIcon = wrap(StickyNote);
 export const GroupIcon = wrap(Group);
 /** Más. */
 export const PlusIcon = wrap(Plus);
+/** Papelera (eliminar). */
+export const TrashIcon = wrap(Trash2);
 /** Cerrar (equis). */
 export const CloseIcon = wrap(X);
 /** Abrir en grande. */

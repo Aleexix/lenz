@@ -5,7 +5,9 @@ import { useEffect, useRef } from "react";
 import { t } from "@/i18n/i18n";
 import { attachSession, resizeSession, writeInput } from "@/lib/ipc";
 import { useSessionsStore } from "@/stores/sessions-store";
+import { useSettingsStore } from "@/stores/settings-store";
 import { snapOffset } from "./pixel-snap";
+import { fixScaledMouse, setTerminalScale } from "./render-scale";
 import { terminalTheme } from "./theme";
 import { WriteQueue } from "./write-queue";
 
@@ -38,6 +40,11 @@ type TerminalViewProps = {
    * (no hay proceso que los reciba).
    */
   frozen?: boolean;
+  /**
+   * Por cuánto se multiplica la letra (el zoom del lienzo, cuyo nodo deshace la escala): así se
+   * dibuja nítida. Al cambiar no se reajustan columnas ni filas. Ver `render-scale.ts`.
+   */
+  renderScale?: number;
 };
 
 /**
@@ -54,6 +61,7 @@ export function TerminalView({
   focusSignal = 0,
   gpu = true,
   frozen = false,
+  renderScale = 1,
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -71,6 +79,7 @@ export function TerminalView({
   onReadyRef.current = onReady;
   const onUserInputRef = useRef(onUserInput);
   onUserInputRef.current = onUserInput;
+  const scaleRef = useRef(renderScale);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -91,15 +100,24 @@ export function TerminalView({
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    setTerminalScale(term, scaleRef.current);
     term.open(container);
+    fixScaledMouse(term);
     // Mientras se reproduce un snapshot la terminal tiene el tamaño del PTY: no se ajusta ni se
     // informa hasta que termine.
     let replaying = false;
     /** Ya se reprodujo el primer snapshot: desde ahí se le informa el tamaño al PTY. */
     let synced = false;
     // Oculta (`display: none`) mide 0: no se ajusta hasta que vuelva a verse.
+    // Si lo que cambió es la escala (zoom del lienzo), se conservan columnas y filas: la letra y
+    // el contenedor crecieron juntos, y reajustar movería el PTY por un redondeo.
+    let fittedScale = scaleRef.current;
     const fitNow = () => {
       if (replaying) return;
+      if (fittedScale !== scaleRef.current) {
+        fittedScale = scaleRef.current;
+        return;
+      }
       if (container.clientWidth > 0 && container.clientHeight > 0) fit.fit();
     };
     fitNow();
@@ -227,6 +245,37 @@ export function TerminalView({
       term.dispose();
     };
   }, [sessionId, frozen]);
+
+  // Zoom del lienzo: la letra a escala (con las mismas columnas y filas).
+  useEffect(() => {
+    scaleRef.current = renderScale;
+    const term = termRef.current;
+    if (!term) return;
+    setTerminalScale(term, renderScale);
+    const base = useSettingsStore.getState().settings.terminalFontSize;
+    const size = base * renderScale;
+    if (term.options.fontSize !== size) term.options.fontSize = size;
+    if (renderScale === 1) return;
+    // Con la letra escalada, las celdas redondean a píxeles y las mismas columnas pueden quedar
+    // un poco más anchas que el panel: la última se cortaría. Se achica la letra lo justo.
+    let frame = 0;
+    const shrink = (tries: number) => {
+      const screen = term.element?.querySelector<HTMLElement>(".xterm-screen");
+      const box = containerRef.current;
+      if (!screen || !box || box.clientWidth === 0) return;
+      const ratio = Math.min(
+        box.clientWidth / screen.offsetWidth,
+        box.clientHeight / screen.offsetHeight,
+      );
+      const current = term.options.fontSize ?? size;
+      if (ratio < 1 && tries < 4) {
+        term.options.fontSize = Math.floor(current * ratio * 10) / 10;
+        frame = requestAnimationFrame(() => shrink(tries + 1));
+      }
+    };
+    frame = requestAnimationFrame(() => shrink(0));
+    return () => cancelAnimationFrame(frame);
+  }, [renderScale]);
 
   // WebGL solo mientras se ve. Si el contexto se pierde, sigue con el renderer DOM.
   // biome-ignore lint/correctness/useExhaustiveDependencies: otra `sessionId` es otra terminal.

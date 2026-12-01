@@ -20,6 +20,10 @@ describe("ajustes", () => {
       lastVersion: "0.1.0",
       notifiedUpdate: "0.2.0",
       welcomed: true,
+      boardColumns: [
+        { id: "todo", name: "Ideas" },
+        { id: "col-x", name: "Bloqueadas", icon: "blocked" },
+      ],
       theme: "custom-a",
       mode: "system",
       accent: "#123456",

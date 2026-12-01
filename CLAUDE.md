@@ -10,50 +10,52 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 ## Mapa: ¿dónde va cada cosa?
 
-| Si vas a tocar…                                            | Va en…                                                                |
-| ---------------------------------------------------------- | --------------------------------------------------------------------- |
-| Procesos, PTYs, sesiones de terminal, scrollback, nombres  | `crates/lenz-daemon/src/pty.rs`, `session.rs`                         |
-| Base de datos, migraciones                                 | `crates/lenz-daemon/src/storage.rs`, `crates/lenz-daemon/migrations/` |
-| Archivos del explorador y editor (leer, guardar, imágenes) | `crates/lenz-daemon/src/files.rs`                                     |
-| Bóveda de notas: listar, vigilar, enlaces (ADR 0009, 0010) | `crates/lenz-daemon/src/notes.rs`                                     |
-| Imágenes pegadas en una terminal                           | `crates/lenz-daemon/src/paste.rs`                                     |
-| Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                             |
-| Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                     |
-| Estado de los agentes por hooks (pestañas de Terminal)     | `crates/lenz-daemon/src/hooks.rs`, `src/terminal/tab-status.ts`       |
-| Qué agente corre en una terminal (por sus procesos)        | `crates/lenz-daemon/src/agent_detect.rs` (ADR 0007)                   |
-| Servidor del pipe/socket del daemon                        | `crates/lenz-daemon/src/ipc.rs`                                       |
-| **Mensajes app ↔ daemon** (`Request`, `Response`, `Event`) | `crates/lenz-protocol/src/lib.rs`                                     |
-| Frames, conexión cliente, rutas y nombre del pipe/socket   | `crates/lenz-protocol/src/frame.rs`, `transport.rs`, `paths.rs`       |
-| Test de punta a punta del daemon                           | `crates/lenz-daemon/tests/e2e.rs`                                     |
-| Formato binario de eventos de terminal hacia la UI         | `daemon_client.rs` (Rust) ↔ `src/terminal/terminal-events.ts` (TS)    |
-| Empaquetado del daemon como sidecar (release)              | `scripts/prepare-sidecar.mjs`, `src-tauri/tauri.release.conf.json`    |
-| Comandos Tauri que llama la UI                             | `apps/desktop/src-tauri/src/commands.rs`                              |
-| Conexión, arranque y reconexión al daemon                  | `apps/desktop/src-tauri/src/daemon_client.rs`                         |
-| Ventanas, permisos, bundle, íconos                         | `apps/desktop/src-tauri/tauri.conf.json`, `capabilities/`             |
-| Lienzo, tipos de nodo                                      | `apps/desktop/src/canvas/`                                            |
-| Vista Terminal: grupos de pestañas, vista dividida         | `apps/desktop/src/terminal/` (`TerminalScreen.tsx`, `tab-groups.ts`)  |
-| Wrapper de xterm.js y sus extras (portapapeles, avisos)    | `apps/desktop/src/terminal/TerminalView.tsx`, `terminal-extras.ts`    |
-| Explorador y editor de archivos (UI)                       | `apps/desktop/src/explorer/`, `src/stores/explorer-store.ts`          |
-| Vista Notas (árbol, pestañas y editor de notas)            | `apps/desktop/src/notes/`, `src/stores/notes-store.ts`                |
-| Proyectos (rail, ícono y color, cambio de proyecto)        | `apps/desktop/src/projects/`                                          |
-| Estado de git del explorador                               | `crates/lenz-daemon/src/git.rs`, `src/explorer/git-index.ts`          |
-| Panel de git (commit, push, mensaje con IA)                | `git.rs`, `commit_message.rs`, `src/git/`, `src/stores/git-store.ts`  |
-| Reanudar conversaciones de Claude (pestañas dormidas)      | `ipc.rs`, `storage.rs`, `src/terminal/ResumeCard.tsx` (ADR 0005)      |
-| Mascota (tiburón martillo)                                 | `apps/desktop/src/mascot/`, `src/stores/mascot-store.ts`              |
-| Perfiles de agentes, avisos del sistema y sonido           | `apps/desktop/src/agents/`                                            |
-| Ajustes y proveedores (UI)                                 | `apps/desktop/src/settings/` (formato en `settings/persistence.ts`)   |
-| Textos en español e inglés                                 | `apps/desktop/src/i18n/` (`es.ts` manda la forma, `en.ts` la sigue)   |
-| Atajos de teclado configurables                            | `apps/desktop/src/lib/shortcuts.ts`                                   |
-| Componentes base y avisos cortos (toast)                   | `apps/desktop/src/components/ui/`, `src/stores/toast-store.ts`        |
-| Stores Zustand                                             | `apps/desktop/src/stores/`                                            |
-| Llamadas a Tauri desde la UI                               | `apps/desktop/src/lib/ipc.ts`                                         |
-| Colores, fuentes, tokens de diseño                         | `apps/desktop/src/styles.css` (`@theme`)                              |
-| Logos y assets de marca (fuente original)                  | `lenz-brand/` (no se edita; se copia desde aquí)                      |
-| CI y releases                                              | `.github/workflows/`                                                  |
-| Actualizador de la app (aviso, Ajustes › Acerca de)        | `src/app/AppUpdateNotice.tsx`, `src/stores/update-store.ts`           |
-| Bienvenida de la primera vez (animación y configuración)   | `apps/desktop/src/welcome/`, `settings.welcomed`                      |
-| Decisiones de arquitectura                                 | `docs/adr/NNNN-titulo.md`                                             |
-| Ideas próximas por validar                                 | `IDEAS.md` (se agregan ahí cuando el usuario las propone)             |
+| Si vas a tocar…                                            | Va en…                                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Procesos, PTYs, sesiones de terminal, scrollback, nombres  | `crates/lenz-daemon/src/pty.rs`, `session.rs`                             |
+| Base de datos, migraciones                                 | `crates/lenz-daemon/src/storage.rs`, `crates/lenz-daemon/migrations/`     |
+| Archivos del explorador y editor (leer, guardar, imágenes) | `crates/lenz-daemon/src/files.rs`                                         |
+| Bóveda de notas: listar, vigilar, enlaces (ADR 0009, 0010) | `crates/lenz-daemon/src/notes.rs`                                         |
+| Imágenes pegadas en una terminal                           | `crates/lenz-daemon/src/paste.rs`                                         |
+| Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                                 |
+| Cuentas de Claude Code (`~/.claude`, `~/.claude-trabajo`…) | `crates/lenz-daemon/src/claude_accounts.rs`                               |
+| Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                         |
+| Estado de los agentes por hooks (pestañas de Terminal)     | `crates/lenz-daemon/src/hooks.rs`, `src/terminal/tab-status.ts`           |
+| Qué agente corre en una terminal (por sus procesos)        | `crates/lenz-daemon/src/agent_detect.rs` (ADR 0007)                       |
+| Servidor del pipe/socket del daemon                        | `crates/lenz-daemon/src/ipc.rs`                                           |
+| **Mensajes app ↔ daemon** (`Request`, `Response`, `Event`) | `crates/lenz-protocol/src/lib.rs`                                         |
+| Frames, conexión cliente, rutas y nombre del pipe/socket   | `crates/lenz-protocol/src/frame.rs`, `transport.rs`, `paths.rs`           |
+| Test de punta a punta del daemon                           | `crates/lenz-daemon/tests/e2e.rs`                                         |
+| Formato binario de eventos de terminal hacia la UI         | `daemon_client.rs` (Rust) ↔ `src/terminal/terminal-events.ts` (TS)        |
+| Empaquetado del daemon como sidecar (release)              | `scripts/prepare-sidecar.mjs`, `src-tauri/tauri.release.conf.json`        |
+| Comandos Tauri que llama la UI                             | `apps/desktop/src-tauri/src/commands.rs`                                  |
+| Conexión, arranque y reconexión al daemon                  | `apps/desktop/src-tauri/src/daemon_client.rs`                             |
+| Ventanas, permisos, bundle, íconos                         | `apps/desktop/src-tauri/tauri.conf.json`, `capabilities/`                 |
+| Lienzo, tipos de nodo                                      | `apps/desktop/src/canvas/`                                                |
+| Vista Terminal: grupos de pestañas, vista dividida         | `apps/desktop/src/terminal/` (`TerminalScreen.tsx`, `tab-groups.ts`)      |
+| Wrapper de xterm.js y sus extras (portapapeles, avisos)    | `apps/desktop/src/terminal/TerminalView.tsx`, `terminal-extras.ts`        |
+| Explorador y editor de archivos (UI)                       | `apps/desktop/src/explorer/`, `src/stores/explorer-store.ts`              |
+| Vista Notas (árbol, pestañas y editor de notas)            | `apps/desktop/src/notes/`, `src/stores/notes-store.ts`                    |
+| Proyectos (rail, ícono y color, cambio de proyecto)        | `apps/desktop/src/projects/`                                              |
+| Vista Tablero (Kanban de las tareas del lienzo)            | `apps/desktop/src/board/`, `settings.boardColumns`, `TaskNodeData.status` |
+| Estado de git del explorador                               | `crates/lenz-daemon/src/git.rs`, `src/explorer/git-index.ts`              |
+| Panel de git (commit, push, mensaje con IA)                | `git.rs`, `commit_message.rs`, `src/git/`, `src/stores/git-store.ts`      |
+| Reanudar conversaciones de Claude (pestañas dormidas)      | `ipc.rs`, `storage.rs`, `src/terminal/ResumeCard.tsx` (ADR 0005)          |
+| Mascota (tiburón martillo)                                 | `apps/desktop/src/mascot/`, `src/stores/mascot-store.ts`                  |
+| Perfiles de agentes, avisos del sistema y sonido           | `apps/desktop/src/agents/`                                                |
+| Ajustes y proveedores (UI)                                 | `apps/desktop/src/settings/` (formato en `settings/persistence.ts`)       |
+| Textos en español e inglés                                 | `apps/desktop/src/i18n/` (`es.ts` manda la forma, `en.ts` la sigue)       |
+| Atajos de teclado configurables                            | `apps/desktop/src/lib/shortcuts.ts`                                       |
+| Componentes base y avisos cortos (toast)                   | `apps/desktop/src/components/ui/`, `src/stores/toast-store.ts`            |
+| Stores Zustand                                             | `apps/desktop/src/stores/`                                                |
+| Llamadas a Tauri desde la UI                               | `apps/desktop/src/lib/ipc.ts`                                             |
+| Colores, fuentes, tokens de diseño                         | `apps/desktop/src/styles.css` (`@theme`)                                  |
+| Logos y assets de marca (fuente original)                  | `lenz-brand/` (no se edita; se copia desde aquí)                          |
+| CI y releases                                              | `.github/workflows/`                                                      |
+| Actualizador de la app (aviso, Ajustes › Acerca de)        | `src/app/AppUpdateNotice.tsx`, `src/stores/update-store.ts`               |
+| Bienvenida de la primera vez (animación y configuración)   | `apps/desktop/src/welcome/`, `settings.welcomed`                          |
+| Decisiones de arquitectura                                 | `docs/adr/NNNN-titulo.md`                                                 |
+| Ideas próximas por validar                                 | `IDEAS.md` (se agregan ahí cuando el usuario las propone)                 |
 
 ---
 
@@ -165,5 +167,5 @@ Los instaladores no tienen certificados de pago: Windows muestra SmartScreen y m
 - Al reconectar se reproduce el **scrollback crudo** (últimos 2 MB). Para la pantalla exacta haría falta un emulador en el daemon (p. ej. `alacritty_terminal`).
 - Cada proyecto tiene su lienzo, guardado entero como un documento JSON en SQLite (tabla `canvas`, `id` = id del proyecto; `"main"` es el de antes de los proyectos, que pasa al primero que se abre). Ver `docs/adr/0002-lienzo-en-sqlite.md`; el formato lo define `apps/desktop/src/canvas/persistence.ts`.
 - Los tipos de `src/lib/ipc.ts` se escriben a mano como espejo de `lenz-protocol` (no hay bindings generados).
-- **Estados de agentes por hooks**: solo Claude Code. El daemon registra sus hooks en `~/.claude/settings.json` al arrancar (ver ADR 0004). Las notificaciones del sistema salen de esos hooks (te necesita o terminó), de la campana / OSC 9 / OSC 777 y del fin del proceso.
+- **Estados de agentes por hooks**: solo Claude Code. El daemon registra sus hooks en el `settings.json` de cada cuenta de Claude Code (`~/.claude`, `~/.claude-*`) al arrancar (ver ADR 0004). Las notificaciones del sistema salen de esos hooks (te necesita o terminó), de la campana / OSC 9 / OSC 777 y del fin del proceso.
 - Git: ya está el panel de la vista Terminal (preparar, commit, push y mensaje con IA; ver ADR 0005). Los worktrees (fase 4) y la revisión de diffs (fase 5) todavía no tienen código.

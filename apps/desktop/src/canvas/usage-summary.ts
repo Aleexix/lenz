@@ -1,5 +1,5 @@
 import { t } from "@/i18n/i18n";
-import type { LimitWindow, UsageBucket } from "@/lib/ipc";
+import type { AccountLimits, ClaudeLimits, LimitWindow, UsageBucket } from "@/lib/ipc";
 import { bucketCost, type CostParts, cacheSavings, costTotal } from "./pricing";
 
 export type Tokens = { input: number; output: number; cacheWrite: number; cacheRead: number };
@@ -172,7 +172,13 @@ export function summarize(buckets: UsageBucket[], now = Date.now()): UsageSummar
   };
 }
 
-export type ProviderUsage = { provider: string; summary: UsageSummary };
+/** `key`: el agente, o agente y cuenta (`claude:<carpeta>`) si informa la cuenta. */
+export type ProviderUsage = {
+  key: string;
+  provider: string;
+  account: string | null;
+  summary: UsageSummary;
+};
 
 /** Lo que gastó hoy una conversación de Claude Code (tokens nuevos, sin la caché leída). */
 export type ConversationUsage = {
@@ -243,13 +249,41 @@ export function usageByConversation(
   return result;
 }
 
-/** Un resumen por agente, del usado más recientemente al menos. */
+/** Un resumen por agente (y por cuenta de Claude Code), del usado más recientemente al menos. */
 export function summarizeByProvider(buckets: UsageBucket[], now = Date.now()): ProviderUsage[] {
   const groups = new Map<string, UsageBucket[]>();
-  for (const b of buckets) groups.set(b.provider, [...(groups.get(b.provider) ?? []), b]);
+  for (const b of buckets) {
+    const key = b.account ? `${b.provider}:${b.account}` : b.provider;
+    groups.set(key, [...(groups.get(key) ?? []), b]);
+  }
   return [...groups.entries()]
-    .map(([provider, list]) => ({ provider, summary: summarize(list, now) }))
+    .map(([key, list]) => ({
+      key,
+      provider: list[0]?.provider ?? key,
+      account: list[0]?.account ?? null,
+      summary: summarize(list, now),
+    }))
     .sort((a, b) => (b.summary.lastMs ?? 0) - (a.summary.lastMs ?? 0));
+}
+
+/** Las cuentas de Claude Code con sus límites. Un daemon viejo solo informa una, sin id. */
+export function claudeAccounts(limits: ClaudeLimits | null): AccountLimits[] {
+  if (!limits) return [];
+  if (limits.accounts && limits.accounts.length > 0) return limits.accounts;
+  const { connected, conflict, updatedMs, fiveHour, sevenDay } = limits;
+  return [{ id: "", name: null, email: null, connected, conflict, updatedMs, fiveHour, sevenDay }];
+}
+
+/** Nombre corto de una cuenta: el de su carpeta (`trabajo`) o «Principal» para `~/.claude`. */
+export function accountName(account: Pick<AccountLimits, "name"> | undefined): string {
+  return account?.name ?? t().canvas.usage.mainAccount;
+}
+
+/** Los límites de la cuenta de un resumen de Claude Code (o los de la única cuenta). */
+export function accountOf(accounts: AccountLimits[], account: string | null) {
+  return (
+    accounts.find((a) => a.id === account) ?? (accounts.length === 1 ? accounts[0] : undefined)
+  );
 }
 
 /** `claude-opus-5-5` → `Opus 5.5`; `claude-3-5-sonnet-20241022` → `Sonnet 3.5`. */

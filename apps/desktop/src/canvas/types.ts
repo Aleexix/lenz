@@ -26,6 +26,18 @@ export type TaskNodeData = {
   priority: TaskPriority;
   tags: string[];
   items: TaskItem[];
+  /**
+   * Columna del tablero (id de `settings.boardColumns`). Sin ella, la tarea va según sus
+   * subtareas: todas hechas → `done`, alguna → `doing`, ninguna → `todo`.
+   */
+  status?: string;
+  /**
+   * Agente asignado en el tablero (id de un perfil de Proveedores; `""` = sin agente). Sin él,
+   * vale el de la terminal conectada a la tarea en el lienzo.
+   */
+  agent?: string;
+  /** Cuándo pasó a Hecho (ms): el tablero muestra los últimos 7 días y archiva las demás. */
+  doneAt?: number;
 };
 
 /** Datos de una tarea nueva (o los que faltan en una guardada con una versión anterior). */

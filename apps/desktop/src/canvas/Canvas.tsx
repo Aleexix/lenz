@@ -18,6 +18,7 @@ import { hasMod, isMac } from "@/lib/platform";
 import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
 import { isShortcut } from "@/lib/use-shortcuts";
 import { resolveAppearance } from "@/settings/apply-appearance";
+import { doneColumnIds } from "@/settings/persistence";
 import { useCanvasBackgroundStore } from "@/stores/canvas-background-store";
 import {
   nodeSize,
@@ -37,6 +38,7 @@ import { FocusView } from "./FocusView";
 import { FlowHighlightContext, flowOf, NO_HIGHLIGHT } from "./flow-highlight";
 import { SNAP } from "./layout";
 import { edgeTypes, nodeTypes } from "./node-types";
+import { taskState } from "./panels/task-list";
 import { QuickMenu } from "./QuickMenu";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { type ContentKind, isContent, isSquad, type LenzNode } from "./types";
@@ -64,6 +66,15 @@ const MAX_ZOOM = 1.5;
 /** Quietud tras el último movimiento para dar el gesto por terminado y dejar la vista nítida. */
 const SETTLE_MS = 200;
 
+/**
+ * El pellizco del panel táctil llega en pasos chicos (unos pocos px por evento) y la rueda del
+ * mouse en pasos de ~100: el pellizco se multiplica ×10 para que acerque a buen ritmo. En macOS
+ * siempre (como React Flow); en Windows se reconoce por el paso chico. Un paso de la rueda sigue
+ * igual que antes (sin el ×10 alejaba ×4 de golpe).
+ */
+const pinchBoost = (e: WheelEvent) =>
+  isMac || (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) ? 10 : 1;
+
 /** ¿El evento viene de un campo de texto o de una terminal? Entonces no es un atajo. */
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -86,6 +97,17 @@ function FlowCanvas() {
   // React Flow pinta controles y selección según el modo; sigue al de Apariencia.
   const colorMode = useSettingsStore((s) => resolveAppearance(s.settings).mode);
   const nodes = useCanvasStore((s) => s.nodes);
+  // Las tareas terminadas (en una columna de cierre del tablero) no se ven en el lienzo; siguen
+  // en el tablero y en el panel de Tareas.
+  const doneIds = useSettingsStore(useShallow((s) => doneColumnIds(s.settings.boardColumns)));
+  const shownNodes = useMemo(
+    () =>
+      nodes.map((n) => {
+        const hide = n.type === "task" && taskState(n.data, doneIds) === "done";
+        return !!n.hidden === hide ? n : { ...n, hidden: hide };
+      }),
+    [nodes, doneIds],
+  );
   const edges = useCanvasStore((s) => s.edges);
   const viewport = useCanvasStore((s) => s.viewport);
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
@@ -159,21 +181,20 @@ function FlowCanvas() {
     [center, createAt],
   );
 
-  // Pellizcar con dos dedos (Ctrl + rueda) encima de una terminal o de un texto también hace
-  // zoom del lienzo. React Flow lo ignora sobre `nowheel`; aquí lo hacemos nosotros.
+  // Zoom con Ctrl + rueda y con el pellizco del panel táctil (el navegador lo manda como Ctrl +
+  // rueda): lo hacemos nosotros en todo el lienzo, también encima de una terminal o un texto
+  // (`nowheel`, que React Flow ignora), para que la velocidad sea la misma en todos lados.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey || !(e.target instanceof Element)) return;
-      if (!e.target.closest(".react-flow__node .nowheel")) return;
+      if (!e.target.closest(".react-flow")) return;
       e.preventDefault();
       e.stopPropagation();
       const rect = el.getBoundingClientRect();
       const { x, y, zoom } = getViewport();
-      // Igual que React Flow: ×10 solo para el pellizco del trackpad en macOS (pasos muy chicos).
-      // En Windows un paso de la rueda alejaba ×4 de golpe y llegaba al mínimo enseguida.
-      const factor = 2 ** (-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002) * (isMac ? 10 : 1));
+      const factor = 2 ** (-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002) * pinchBoost(e));
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
       // El punto bajo los dedos se queda quieto.
       const px = e.clientX - rect.left;
@@ -331,7 +352,7 @@ function FlowCanvas() {
       )}
       <FlowHighlightContext.Provider value={highlight}>
         <ReactFlow<LenzNode, (typeof edges)[number]>
-          nodes={nodes}
+          nodes={shownNodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}

@@ -24,7 +24,15 @@ type SavedNode =
   | { id: string; type: "task"; x: number; y: number; data: TaskNodeData }
   | { id: string; type: "note"; x: number; y: number; data: NoteNodeData }
   | { id: string; type: "timer"; x: number; y: number; data: TimerNodeData }
-  | { id: string; type: "metrics"; x: number; y: number; data: MetricsNodeData }
+  | {
+      id: string;
+      type: "metrics";
+      x: number;
+      y: number;
+      width?: number;
+      height?: number;
+      data: MetricsNodeData;
+    }
   | {
       id: string;
       type: "squad";
@@ -71,7 +79,11 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
       }
       if (n.type === "task") return { id: n.id, type: "task", x, y, data: n.data };
       if (n.type === "timer") return { id: n.id, type: "timer", x, y, data: n.data };
-      if (n.type === "metrics") return { id: n.id, type: "metrics", x, y, data: n.data };
+      if (n.type === "metrics") {
+        return n.width && n.height
+          ? { id: n.id, type: "metrics", x, y, width: n.width, height: n.height, data: n.data }
+          : { id: n.id, type: "metrics", x, y, data: n.data };
+      }
       return { id: n.id, type: "note", x, y, data: n.data };
     }),
     edges: edges.map(({ id, source, target, data }) =>
@@ -104,6 +116,11 @@ function taskData(raw: unknown): TaskNodeData {
           done: i.done === true,
         }))
       : [],
+    ...(typeof d.status === "string" && d.status.length > 0 && d.status.length <= 40
+      ? { status: d.status }
+      : {}),
+    ...(typeof d.agent === "string" && d.agent.length <= 64 ? { agent: d.agent } : {}),
+    ...(typeof d.doneAt === "number" && Number.isFinite(d.doneAt) ? { doneAt: d.doneAt } : {}),
   };
 }
 
@@ -177,6 +194,8 @@ export function parseCanvas(json: string): CanvasSnapshot | null {
         id: n.id,
         type: "metrics",
         position,
+        width: num(n.width) || undefined,
+        height: num(n.height) || undefined,
         dragHandle: ".node-drag-handle",
         data: { provider: typeof d.provider === "string" ? d.provider : null },
       });

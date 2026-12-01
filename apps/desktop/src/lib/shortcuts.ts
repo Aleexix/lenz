@@ -10,6 +10,7 @@ export type ShortcutAction =
   | "viewTerminal"
   | "viewCanvas"
   | "viewNotes"
+  | "viewBoard"
   | "openSettings"
   | "newTerminal"
   | "newTask"
@@ -24,7 +25,8 @@ export type ShortcutAction =
   | "terminalFind"
   | "notesQuickOpen"
   | "notesNew"
-  | "notesGraph";
+  | "notesGraph"
+  | "notesTask";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
@@ -54,6 +56,7 @@ export const SHORTCUTS: readonly {
   { action: "viewTerminal", scope: "global", binding: bind("1", { mod: true }) },
   { action: "viewCanvas", scope: "global", binding: bind("2", { mod: true }) },
   { action: "viewNotes", scope: "global", binding: bind("3", { mod: true }) },
+  { action: "viewBoard", scope: "global", binding: bind("4", { mod: true }) },
   { action: "openSettings", scope: "global", binding: bind(",", { mod: true }) },
   { action: "terminalNew", scope: "terminal", binding: bind("t", { mod: true, shift: !isMac }) },
   { action: "terminalClose", scope: "terminal", binding: bind("w", { mod: true, shift: !isMac }) },
@@ -76,6 +79,7 @@ export const SHORTCUTS: readonly {
   { action: "notesQuickOpen", scope: "notes", binding: bind("o", { mod: true }) },
   { action: "notesNew", scope: "notes", binding: bind("n", { mod: true }) },
   { action: "notesGraph", scope: "notes", binding: bind("g", { mod: true }) },
+  { action: "notesTask", scope: "notes", binding: bind("l", { mod: true }) },
   { action: "newTerminal", scope: "canvas", binding: bind("t") },
   { action: "newTask", scope: "canvas", binding: bind("a") },
   { action: "group", scope: "canvas", binding: bind("g") },

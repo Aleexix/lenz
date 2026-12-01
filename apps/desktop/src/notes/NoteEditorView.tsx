@@ -7,11 +7,11 @@ import { IconButton } from "@/components/ui/IconButton";
 import { GraphIcon, SidebarOpenIcon } from "@/components/ui/icons";
 import { languageFor, lenzEditorExtensions } from "@/explorer/editor-setup";
 import { FileIcon, FolderIcon } from "@/explorer/file-icons";
-import { markdownLivePreview } from "@/explorer/markdown-live";
+import { markdownLivePreview, toggleTask } from "@/explorer/markdown-live";
 import { t as messages, useT } from "@/i18n/i18n";
 import { middleClickClose } from "@/lib/middle-click-close";
 import { hasMod } from "@/lib/platform";
-import { useShortcutLabel } from "@/lib/use-shortcuts";
+import { isShortcut, useShortcutLabel } from "@/lib/use-shortcuts";
 import { useExplorerStore } from "@/stores/explorer-store";
 import { isDirty, type OpenNote, useNotesStore } from "@/stores/notes-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -425,6 +425,14 @@ function NoteCode({ note, fontSize }: { note: OpenNote; fontSize: number }) {
             true,
           ),
           markdownLivePreview({ headingMarksNearCursor: true }),
+          // Mod+L (configurable): pone un check o lo marca.
+          EditorView.domEventHandlers({
+            keydown: (e, view) => {
+              if (!isShortcut(e, "notesTask")) return false;
+              e.preventDefault();
+              return toggleTask(view);
+            },
+          }),
           wikiLinks({
             resolver: () => useNotesStore.getState().resolver,
             source: () => pathOf() ?? "",

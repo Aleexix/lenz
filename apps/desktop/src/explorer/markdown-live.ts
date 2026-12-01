@@ -1,5 +1,11 @@
 import { syntaxTree } from "@codemirror/language";
-import { type EditorState, type Extension, Prec, type Range } from "@codemirror/state";
+import {
+  type ChangeSpec,
+  type EditorState,
+  type Extension,
+  Prec,
+  type Range,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -27,6 +33,37 @@ class BulletWidget extends WidgetType {
     el.className = "cm-md-bullet";
     el.textContent = "•";
     return el;
+  }
+}
+
+/**
+ * Casilla de una lista de tareas (`- [ ]` / `- [x]`). Un clic la marca o desmarca cambiando el
+ * texto; el cursor no se mueve.
+ */
+class CheckboxWidget extends WidgetType {
+  constructor(readonly checked: boolean) {
+    super();
+  }
+  eq(other: CheckboxWidget) {
+    return other.checked === this.checked;
+  }
+  toDOM(view: EditorView) {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.className = "cm-md-check";
+    box.checked = this.checked;
+    box.addEventListener("mousedown", (e) => e.preventDefault());
+    box.addEventListener("click", (e) => {
+      e.preventDefault();
+      const at = view.posAtDOM(box);
+      if (/^[[ xX]]$/.test(view.state.sliceDoc(at, at + 3))) {
+        view.dispatch({ changes: { from: at + 1, to: at + 2, insert: this.checked ? " " : "x" } });
+      }
+    });
+    return box;
+  }
+  ignoreEvent() {
+    return true;
   }
 }
 
@@ -59,6 +96,10 @@ function cursorOnMarks(state: EditorState, from: number, to: number): boolean {
   const lineStart = state.doc.lineAt(from).from;
   return state.selection.ranges.some((r) => r.head >= lineStart && r.head <= to + 1);
 }
+
+/** ¿Algún cursor está entre `from` y `to` (incluidos)? */
+const cursorIn = (state: EditorState, from: number, to: number) =>
+  state.selection.ranges.some((r) => r.head >= from && r.head <= to);
 
 function build(view: EditorView, options: LiveOptions = {}): DecorationSet {
   const { state } = view;
@@ -135,12 +176,39 @@ function build(view: EditorView, options: LiveOptions = {}): DecorationSet {
           case "QuoteMark":
             if (inactive) hide(node.from, node.to, true);
             return;
-          case "ListMark":
+          case "ListMark": {
+            // En una tarea, la viñeta se esconde: queda solo la casilla (salvo con el cursor encima).
+            const task = node.node.nextSibling;
+            if (task?.name === "Task") {
+              const marker = task.firstChild;
+              const end = marker?.name === "TaskMarker" ? marker.to : task.from;
+              if (!cursorIn(state, node.from, end)) hide(node.from, node.to, true);
+              return;
+            }
             // Solo las viñetas (`-`, `*`, `+`); las listas numeradas dejan su número.
             if (inactive && /^[-*+]$/.test(state.doc.sliceString(node.from, node.to))) {
               out.push(bullet.range(node.from, node.to));
             }
             return;
+          }
+          case "Task": {
+            const marker = node.node.firstChild;
+            if (marker?.name !== "TaskMarker") return;
+            const checked = /x/i.test(state.doc.sliceString(marker.from, marker.to));
+            const start = lineAt(node.from).from;
+            if (!cursorIn(state, start, marker.to)) {
+              out.push(
+                Decoration.replace({ widget: new CheckboxWidget(checked) }).range(
+                  marker.from,
+                  marker.to,
+                ),
+              );
+            }
+            if (checked && node.to > marker.to + 1) {
+              out.push(markClass("cm-md-done").range(marker.to + 1, node.to));
+            }
+            return;
+          }
           case "HorizontalRule":
             out.push(lineClass("cm-md-hr").range(lineAt(node.from).from));
             if (inactive) hide(node.from, node.to);
@@ -212,8 +280,22 @@ const theme = EditorView.theme({
   ".cm-line": { padding: "0 32px 0 20px" },
   ".cm-md-h": { color: C.ice, fontWeight: "700", letterSpacing: "-0.02em" },
   ".cm-md-h *": { color: `${C.ice} !important`, textDecoration: "none !important" },
-  ".cm-md-h1": { fontSize: "1.9em", lineHeight: "1.3", paddingTop: "0.5em !important" },
-  ".cm-md-h2": { fontSize: "1.5em", lineHeight: "1.35", paddingTop: "0.45em !important" },
+  // El título principal queda separado del resto por una línea (y el H2, por una más suave).
+  ".cm-md-h1": {
+    fontSize: "1.9em",
+    lineHeight: "1.3",
+    paddingTop: "0.5em !important",
+    // Padding y no margen: CodeMirror mide la altura de cada línea con su padding.
+    paddingBottom: "0.35em !important",
+    borderBottom: `1px solid ${C.line}`,
+  },
+  ".cm-md-h2": {
+    fontSize: "1.5em",
+    lineHeight: "1.35",
+    paddingTop: "0.45em !important",
+    paddingBottom: "0.15em !important",
+    borderBottom: `1px solid color-mix(in srgb, ${C.line} 55%, transparent)`,
+  },
   ".cm-md-h3": { fontSize: "1.25em", paddingTop: "0.35em !important" },
   ".cm-md-h4, .cm-md-h5, .cm-md-h6": { fontSize: "1.08em" },
   ".cm-md-strong, .cm-md-strong *": { fontWeight: "700", color: C.ice },
@@ -233,6 +315,29 @@ const theme = EditorView.theme({
     color: C.muted,
   },
   ".cm-md-bullet": { color: C.blue, fontWeight: "700", padding: "0 2px" },
+  ".cm-md-check": {
+    appearance: "none",
+    width: "1.05em",
+    height: "1.05em",
+    margin: "0 0.5em 0 0.05em",
+    verticalAlign: "-0.18em",
+    border: `1.5px solid ${C.muted}`,
+    borderRadius: "5px",
+    cursor: "pointer",
+    transition: "background-color 120ms, border-color 120ms",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+    backgroundSize: "78%",
+  },
+  ".cm-md-check:hover": { borderColor: C.blue },
+  ".cm-md-check:checked": {
+    backgroundColor: C.blue,
+    borderColor: C.blue,
+    backgroundImage:
+      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E\")",
+  },
+  ".cm-md-check:focus-visible": { outline: `2px solid ${C.blue}`, outlineOffset: "2px" },
+  ".cm-md-done, .cm-md-done *": { color: `${C.muted} !important`, textDecoration: "line-through" },
   ".cm-md-hr": { borderBottom: `1px solid ${C.line}`, lineHeight: "0.9" },
   ".cm-md-fence": {
     fontFamily: '"Geist Mono Variable", ui-monospace, monospace',
@@ -244,6 +349,42 @@ const theme = EditorView.theme({
   ".cm-md-fence-first": { borderRadius: "8px 8px 0 0", paddingTop: "6px !important" },
   ".cm-md-fence-last": { borderRadius: "0 0 8px 8px", paddingBottom: "6px !important" },
 });
+
+/**
+ * Mod+L en las notas: en cada línea elegida, pone un check (`- [ ] `, o `[ ] ` después de una
+ * viñeta que ya estaba) o, si ya lo tiene, lo marca o desmarca.
+ */
+export function toggleTask(view: EditorView): boolean {
+  const { state } = view;
+  const changes: ChangeSpec[] = [];
+  const seen = new Set<number>();
+  for (const range of state.selection.ranges) {
+    for (
+      let n = state.doc.lineAt(range.from).number;
+      n <= state.doc.lineAt(range.to).number;
+      n += 1
+    ) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      const line = state.doc.line(n);
+      const task = /^(s*[-*+] [)([ xX])]/.exec(line.text);
+      if (task?.[1] && task[2]) {
+        const at = line.from + task[1].length;
+        changes.push({ from: at, to: at + 1, insert: task[2] === " " ? "x" : " " });
+        continue;
+      }
+      const item = /^(s*[-*+] )/.exec(line.text);
+      if (item?.[1]) changes.push({ from: line.from + item[1].length, insert: "[ ] " });
+      else {
+        const indent = /^s*/.exec(line.text)?.[0].length ?? 0;
+        changes.push({ from: line.from + indent, insert: "- [ ] " });
+      }
+    }
+  }
+  if (changes.length === 0) return false;
+  view.dispatch(state.update({ changes, scrollIntoView: true, userEvent: "input" }));
+  return true;
+}
 
 /** Extensiones para editar un Markdown con formato (como Obsidian). */
 export function markdownLivePreview(options: LiveOptions = {}): Extension {

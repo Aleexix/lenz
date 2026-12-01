@@ -86,6 +86,10 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
   // Una conversación de Claude que ya no corre: se ofrece reanudarla, como en la vista Terminal.
   const resumable = (data.exited && !!data.conversation) || !!data.dormant;
   const live = !dormant && !asleep && !focused && pooled && !zoomedOut && visible;
+  // Zoom del lienzo ya quieto (el de `settleViewport`): la terminal se dibuja a esa escala y el
+  // nodo la deshace, así se ve nítida a cualquier zoom (terminal/render-scale.ts).
+  const settledZoom = useCanvasStore((s) => s.viewport?.zoom ?? 1);
+  const renderScale = Math.abs(settledZoom - 1) < 0.01 ? 1 : Math.round(settledZoom * 100) / 100;
   const flow = useStoreApi();
   // Al mover el lienzo o el nodo, la terminal se vuelve a alinear a píxeles físicos (sin re-render).
   const onMove = useCallback(
@@ -240,12 +244,27 @@ export function TerminalNode({ id, data, selected, dragging }: NodeProps<Termina
               className="m-0 h-full overflow-hidden whitespace-pre p-2 font-mono text-ice text-body leading-[1.2]"
             />
           ) : (
-            <TerminalView
-              sessionId={data.sessionId}
-              onExit={(code) => markExited(data.sessionId, code)}
-              onReady={onReady}
-              onMove={onMove}
-            />
+            <div
+              className="h-full w-full"
+              style={
+                renderScale === 1
+                  ? undefined
+                  : {
+                      width: `${renderScale * 100}%`,
+                      height: `${renderScale * 100}%`,
+                      transform: `scale(${1 / renderScale})`,
+                      transformOrigin: "0 0",
+                    }
+              }
+            >
+              <TerminalView
+                sessionId={data.sessionId}
+                onExit={(code) => markExited(data.sessionId, code)}
+                onReady={onReady}
+                onMove={onMove}
+                renderScale={renderScale}
+              />
+            </div>
           )}
         </div>
       </NodeWindow>

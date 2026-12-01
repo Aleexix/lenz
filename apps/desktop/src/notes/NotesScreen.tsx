@@ -1,6 +1,7 @@
 import { lazy, type PointerEvent, Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { NotesIcon } from "@/components/ui/icons";
+import { Toast } from "@/components/ui/Toast";
 import { useT } from "@/i18n/i18n";
 import { hasBackend, onNotesChanged } from "@/lib/ipc";
 import { isShortcut } from "@/lib/use-shortcuts";
@@ -112,7 +113,7 @@ export function NotesScreen() {
   if (!loaded) return null;
   if (!vault) return <NoVault />;
   return (
-    <div className="flex h-full min-w-0">
+    <div className="relative flex h-full min-w-0">
       {showTree && (
         <div className="relative flex-none" style={{ width }}>
           <NoteTree vault={vault} onHide={() => update({ notesSidebar: false })} />
@@ -137,6 +138,7 @@ export function NotesScreen() {
         </Suspense>
       </div>
       <QuickOpen />
+      <Toast />
     </div>
   );
 }

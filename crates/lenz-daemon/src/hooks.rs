@@ -1,8 +1,9 @@
 //! Estado de los agentes por hooks (trabajando, espera al usuario, terminó).
 //!
-//! Al arrancar, el daemon registra en `~/.claude/settings.json` hooks que ejecutan este mismo
-//! binario (`lenz-daemon --hook <evento>`), sin tocar los demás hooks del usuario y con copia de
-//! respaldo. Así funcionan también con un `claude` escrito a mano en una terminal de Lenz.
+//! Al arrancar, el daemon registra en el `settings.json` de cada cuenta de Claude Code
+//! (`~/.claude`, `~/.claude-trabajo`…; ver `claude_accounts`) hooks que ejecutan la copia fija
+//! del daemon (`lenz-daemon --hook <evento>`), sin tocar los demás hooks del usuario y con copia
+//! de respaldo. Así funcionan también con un `claude` escrito a mano en una terminal de Lenz.
 //! Fuera de Lenz no hacen nada: sin `LENZ_SESSION_ID` (lo pone el daemon en cada sesión) el hook
 //! sale al instante. Dentro, le avisa al daemon de esa sesión (`LENZ_HOOK_ENDPOINT`) con
 //! [`Request::SetAgentState`]. Ver `docs/adr/0004-estado-de-agentes-por-hooks.md`.
@@ -14,7 +15,7 @@ use lenz_protocol::{
 };
 use serde_json::{json, Map, Value};
 
-use crate::claude_limits;
+use crate::{claude_accounts, claude_limits};
 
 const FLAG: &str = "--hook";
 /// Variable con el pipe/socket del daemon dueño de la sesión: el hook de un daemon de desarrollo
@@ -42,23 +43,19 @@ pub fn install() {
 }
 
 fn try_install() -> anyhow::Result<()> {
-    use anyhow::Context;
-    let path = claude_limits::settings_path().context("sin carpeta de Claude Code")?;
-    let mut settings = claude_limits::read_settings()?;
-    let before = settings.clone();
-    let exe = std::env::current_exe()?;
+    let exe = claude_limits::stable_exe()?;
     // Barras `/` también en Windows: Claude Code corre los hooks con bash, y así sirve igual.
-    merge_hooks(&mut settings, &exe.to_string_lossy().replace('\\', "/"))?;
-    if settings == before {
-        return Ok(());
+    let exe = exe.to_string_lossy().replace('\\', "/");
+    for account in claude_accounts::discover() {
+        let path = account.settings_path();
+        let mut settings = claude_limits::read_settings_at(&path)?;
+        let before = settings.clone();
+        merge_hooks(&mut settings, &exe)?;
+        if settings != before {
+            claude_limits::save_settings(&path, &settings)?;
+            tracing::info!(path = %path.display(), "hooks de Claude Code instalados");
+        }
     }
-    if path.exists() {
-        std::fs::copy(&path, path.with_extension("json.lenz-backup"))
-            .with_context(|| format!("no se pudo respaldar {}", path.display()))?;
-    }
-    let text = serde_json::to_string_pretty(&settings)? + "\n";
-    claude_limits::write_atomic(&path, text.as_bytes())?;
-    tracing::info!(path = %path.display(), "hooks de Claude Code instalados");
     Ok(())
 }
 

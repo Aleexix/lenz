@@ -20,9 +20,53 @@ import {
 export type Language = "es" | "en";
 
 /** Vistas del espacio de trabajo donde se puede entrar (Ajustes no cuenta). */
-type MainView = "terminal" | "canvas" | "notes";
+type MainView = "terminal" | "canvas" | "notes" | "board";
 
-const MAIN_VIEWS: readonly MainView[] = ["terminal", "canvas", "notes"];
+const MAIN_VIEWS: readonly MainView[] = ["terminal", "canvas", "notes", "board"];
+
+/** Íconos que se le pueden poner a una columna del tablero (la misma familia de círculos). */
+export const BOARD_ICONS = [
+  "empty",
+  "quarter",
+  "half",
+  "threeQuarter",
+  "done",
+  "dashed",
+  "blocked",
+  "paused",
+] as const;
+export type BoardIconId = (typeof BOARD_ICONS)[number];
+
+/**
+ * Una columna del tablero. `name` vacío: el nombre de fábrica de su id (`i18n`). Sin `icon`, el
+ * de fábrica de su id (`defaultColumnIcon`).
+ */
+export type BoardColumn = { id: string; name: string; icon?: BoardIconId };
+
+const COLUMN_ICONS: Record<string, BoardIconId> = {
+  todo: "empty",
+  doing: "half",
+  review: "threeQuarter",
+  done: "done",
+};
+export const defaultColumnIcon = (id: string): BoardIconId => COLUMN_ICONS[id] ?? "dashed";
+
+/**
+ * Columnas de cierre: las que tienen el ícono de check, se llamen como se llamen. Una tarea en
+ * ellas está terminada (compacta en el tablero, archivada a los 7 días, oculta en el lienzo).
+ */
+export const doneColumnIds = (columns: readonly BoardColumn[]): string[] =>
+  columns.filter((c) => (c.icon ?? defaultColumnIcon(c.id)) === "done").map((c) => c.id);
+
+/** Columnas de fábrica del tablero (sus nombres están en `i18n`). */
+export const DEFAULT_BOARD_COLUMNS: readonly BoardColumn[] = [
+  { id: "todo", name: "" },
+  { id: "doing", name: "" },
+  { id: "review", name: "" },
+  { id: "done", name: "" },
+];
+export const MAX_BOARD_COLUMNS = 8;
+export const MAX_COLUMN_NAME = 40;
 
 type StartView = MainView | "last";
 
@@ -111,6 +155,8 @@ export type AppSettings = {
   notesSidebar: boolean;
   /** Notas fijadas arriba del árbol (rutas relativas, con `/`). */
   notesPinned: string[];
+  /** Columnas de la vista Tablero, en orden. */
+  boardColumns: BoardColumn[];
   /** Cuadrantes del grafo de notas: sus nombres y dónde quedó cada nota que se movió a mano. */
   notesGraph: NotesGraphLayout;
 };
@@ -200,7 +246,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cursorStyle: "bar",
   scrollback: 5000,
   copyOnSelect: false,
-  mascot: true,
+  // Apagada de fábrica: se prende en Ajustes › Terminal.
+  mascot: false,
   mascotCorner: "right",
   explorerRoot: null,
   projects: [],
@@ -225,6 +272,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notesSidebarWidth: NOTES_SIDEBAR.normal,
   notesSidebar: true,
   notesPinned: [],
+  boardColumns: [...DEFAULT_BOARD_COLUMNS],
   notesGraph: {
     vault: null,
     zones: false,
@@ -353,8 +401,25 @@ export function parseSettings(document: string): AppSettings {
     canvasBlur: clampStep(data.canvasBlur, BACKGROUND_LIMITS.blur, d.canvasBlur),
     canvasDots: bool(data.canvasDots, d.canvasDots),
     shortcuts: parseShortcuts(data.shortcuts),
+    boardColumns: parseBoardColumns(data.boardColumns),
     ...parseNotes(data),
   };
+}
+
+/** Columnas guardadas: con id, sin repetir y entre 1 y `MAX_BOARD_COLUMNS`. */
+function parseBoardColumns(value: unknown): BoardColumn[] {
+  if (!Array.isArray(value)) return [...DEFAULT_BOARD_COLUMNS];
+  const seen = new Set<string>();
+  const columns = value
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
+    .map((c) => ({
+      id: typeof c.id === "string" ? c.id.slice(0, 40) : "",
+      name: typeof c.name === "string" ? c.name.slice(0, MAX_COLUMN_NAME) : "",
+      ...(BOARD_ICONS.includes(c.icon as BoardIconId) ? { icon: c.icon as BoardIconId } : {}),
+    }))
+    .filter((c) => c.id && !seen.has(c.id) && seen.add(c.id))
+    .slice(0, MAX_BOARD_COLUMNS);
+  return columns.length > 0 ? columns : [...DEFAULT_BOARD_COLUMNS];
 }
 
 const shortString = (value: unknown, max = 4096): string | null =>

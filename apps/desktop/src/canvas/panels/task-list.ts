@@ -6,8 +6,18 @@ export type TaskState = "doing" | "todo" | "done";
 
 export const TASK_STATES: TaskState[] = ["doing", "todo", "done"];
 
-/** Hecha: todas sus subtareas marcadas. En curso: alguna. Pendiente: ninguna (o no tiene). */
-export function taskState(data: Pick<TaskNodeData, "items">): TaskState {
+/**
+ * Si la tarea está en una columna del tablero, manda la columna (`done` → hecha, `todo` →
+ * pendiente, cualquier otra → en curso). Si no: hecha con todas sus subtareas marcadas, en curso
+ * con alguna, pendiente con ninguna (o sin subtareas).
+ */
+export function taskState(
+  data: Pick<TaskNodeData, "items" | "status">,
+  doneIds: readonly string[] = ["done"],
+): TaskState {
+  if (data.status && doneIds.includes(data.status)) return "done";
+  if (data.status === "todo") return "todo";
+  if (data.status) return "doing";
   const done = data.items.filter((i) => i.done).length;
   if (data.items.length > 0 && done === data.items.length) return "done";
   return done > 0 ? "doing" : "todo";
@@ -21,12 +31,16 @@ export type TaskFilter = { priority: TaskPriority | null; tag: string | null };
  * Las tareas filtradas y repartidas por estado; en cada grupo, la más prioritaria primero y,
  * a igual prioridad, por código.
  */
-export function groupTasks(tasks: TaskRow[], filter: TaskFilter): Record<TaskState, TaskRow[]> {
+export function groupTasks(
+  tasks: TaskRow[],
+  filter: TaskFilter,
+  doneIds?: readonly string[],
+): Record<TaskState, TaskRow[]> {
   const groups: Record<TaskState, TaskRow[]> = { doing: [], todo: [], done: [] };
   for (const task of tasks) {
     if (filter.priority && task.data.priority !== filter.priority) continue;
     if (filter.tag && !task.data.tags.includes(filter.tag)) continue;
-    groups[taskState(task.data)].push(task);
+    groups[taskState(task.data, doneIds)].push(task);
   }
   const order = (a: TaskRow, b: TaskRow) =>
     PRIORITY[b.data.priority].level - PRIORITY[a.data.priority].level ||

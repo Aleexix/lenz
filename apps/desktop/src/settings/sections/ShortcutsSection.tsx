@@ -33,6 +33,7 @@ export function ShortcutsSection() {
     viewTerminal: s.viewTerminal,
     viewCanvas: s.viewCanvas,
     viewNotes: s.viewNotes,
+    viewBoard: s.viewBoard,
     openSettings: s.openSettings,
     newTerminal: s.newTerminal,
     newTask: s.newTask,
@@ -48,6 +49,7 @@ export function ShortcutsSection() {
     notesQuickOpen: s.notesQuickOpen,
     notesNew: s.notesNew,
     notesGraph: s.notesGraph,
+    notesTask: s.notesTask,
   };
 
   const describe = (p: BindingProblem) =>

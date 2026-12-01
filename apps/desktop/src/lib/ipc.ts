@@ -109,6 +109,8 @@ export type UsageBucket = {
   lastMs: number;
   /** Conversación de Claude Code de la que sale (`SessionInfo.conversation`); `null` en Codex. */
   conversation?: string | null;
+  /** Cuenta de Claude Code de la que sale (`AccountLimits.id`); `null` en otros agentes. */
+  account?: string | null;
   /** Respuestas del agente en el grupo. */
   responses?: number;
   /** Veces que llamó a cada herramienta (`Bash`, `Edit`…). Solo Claude Code. */
@@ -132,11 +134,26 @@ export type ClaudeLimits = {
   updatedMs: number | null;
   fiveHour: LimitWindow | null;
   sevenDay: LimitWindow | null;
+  /** Cada cuenta de Claude Code del equipo con sus límites (los campos de arriba: la primera). */
+  accounts?: AccountLimits[];
+};
+
+/** Espejo de `lenz_protocol::AccountLimits`: una cuenta de Claude Code (su carpeta) y su plan. */
+export type AccountLimits = {
+  id: string;
+  /** Lo que sigue a `.claude-` en su carpeta (`trabajo`); `null` en `~/.claude`. */
+  name: string | null;
+  email: string | null;
+  connected: boolean;
+  conflict: boolean;
+  updatedMs: number | null;
+  fiveHour: LimitWindow | null;
+  sevenDay: LimitWindow | null;
 };
 
 export const claudeLimits = () => invoke<ClaudeLimits>("claude_limits");
 
-/** Registra o quita la línea de estado de Lenz en `~/.claude/settings.json`. */
+/** Registra o quita la línea de estado de Lenz en el `settings.json` de cada cuenta de Claude Code. */
 export const setClaudeStatusline = (enabled: boolean) =>
   invoke<ClaudeLimits>("set_claude_statusline", { enabled });
 

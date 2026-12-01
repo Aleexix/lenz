@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { UsageBucket } from "@/lib/ipc";
 import {
+  accountOf,
+  claudeAccounts,
   formatTokens,
   fresh,
   limitPace,
@@ -62,6 +64,28 @@ describe("resumen de uso", () => {
     expect(
       fresh(list[1]?.summary.window ?? { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }),
     ).toBe(100);
+  });
+
+  it("separa las cuentas de Claude Code", () => {
+    const now = new Date(2026, 10, 15, 18, 30).getTime();
+    const hour = now - (now % HOUR);
+    const work = { ...bucket(hour, "claude-opus-5-5", 30), account: "c:/u/.claude-trabajo" };
+    const main = { ...bucket(hour, "claude-opus-5-5", 70), account: "c:/u/.claude" };
+    const list = summarizeByProvider([work, main], now);
+    expect(list.map((u) => u.key).sort()).toEqual([
+      "claude:c:/u/.claude",
+      "claude:c:/u/.claude-trabajo",
+    ]);
+    expect(list.every((u) => u.provider === "claude")).toBe(true);
+    const accounts = claudeAccounts({
+      connected: true,
+      conflict: false,
+      updatedMs: null,
+      fiveHour: null,
+      sevenDay: null,
+    });
+    expect(accounts).toHaveLength(1);
+    expect(accountOf(accounts, "cualquiera")).toBe(accounts[0]);
   });
 
   it("compara con ayer a la misma hora", () => {

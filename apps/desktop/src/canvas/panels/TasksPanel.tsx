@@ -1,7 +1,9 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/i18n/i18n";
+import { doneColumnIds } from "@/settings/persistence";
 import { useCanvasStore } from "@/stores/canvas-store";
+import { useSettingsStore } from "@/stores/settings-store";
 import { PRIORITY, PRIORITY_ORDER, tagColor } from "../task-meta";
 import type { TaskNodeData, TaskPriority } from "../types";
 import { PanelFrame } from "./PanelFrame";
@@ -22,6 +24,8 @@ export function TasksPanel({ onHide }: { onHide: () => void }) {
   const ids = useCanvasStore(
     useShallow((s) => s.nodes.flatMap((n) => (n.type === "task" ? [n.id] : []))),
   );
+  // Terminadas: las que están en una columna de cierre del tablero (ícono de check).
+  const doneIds = useSettingsStore(useShallow((s) => doneColumnIds(s.settings.boardColumns)));
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [tag, setTag] = useState<string | null>(null);
 
@@ -33,10 +37,10 @@ export function TasksPanel({ onHide }: { onHide: () => void }) {
   // Una etiqueta que ya no existe deja de filtrar.
   const activeTag = tag && tags.includes(tag) ? tag : null;
   const groups = useMemo(
-    () => groupTasks(tasks, { priority, tag: activeTag }),
-    [tasks, priority, activeTag],
+    () => groupTasks(tasks, { priority, tag: activeTag }, doneIds),
+    [tasks, priority, activeTag, doneIds],
   );
-  const everything = groupTasks(tasks, { priority: null, tag: null });
+  const everything = groupTasks(tasks, { priority: null, tag: null }, doneIds);
   const open = everything.doing.length + everything.todo.length;
   const shown = TASK_STATES.reduce((n, s) => n + groups[s].length, 0);
 
