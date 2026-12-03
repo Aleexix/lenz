@@ -6,6 +6,7 @@ import {
   ConnectionLineType,
   Controls,
   MiniMap,
+  type MiniMapNodeProps,
   type OnConnectEnd,
   type OnNodeDrag,
   ReactFlow,
@@ -465,9 +466,12 @@ function FlowCanvas() {
               position="top-right"
               nodeColor={(n) =>
                 isSquad(n)
-                  ? "transparent"
+                  ? n.data.collapsed
+                    ? n.data.color
+                    : "transparent"
                   : "color-mix(in srgb, var(--color-electric-400) 30%, var(--color-navy-800))"
               }
+              nodeComponent={MiniMapNode}
               nodeStrokeColor={(n) => (isSquad(n) ? n.data.color : "var(--color-electric-400)")}
               // Fuera de la vista se oscurece hacia el fondo hondo; la vista queda clara y con borde.
               maskColor="color-mix(in srgb, var(--color-navy-975) 75%, transparent)"
@@ -493,5 +497,49 @@ function FlowCanvas() {
       <FocusView />
       <Toast />
     </div>
+  );
+}
+
+/**
+ * Nodo del minimapa. Un grupo plegado es solo una barra y ahí casi no se vería: se dibuja con el
+ * tamaño que tiene abierto, relleno de su color, para ubicarlo de un vistazo.
+ */
+function MiniMapNode({
+  id,
+  x,
+  y,
+  width,
+  height,
+  borderRadius,
+  className,
+  color,
+  shapeRendering,
+  strokeColor,
+  strokeWidth,
+  style,
+}: MiniMapNodeProps) {
+  const folded = useCanvasStore((s) => {
+    const node = s.nodes.find((n) => n.id === id);
+    return node && isSquad(node) ? node.data.collapsed : undefined;
+  });
+  const box = folded ?? { width, height };
+  return (
+    <rect
+      className={className}
+      x={x}
+      y={y}
+      rx={borderRadius}
+      ry={borderRadius}
+      width={box.width}
+      height={box.height}
+      style={{
+        ...style,
+        fill: color,
+        fillOpacity: folded ? 0.45 : undefined,
+        stroke: strokeColor,
+        strokeWidth: folded ? (strokeWidth ?? 2) * 2 : strokeWidth,
+      }}
+      shapeRendering={shapeRendering}
+    />
   );
 }
