@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ReleaseNotesList } from "@/app/ReleaseNotesList";
+import { notesFor, RELEASES } from "@/app/release-notes";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n/i18n";
@@ -27,6 +29,9 @@ export function AboutSection() {
   const perfOpen = usePerfStore((s) => s.open);
   const checkUpdates = useSettingsStore((s) => s.settings.checkUpdates);
   const update = useUpdateStore();
+  // Las de la versión que corre; en desarrollo, las de la última del CHANGELOG.
+  const current = (app && !app.dev ? notesFor(app.version) : null) ?? RELEASES[0] ?? null;
+  const older = RELEASES.filter((r) => r !== current);
   const updateText =
     update.status === "checking"
       ? a.checking
@@ -100,6 +105,32 @@ export function AboutSection() {
         <dt className="text-ice/60">{a.system}</dt>
         <dd className="m-0 font-mono">{app ? `${app.os} · ${app.arch}` : a.browserOnly}</dd>
       </dl>
+
+      {current && (
+        <div className="flex flex-col gap-2.5">
+          <div className="font-medium text-sm">{a.whatsNew(current.version)}</div>
+          <div className="rounded-xl border border-electric-400/20 p-4">
+            <ReleaseNotesList groups={current.groups} />
+          </div>
+          {older.length > 0 && (
+            <details className="group rounded-xl border border-navy-800 px-4 py-2.5">
+              <summary className="cursor-pointer text-ice/70 text-small hover:text-ice">
+                {a.olderVersions}
+              </summary>
+              <div className="mt-3 flex flex-col gap-4">
+                {older.map((r) => (
+                  <div key={r.version} className="flex flex-col gap-2">
+                    <div className="font-mono font-semibold text-caption text-ice/60">
+                      v{r.version}
+                    </div>
+                    <ReleaseNotesList groups={r.groups} />
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col">
         <SettingRow label={a.perfMeter} description={a.perfMeterHint}>

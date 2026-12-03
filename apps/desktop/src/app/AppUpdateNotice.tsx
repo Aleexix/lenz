@@ -4,12 +4,14 @@ import { useT } from "@/i18n/i18n";
 import { getAppInfo, hasBackend } from "@/lib/ipc";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useUpdateStore } from "@/stores/update-store";
+import { ReleaseNotesList } from "./ReleaseNotesList";
+import { notesFor } from "./release-notes";
 
 /** Primera búsqueda un rato después de abrir, para no competir con el arranque. */
 const FIRST_CHECK_MS = 8_000;
 /** Para quien deja Lenz abierto días enteros. */
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
-/** El aviso de "se actualizó" se va solo. */
+/** El aviso de "se actualizó" se va solo (si no trae novedades que leer). */
 const UPDATED_MS = 10_000;
 
 /**
@@ -21,9 +23,12 @@ const UPDATED_MS = 10_000;
  */
 export function AppUpdateNotice() {
   const t = useT().app.appUpdate;
+  const notesTitle = useT().app.releaseNotes.title;
   const loaded = useSettingsStore((s) => s.loaded);
   const enabled = useSettingsStore((s) => s.loaded && s.settings.checkUpdates);
-  const { status, version, progress, dismissed, updatedTo } = useUpdateStore();
+  const { status, version, notes, progress, dismissed, updatedTo } = useUpdateStore();
+  // Las de la versión instalada vienen dentro de la app (CHANGELOG.md).
+  const updatedNotes = updatedTo ? (notesFor(updatedTo)?.groups ?? null) : null;
   const { check, install, dismiss, noteVersion, clearUpdated } = useUpdateStore.getState();
 
   // ¿Se actualizó desde la última vez que se abrió?
@@ -47,10 +52,10 @@ export function AppUpdateNotice() {
   }, [enabled, check]);
 
   useEffect(() => {
-    if (!updatedTo) return;
+    if (!updatedTo || updatedNotes) return;
     const timer = window.setTimeout(clearUpdated, UPDATED_MS);
     return () => window.clearTimeout(timer);
-  }, [updatedTo, clearUpdated]);
+  }, [updatedTo, updatedNotes, clearUpdated]);
 
   const installing = status === "installing";
   const offering = !dismissed && version && (status === "available" || installing);
@@ -63,11 +68,12 @@ export function AppUpdateNotice() {
       : t.available(version)
     : t.updated(updatedTo ?? "");
   const hint = offering ? (installing ? t.installingHint : t.availableHint) : t.updatedHint;
+  const shownNotes = offering ? (installing ? null : notes) : updatedNotes;
 
   return (
     <div
       role="status"
-      className="absolute right-4 bottom-4 z-50 flex w-80 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-xl border border-navy-800 bg-navy-900 p-3.5 shadow-pop"
+      className={`absolute right-4 bottom-4 z-50 flex ${shownNotes ? "w-96" : "w-80"} max-w-[calc(100%-2rem)] flex-col gap-2 rounded-xl border border-navy-800 bg-navy-900 p-3.5 shadow-pop`}
     >
       <div className="flex items-start gap-2">
         <span aria-hidden="true" className="text-electric-400">
@@ -78,6 +84,14 @@ export function AppUpdateNotice() {
           <span className="text-ice/60 text-small">{hint}</span>
         </div>
       </div>
+      {shownNotes && (
+        <section
+          aria-label={notesTitle}
+          className="max-h-60 overflow-y-auto rounded-lg border border-navy-800 bg-navy-950/60 p-2.5 [scrollbar-width:thin]"
+        >
+          <ReleaseNotesList groups={shownNotes} />
+        </section>
+      )}
       {installing && (
         <div className="h-1 overflow-hidden rounded-full bg-navy-800">
           <div

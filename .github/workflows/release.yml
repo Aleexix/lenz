@@ -27,6 +27,9 @@ jobs:
             echo "::error::El tag ${GITHUB_REF_NAME} no coincide con la versión ${version} de tauri.conf.json"
             exit 1
           fi
+      # Sin novedades no se publica: es lo que el usuario ve en el aviso de actualización.
+      - name: CHANGELOG.md tiene las novedades de la versión
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME}"
 
   build:
     needs: check
@@ -59,6 +62,20 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Las novedades de CHANGELOG.md van al texto del release y de ahí a latest.json (`notes`),
+      # que la app muestra en el aviso de actualización.
+      - name: Novedades de la versión
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<LENZ_NOTES_EOF"
+            node scripts/release-notes.mjs "${GITHUB_REF_NAME}"
+            echo
+            echo "Descarga Lenz desde https://aleexix.github.io/lenz-releases"
+            echo "LENZ_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       # Sin certificados de pago: Windows sin firmar y macOS con firma ad-hoc
       # (signingIdentity "-" en tauri.conf.json). Las actualizaciones sí van firmadas, con la
       # llave propia de Tauri (secrets TAURI_SIGNING_*). Ver ARQUITECTURA.md §15.
@@ -75,7 +92,7 @@ jobs:
           releaseCommitish: main
           tagName: ${{ github.ref_name }}
           releaseName: Lenz ${{ github.ref_name }}
-          releaseBody: Descarga Lenz desde https://aleexix.github.io/lenz-releases
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.updater.conf.json

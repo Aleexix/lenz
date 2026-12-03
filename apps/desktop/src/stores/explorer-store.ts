@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { buildGitIndex, type GitIndex } from "@/explorer/git-index";
-import { baseName } from "@/explorer/paths";
+import { baseName, dirName, joinPath, newEntryParts } from "@/explorer/paths";
 import { t } from "@/i18n/i18n";
 import {
+  createEntry,
   type DirEntry,
   fileModified,
   gitStatus,
@@ -69,6 +70,10 @@ type ExplorerState = {
   error: string | null;
   /** Cambios de git de la carpeta abierta (letras M, U, A… del explorador); `null` si no es un repo. */
   git: GitIndex | null;
+  /** Lo último que se tocó en el árbol: ahí (o en su carpeta) se crean los archivos nuevos. */
+  selection: { path: string; dir: boolean } | null;
+  /** Archivo o carpeta que se está creando: la fila con el nombre por escribir. */
+  draft: { parent: string; dir: boolean; error: string | null } | null;
 
   chooseRoot: () => Promise<void>;
   /**
@@ -100,6 +105,14 @@ type ExplorerState = {
   refreshExpanded: () => Promise<void>;
   /** Vuelve a preguntar a git qué archivos cambiaron. */
   refreshGit: () => Promise<void>;
+  /**
+   * Empieza a crear un archivo o carpeta en `parent` (por defecto, la carpeta de lo último que
+   * se tocó, o la raíz): abre esa carpeta y muestra la fila para escribir el nombre.
+   */
+  startDraft: (dir: boolean, parent?: string) => Promise<void>;
+  /** Crea lo que se escribió. `false` si no se pudo (el motivo queda en `draft.error`). */
+  commitDraft: (name: string) => Promise<boolean>;
+  cancelDraft: () => void;
 };
 
 /** Carpeta abierta en el explorador (se guarda en los ajustes del daemon). */
@@ -134,6 +147,8 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   editorRatio: 0.5,
   error: null,
   git: null,
+  selection: null,
+  draft: null,
 
   chooseRoot: async () => {
     try {
@@ -182,7 +197,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
 
   toggleDir: async (path) => {
     const open = !get().expanded[path];
-    set((s) => ({ expanded: { ...s.expanded, [path]: open } }));
+    set((s) => ({ expanded: { ...s.expanded, [path]: open }, selection: { path, dir: true } }));
     if (open && !Array.isArray(get().dirs[path])) await get().refreshDir(path);
   },
 
@@ -198,6 +213,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   },
 
   openFile: async (path) => {
+    set({ selection: { path, dir: false } });
     if (get().files.some((f) => f.path === path)) {
       set({ activePath: path });
       return;
@@ -231,6 +247,59 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
           : s.activePath;
       return { files, activePath };
     }),
+
+  startDraft: async (dir, parent) => {
+    const root = currentRoot();
+    if (!root) return;
+    const { selection } = get();
+    const target =
+      parent ?? (selection ? (selection.dir ? selection.path : dirName(selection.path)) : root);
+    set((s) => ({
+      expanded: { ...s.expanded, [target]: true },
+      draft: { parent: target, dir, error: null },
+    }));
+    if (!Array.isArray(get().dirs[target])) await get().refreshDir(target);
+  },
+
+  commitDraft: async (name) => {
+    const draft = get().draft;
+    if (!draft) return true;
+    const parts = newEntryParts(name);
+    const m = t().explorer.create;
+    if (!parts) {
+      set({ draft: { ...draft, error: name.trim() ? m.invalid : null } });
+      return !name.trim();
+    }
+    // Las carpetas del camino (`src/util.ts` → `src`) se crean si faltan; la última no puede
+    // existir ya.
+    let path = draft.parent;
+    try {
+      for (const [i, part] of parts.entries()) {
+        path = joinPath(path, part);
+        const last = i === parts.length - 1;
+        if (last) await createEntry(path, draft.dir);
+        else await createEntry(path, true).catch(() => {});
+      }
+    } catch {
+      set({ draft: { ...draft, error: m.failed(parts[parts.length - 1] ?? name) } });
+      return false;
+    }
+    // Se ve dónde quedó: se abren las carpetas del camino.
+    const opened = [draft.parent];
+    for (const part of parts.slice(0, draft.dir ? parts.length : -1)) {
+      opened.push(joinPath(opened[opened.length - 1] ?? draft.parent, part));
+    }
+    set((s) => ({
+      draft: null,
+      expanded: { ...s.expanded, ...Object.fromEntries(opened.map((d) => [d, true])) },
+      selection: { path, dir: draft.dir },
+    }));
+    await Promise.all([...opened.map((d) => get().refreshDir(d)), get().refreshGit()]);
+    if (!draft.dir) await get().openFile(path);
+    return true;
+  },
+
+  cancelDraft: () => set({ draft: null }),
 
   setActive: (path) => set({ activePath: path }),
 

@@ -6,7 +6,7 @@ import { restoreExplorerRoot, useExplorerRoot, useExplorerStore } from "@/stores
 import { useSettingsStore } from "@/stores/settings-store";
 import { FileIcon, FolderIcon } from "./file-icons";
 import { dirChange, fileChange, GIT_COLOR, GIT_LETTER } from "./git-index";
-import { baseName, joinPath } from "./paths";
+import { baseName, dirName, joinPath } from "./paths";
 
 /** Cada cuánto se revisan las carpetas abiertas en busca de cambios. */
 const AUTO_REFRESH_MS = 2500;
@@ -26,15 +26,27 @@ type Dirs = ReturnType<typeof useExplorerStore.getState>["dirs"];
 type FlatRow =
   | { kind: "entry"; key: string; depth: number; parent: string; entry: DirEntry }
   | { kind: "loading"; key: string; depth: number }
-  | { kind: "error"; key: string; depth: number; error: string };
+  | { kind: "error"; key: string; depth: number; error: string }
+  | { kind: "draft"; key: string; depth: number; dir: boolean; error: string | null };
+
+type Draft = ReturnType<typeof useExplorerStore.getState>["draft"];
 
 /**
  * El árbol como una lista plana, en el orden en que se ve: así solo se dibujan las filas que
  * están en pantalla, aunque la carpeta tenga miles de archivos abiertos.
  */
-function flattenTree(dirs: Dirs, expanded: Record<string, boolean>, root: string): FlatRow[] {
+function flattenTree(
+  dirs: Dirs,
+  expanded: Record<string, boolean>,
+  root: string,
+  draft: Draft = null,
+): FlatRow[] {
   const rows: FlatRow[] = [];
   const walk = (path: string, depth: number) => {
+    // El nombre por escribir va primero en su carpeta, como en VS Code.
+    if (draft?.parent === path) {
+      rows.push({ kind: "draft", key: "draft", depth, dir: draft.dir, error: draft.error });
+    }
     const dir = dirs[path];
     if (dir === undefined || dir === "loading") {
       rows.push({ kind: "loading", key: `${path}:loading`, depth });
@@ -96,12 +108,26 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
   const toggleExplorer = useExplorerStore((s) => s.toggleExplorer);
   const expanded = useExplorerStore((s) => s.expanded);
   const dirs = useExplorerStore((s) => s.dirs);
+  const draft = useExplorerStore((s) => s.draft);
+  const startDraft = useExplorerStore((s) => s.startDraft);
+  const [menu, setMenu] = useState<EntryMenu | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
-    () => (root ? flattenTree(dirs, expanded, root) : []),
-    [dirs, expanded, root],
+    () => (root ? flattenTree(dirs, expanded, root, draft) : []),
+    [dirs, expanded, root, draft],
   );
   const range = useVisibleRange(treeRef, rows.length);
+
+  // La fila del nombre nuevo tiene que verse (la lista solo dibuja lo visible): se lleva a la vista.
+  const draftIndex = rows.findIndex((r) => r.kind === "draft");
+  useEffect(() => {
+    const el = treeRef.current;
+    if (draftIndex < 0 || !el) return;
+    const top = draftIndex * ROW_HEIGHT;
+    if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - ROW_HEIGHT) {
+      el.scrollTop = Math.max(0, top - el.clientHeight / 3);
+    }
+  }, [draftIndex]);
   const error = useExplorerStore((s) => s.error);
   const showUsage = useSettingsStore((s) => s.settings.showUsage) && usage;
 
@@ -145,6 +171,18 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
           {root ? baseName(root) : t.title}
         </span>
         {root && (
+          <>
+            <IconButton label={t.create.newFile} onClick={() => void startDraft(false)}>
+              <path d="M9 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4.5M9 1.5l3.5 3.5M9 1.5V5h3.5v3" />
+              <path d="M12.5 10.5v4M10.5 12.5h4" />
+            </IconButton>
+            <IconButton label={t.create.newFolder} onClick={() => void startDraft(true)}>
+              <path d="M8 13H1.5V3h4.5l1.5 1.5h7v4" />
+              <path d="M12.5 10v4.5M10.25 12.25h4.5" />
+            </IconButton>
+          </>
+        )}
+        {root && (
           <IconButton label={t.refresh} onClick={refreshOpen}>
             <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.7h-2.7" />
           </IconButton>
@@ -159,6 +197,13 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
       </header>
 
       {error && <p className="m-0 px-3 py-1.5 text-caption text-err">{error}</p>}
+      {menu && (
+        <ExplorerMenu
+          menu={menu}
+          onClose={() => setMenu(null)}
+          onCreate={(dir) => void startDraft(dir, menu.folder)}
+        />
+      )}
 
       {root ? (
         <div
@@ -166,6 +211,14 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
           role="tree"
           aria-label={baseName(root)}
           className="min-h-0 flex-1 overflow-y-auto px-1 py-1 [scrollbar-width:thin]"
+          // Clic derecho: sobre una fila, crear ahí (o junto al archivo); en el fondo, en la raíz.
+          onContextMenu={(e) => {
+            e.preventDefault();
+            const row = (e.target as Element).closest<HTMLElement>("[data-path]");
+            const path = row?.dataset.path ?? root;
+            const dir = row ? row.dataset.dir === "true" : true;
+            setMenu({ x: e.clientX, y: e.clientY, folder: dir ? path : dirName(path) });
+          }}
         >
           {/* Lista virtual: el alto total es el de todas las filas, pero solo se dibujan las que
           se ven. Cada fila se suscribe a su propio estado de git, así que tampoco cuestan las
@@ -216,6 +269,7 @@ function TreeRow({ row }: { row: FlatRow }) {
       </Row>
     );
   }
+  if (row.kind === "draft") return <DraftRow depth={row.depth} dir={row.dir} error={row.error} />;
   if (row.kind === "error") {
     return (
       <Row depth={row.depth} className="text-err/80" title={row.error}>
@@ -246,6 +300,8 @@ function DirRow({
       depth={depth}
       onClick={() => void toggleDir(path)}
       title={path}
+      path={path}
+      dir
       expanded={open}
       className={heavy ? "text-ice/60 italic" : "text-ice/85"}
     >
@@ -292,6 +348,7 @@ function Entry({ parent, entry, depth }: { parent: string; entry: DirEntry; dept
       depth={depth}
       onClick={() => void openFile(path)}
       title={path}
+      path={path}
       className={
         active
           ? "bg-electric-600/25 text-ice shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-electric-400)_55%,transparent)]"
@@ -325,6 +382,8 @@ function Row({
   depth,
   onClick,
   title,
+  path,
+  dir = false,
   expanded,
   className = "",
   children,
@@ -332,6 +391,9 @@ function Row({
   depth: number;
   onClick?: () => void;
   title?: string;
+  /** Ruta de la fila: el menú del clic derecho la lee de `data-path`. */
+  path?: string;
+  dir?: boolean;
   expanded?: boolean;
   className?: string;
   children: ReactNode;
@@ -362,6 +424,8 @@ function Row({
       role="treeitem"
       aria-expanded={expanded}
       title={title}
+      data-path={path}
+      data-dir={path ? String(dir) : undefined}
       onClick={onClick}
       className={`${base} cursor-pointer border-0 text-left hover:bg-ice/[0.06] focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-electric-400 ${className}`}
       style={style}
@@ -403,5 +467,154 @@ function IconButton({
         {children}
       </svg>
     </button>
+  );
+}
+
+/** Fila para escribir el nombre del archivo o carpeta nuevo. Enter crea, Esc cancela. */
+function DraftRow({ depth, dir, error }: { depth: number; dir: boolean; error: string | null }) {
+  const t = useT().explorer.create;
+  const commitDraft = useExplorerStore((s) => s.commitDraft);
+  const cancelDraft = useExplorerStore((s) => s.cancelDraft);
+  const [name, setName] = useState("");
+  /** Ya se creó o canceló: el blur que viene después no hace nada. */
+  const done = useRef(false);
+
+  const commit = async () => {
+    if (done.current) return;
+    if (!name.trim()) {
+      done.current = true;
+      cancelDraft();
+      return;
+    }
+    done.current = await commitDraft(name);
+  };
+
+  return (
+    <Row depth={depth} className="text-ice">
+      <span aria-hidden className="w-3 flex-none" />
+      <span aria-hidden className="grid w-4 flex-none place-items-center">
+        {dir ? <FolderIcon name={name} open={false} /> : <FileIcon name={name || "x"} />}
+      </span>
+      <input
+        // biome-ignore lint/a11y/noAutofocus: se abre para escribir el nombre.
+        autoFocus
+        value={name}
+        aria-label={dir ? t.folderLabel : t.fileLabel}
+        aria-invalid={!!error}
+        title={error ?? t.hint}
+        spellCheck={false}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void commit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            done.current = true;
+            cancelDraft();
+          }
+        }}
+        // Al salir: se crea si hay nombre (como VS Code); si no sirvió, se descarta.
+        onBlur={() => {
+          void commit().then(() => {
+            if (!done.current) {
+              done.current = true;
+              cancelDraft();
+            }
+          });
+        }}
+        className={`h-[20px] min-w-0 flex-1 rounded border bg-navy-950 px-1 text-body text-ice outline-none ${
+          error ? "border-err" : "border-electric-400"
+        }`}
+      />
+      {error && (
+        <span role="alert" className="sr-only">
+          {error}
+        </span>
+      )}
+    </Row>
+  );
+}
+
+type EntryMenu = { x: number; y: number; folder: string };
+
+/** Menú del clic derecho del árbol: crear un archivo o una carpeta en `menu.folder`. */
+function ExplorerMenu({
+  menu,
+  onClose,
+  onCreate,
+}: {
+  menu: EntryMenu;
+  onClose: () => void;
+  onCreate: (dir: boolean) => void;
+}) {
+  const t = useT().explorer.create;
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: menu.x, top: menu.y });
+
+  // Que no se salga de la ventana, y el foco al primer ítem (para usarlo con el teclado).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    setPos({
+      left: Math.min(menu.x, window.innerWidth - width - 8),
+      top: Math.min(menu.y, window.innerHeight - height - 8),
+    });
+    el.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [menu.x, menu.y]);
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("blur", onClose);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("blur", onClose);
+    };
+  }, [onClose]);
+
+  const item = (label: string, dir: boolean) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        onClose();
+        onCreate(dir);
+      }}
+      className="flex w-full cursor-pointer items-center rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-body text-ice/85 hover:bg-navy-800 hover:text-ice focus:bg-navy-800 focus:text-ice focus-visible:outline-none"
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={t.menu(baseName(menu.folder))}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onClose();
+          return;
+        }
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const buttons = [...(ref.current?.querySelectorAll("button") ?? [])];
+        const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = (at + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next]?.focus();
+      }}
+      className="fixed z-50 min-w-[180px] rounded-lg border border-navy-800 bg-navy-900 p-1 shadow-overlay"
+      style={pos}
+    >
+      {item(t.newFile, false)}
+      {item(t.newFolder, true)}
+    </div>
   );
 }

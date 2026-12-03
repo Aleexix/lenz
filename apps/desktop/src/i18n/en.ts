@@ -16,6 +16,10 @@ export const en: Messages = {
       applyNow: "Apply and reopen later",
       later: "Later",
     },
+    releaseNotes: {
+      title: "What's new",
+      groups: { Nuevo: "New", Mejoras: "Improvements", Arreglos: "Fixes" },
+    },
     appUpdate: {
       available: (version) => `Lenz ${version} is available`,
       availableHint: "Your terminals stay open while it updates.",
@@ -323,6 +327,16 @@ export const en: Messages = {
     toggle: "File explorer",
     openFolder: "Open folder",
     hide: "Hide explorer",
+    create: {
+      newFile: "New file",
+      newFolder: "New folder",
+      fileLabel: "New file name",
+      folderLabel: "New folder name",
+      hint: "Enter creates · Esc cancels · “folder/file” creates the folders on the way",
+      invalid: "That name won't work: no < > : \" | ? * and no trailing dot or space.",
+      failed: (name) => `Couldn't create “${name}”. Does it already exist?`,
+      menu: (name) => `Actions for ${name}`,
+    },
     git: {
       modified: "Modified",
       added: "Added",
@@ -1341,6 +1355,8 @@ export const en: Messages = {
       checkUpdates: "Check for updates",
       updatesHint: "New versions are signed; Lenz checks the signature before installing.",
       updatesDev: "The development build doesn't update itself: use git pull.",
+      whatsNew: (version) => `What's new in ${version}`,
+      olderVersions: "Earlier versions",
       checking: "Checking…",
       current: "You have the latest version",
       available: (version) => `Lenz ${version} is available`,

@@ -37,3 +37,35 @@ export function extension(path: string): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
+
+/** Carpeta que contiene `path` (la misma ruta si ya es la raíz). */
+export function dirName(path: string): string {
+  const sep = separatorOf(path);
+  const trimmed = path.endsWith(sep) ? path.slice(0, -1) : path;
+  const at = trimmed.lastIndexOf(sep);
+  if (at < 0) return path;
+  // `C:\archivo` → `C:\`; `/archivo` → `/`.
+  return at === 0 || trimmed[at - 1] === ":" ? trimmed.slice(0, at + 1) : trimmed.slice(0, at);
+}
+
+/** Caracteres que Windows no acepta en un nombre (en macOS se evitan igual, por portabilidad). */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: los de control tampoco se aceptan.
+const INVALID_NAME = /[<>:"|?*\u0000-\u001f]/;
+
+/**
+ * Las partes de un nombre nuevo escrito en el explorador. Como en VS Code, `src/util.ts` crea
+ * la carpeta `src` y adentro el archivo. `null` si no sirve: vacío, `.`/`..` o con caracteres
+ * que el sistema no acepta.
+ */
+export function newEntryParts(input: string): string[] | null {
+  const parts = input
+    .trim()
+    .split(/[\\/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  if (parts.some((p) => p === "." || p === ".." || INVALID_NAME.test(p) || /[. ]$/.test(p))) {
+    return null;
+  }
+  return parts;
+}

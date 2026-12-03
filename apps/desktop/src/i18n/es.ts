@@ -17,6 +17,14 @@ export const es = {
       applyNow: "Aplicar y reabrir después",
       later: "Más tarde",
     },
+    releaseNotes: {
+      title: "Novedades",
+      /** Títulos de los grupos del CHANGELOG (en español): así se ven en cada idioma. */
+      groups: { Nuevo: "Nuevo", Mejoras: "Mejoras", Arreglos: "Arreglos" } as Record<
+        string,
+        string
+      >,
+    },
     appUpdate: {
       available: (version: string) => `Lenz ${version} está disponible`,
       availableHint: "Las terminales siguen abiertas al actualizar.",
@@ -343,6 +351,16 @@ export const es = {
     toggle: "Explorador de archivos",
     openFolder: "Abrir carpeta",
     hide: "Ocultar el explorador",
+    create: {
+      newFile: "Nuevo archivo",
+      newFolder: "Nueva carpeta",
+      fileLabel: "Nombre del archivo nuevo",
+      folderLabel: "Nombre de la carpeta nueva",
+      hint: "Enter crea · Esc cancela · «carpeta/archivo» crea las carpetas del camino",
+      invalid: 'Ese nombre no sirve: sin < > : " | ? * ni punto o espacio al final.',
+      failed: (name: string) => `No se pudo crear «${name}». ¿Ya existe?`,
+      menu: (name: string) => `Acciones de ${name}`,
+    },
     git: {
       modified: "Modificado",
       added: "Agregado",
@@ -1375,6 +1393,8 @@ export const es = {
       updatesHint:
         "Las versiones nuevas vienen firmadas; Lenz comprueba la firma antes de instalar.",
       updatesDev: "En la versión de desarrollo no hay actualizaciones: se actualiza con git pull.",
+      whatsNew: (version: string) => `Novedades de la ${version}`,
+      olderVersions: "Versiones anteriores",
       checking: "Buscando…",
       current: "Tienes la última versión",
       available: (version: string) => `Lenz ${version} está disponible`,

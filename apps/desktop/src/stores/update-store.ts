@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { notify } from "@/agents/alerts";
+import { type NotesGroup, parseNotes } from "@/app/release-notes";
 import { t } from "@/i18n/i18n";
 import { type AppUpdate, checkAppUpdate, hasBackend, relaunchApp } from "@/lib/ipc";
 import { useSettingsStore } from "./settings-store";
@@ -10,6 +11,8 @@ type UpdateState = {
   status: UpdateStatus;
   /** Versión disponible, si hay una. */
   version: string | null;
+  /** Novedades de la versión disponible (del release); `null` si no trae. */
+  notes: NotesGroup[] | null;
   /** Avance de la descarga (0 a 1), o `null` si no se sabe. */
   progress: number | null;
   /** El aviso se cerró con "Más tarde" (vuelve al abrir Lenz otra vez). */
@@ -31,6 +34,7 @@ let pending: AppUpdate | null = null;
 export const useUpdateStore = create<UpdateState>()((set, get) => ({
   status: "idle",
   version: null,
+  notes: null,
   progress: null,
   dismissed: false,
   updatedTo: null,
@@ -42,8 +46,8 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
       pending = await checkAppUpdate();
       set(
         pending
-          ? { status: "available", version: pending.version }
-          : { status: "current", version: null },
+          ? { status: "available", version: pending.version, notes: releaseNotes(pending.notes) }
+          : { status: "current", version: null, notes: null },
       );
       if (pending) notifyOnce(pending.version);
     } catch (error) {
@@ -77,6 +81,12 @@ export const useUpdateStore = create<UpdateState>()((set, get) => ({
 
   clearUpdated: () => set({ updatedTo: null }),
 }));
+
+/** Las novedades del texto del release, o `null` si no trae viñetas. */
+function releaseNotes(text: string | null): NotesGroup[] | null {
+  const groups = text ? parseNotes(text) : [];
+  return groups.length > 0 ? groups : null;
+}
 
 /** Notificación del sistema una sola vez por versión, y solo si Lenz no está al frente. */
 function notifyOnce(version: string) {

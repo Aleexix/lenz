@@ -445,6 +445,8 @@ export const revealPath = (path: string) => invoke<void>("reveal_path", { path }
 /** Versión nueva de Lenz publicada en `lenz-releases` (firmada; el plugin verifica la firma). */
 export type AppUpdate = {
   version: string;
+  /** Texto del release (las novedades de `CHANGELOG.md`), o `null` si no trae. */
+  notes: string | null;
   /** Descarga e instala. `progress` va de 0 a 1, o `null` si no se sabe el tamaño. */
   install: (onProgress: (progress: number | null) => void) => Promise<void>;
 };
@@ -455,6 +457,7 @@ export async function checkAppUpdate(): Promise<AppUpdate | null> {
   if (!update) return null;
   return {
     version: update.version,
+    notes: update.body ?? null,
     install: (onProgress) => {
       let total: number | null = null;
       let done = 0;
