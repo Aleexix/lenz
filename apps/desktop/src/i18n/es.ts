@@ -138,6 +138,9 @@ export const es = {
     work: {
       title: (code: string) => `Pasar ${code} a un agente`,
       agent: "Agente",
+      account: "Cuenta de Claude",
+      mainAccount: "Principal",
+      accountUsed: (pct: number) => `${pct} % usado en 5 h`,
       model: "Modelo",
       models: {
         "": "El que tenga configurado",
@@ -950,6 +953,11 @@ export const es = {
       renameAction: "Renombrar",
       colorAction: "Color",
       customColor: "Otro color",
+      collapse: "Plegar",
+      expand: "Desplegar",
+      expandHint: "Clic para desplegar el grupo",
+      collapseHint: "Clic para plegar el grupo; arrastra para moverlo",
+      nodes: (n: number) => (n === 1 ? "1 nodo" : `${n} nodos`),
     },
     edge: {
       placeholder: "conexión",

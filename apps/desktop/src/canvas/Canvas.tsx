@@ -36,9 +36,9 @@ import { CanvasUsage } from "./CanvasUsage";
 import { crispViewport } from "./crisp-viewport";
 import { FocusView } from "./FocusView";
 import { FlowHighlightContext, flowOf, NO_HIGHLIGHT } from "./flow-highlight";
-import { SNAP } from "./layout";
+import { collapsedMembers, SNAP } from "./layout";
 import { edgeTypes, nodeTypes } from "./node-types";
-import { onCanvas, taskState } from "./panels/task-list";
+import { shownOnCanvas } from "./panels/task-list";
 import { QuickMenu } from "./QuickMenu";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { type ContentKind, isContent, isSquad, type LenzNode } from "./types";
@@ -102,15 +102,15 @@ function FlowCanvas() {
   // tampoco.
   const doneIds = useSettingsStore(useShallow((s) => doneColumnIds(s.settings.boardColumns)));
   const labIds = useSettingsStore(useShallow((s) => labColumnIds(s.settings.boardColumns)));
-  const shownNodes = useMemo(
-    () =>
-      nodes.map((n) => {
-        const hide =
-          n.type === "task" && (taskState(n.data, doneIds) === "done" || !onCanvas(n.data, labIds));
-        return !!n.hidden === hide ? n : { ...n, hidden: hide };
-      }),
-    [nodes, doneIds, labIds],
-  );
+  // Los nodos de un grupo plegado tampoco: solo se ve el nombre del grupo.
+  const shownNodes = useMemo(() => {
+    const folded = collapsedMembers(nodes);
+    return nodes.map((n) => {
+      const hide =
+        folded.has(n.id) || (n.type === "task" && !shownOnCanvas(n.data, doneIds, labIds));
+      return !!n.hidden === hide ? n : { ...n, hidden: hide };
+    });
+  }, [nodes, doneIds, labIds]);
   const edges = useCanvasStore((s) => s.edges);
   const viewport = useCanvasStore((s) => s.viewport);
   const onNodesChange = useCanvasStore((s) => s.onNodesChange);
@@ -142,23 +142,37 @@ function FlowCanvas() {
     setCenter,
   } = useReactFlow();
   const revealId = useCanvasStore((s) => s.revealId);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // Un panel pidió ir a un nodo: se centra con un zoom en que se lea (y la terminal esté en vivo).
+  // Con otros nodos que mostrar a la vez (la tarea y la terminal que se le lanzó), se encuadran
+  // todos, sin acercar más de 1.
   useEffect(() => {
     if (!revealId) return;
+    const { nodes: all, revealAlso } = useCanvasStore.getState();
     useCanvasStore.getState().reveal(null);
-    const node = useCanvasStore.getState().nodes.find((n) => n.id === revealId);
+    const node = all.find((n) => n.id === revealId);
     if (!node) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduced ? 0 : 350;
+    const group = [node, ...all.filter((n) => revealAlso.includes(n.id))];
+    if (group.length > 1) {
+      const boxes = group.map((n) => ({ ...n.position, ...nodeSize(n) }));
+      const x = Math.min(...boxes.map((b) => b.x));
+      const y = Math.min(...boxes.map((b) => b.y));
+      const width = Math.max(...boxes.map((b) => b.x + b.width)) - x;
+      const height = Math.max(...boxes.map((b) => b.y + b.height)) - y;
+      const box = containerRef.current?.getBoundingClientRect();
+      const fit = box ? Math.min(box.width / (width * 1.25), box.height / (height * 1.25)) : 1;
+      const zoom = Math.max(0.2, Math.min(1, fit));
+      void setCenter(x + width / 2, y + height / 2, { zoom, duration });
+      return;
+    }
     const { width, height } = nodeSize(node);
     const zoom = Math.min(1, Math.max(getViewport().zoom, 0.9));
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    void setCenter(node.position.x + width / 2, node.position.y + height / 2, {
-      zoom,
-      duration: reduced ? 0 : 350,
-    });
+    void setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration });
   }, [revealId, getViewport, setCenter]);
   const connectMany = useCanvasStore((s) => s.connectMany);
-  const containerRef = useRef<HTMLDivElement>(null);
   const [connecting, setConnecting] = useState(false);
   const frames = useRef<SquadFrame[]>([]);
   /** Zoom al empezar el gesto (ver crispViewport); `null` mientras la vista está quieta. */
@@ -179,7 +193,7 @@ function FlowCanvas() {
   const createInCenter = useCallback(
     (kind: ContentKind) => {
       const c = center();
-      createAt(kind, { kind: "point", x: c.x, y: c.y - 100 });
+      void createAt(kind, { kind: "point", x: c.x, y: c.y - 100 });
     },
     [center, createAt],
   );
@@ -303,10 +317,14 @@ function FlowCanvas() {
     record();
     const all = useCanvasStore.getState().nodes;
     // Dónde se puede soltar: el marco de cada grupo tal como está al empezar a arrastrar.
-    frames.current = all.filter(isSquad).map((squad) => {
-      const { width, height } = nodeSize(squad);
-      return { id: squad.id, ...squad.position, width, height };
-    });
+    // Los plegados no: lo que entrara ahí desaparecería de la vista.
+    frames.current = all
+      .filter(isSquad)
+      .filter((squad) => !squad.data.collapsed)
+      .map((squad) => {
+        const { width, height } = nodeSize(squad);
+        return { id: squad.id, ...squad.position, width, height };
+      });
     dropTarget.current = null;
   };
 

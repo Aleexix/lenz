@@ -125,6 +125,9 @@ export const en: Messages = {
     work: {
       title: (code) => `Hand ${code} to an agent`,
       agent: "Agent",
+      account: "Claude account",
+      mainAccount: "Main",
+      accountUsed: (pct) => `${pct}% used in 5 h`,
       model: "Model",
       models: { "": "Its configured one", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" },
       modelPlaceholder: "Its configured one",
@@ -919,6 +922,11 @@ export const en: Messages = {
       renameAction: "Rename",
       colorAction: "Color",
       customColor: "Custom color",
+      collapse: "Collapse",
+      expand: "Expand",
+      expandHint: "Click to expand the group",
+      collapseHint: "Click to collapse the group; drag to move it",
+      nodes: (n) => (n === 1 ? "1 node" : `${n} nodes`),
     },
     edge: {
       placeholder: "connection",

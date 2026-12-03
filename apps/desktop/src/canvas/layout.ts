@@ -1,4 +1,4 @@
-import type { ContentKind } from "./types";
+import { type ContentKind, isSquad, type LenzNode } from "./types";
 
 /** Medidas del lienzo compartidas por los nodos y el store. */
 export const TERMINAL_NODE_WIDTH = 640;
@@ -46,6 +46,41 @@ export const NODE_SIZE: Record<ContentKind, { width: number; height: number }> =
 export const SQUAD_PAD = 40;
 export const SQUAD_TOP = 60;
 export const SQUAD_MIN_WIDTH = 320;
+/** Alto de un grupo plegado: solo su barra con el nombre. */
+export const SQUAD_COLLAPSED_HEIGHT = 46;
+
+/** Ancho de un grupo plegado: lo justo para su nombre y el número de nodos. */
+export function collapsedSquadWidth(title: string): number {
+  return Math.ceil(Math.max(170, COLLAPSED_CHROME + titleWidth(title)));
+}
+
+/** Lo que ocupa la barra plegada además del nombre: márgenes, punto, número de nodos y flecha. */
+const COLLAPSED_CHROME = 150;
+
+let measure: CanvasRenderingContext2D | null | undefined;
+/** Ancho del nombre con la letra de la barra (Geist 13 px semibold); sin canvas, una estimación. */
+function titleWidth(title: string): number {
+  if (measure === undefined) {
+    try {
+      measure =
+        typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    } catch {
+      measure = null;
+    }
+  }
+  if (!measure) return title.length * 8;
+  measure.font = '600 13px "Geist Variable", ui-sans-serif, system-ui, sans-serif';
+  return measure.measureText(title).width;
+}
+
+/** Ids de los nodos que esconden los grupos plegados. */
+export function collapsedMembers(nodes: readonly LenzNode[]): Set<string> {
+  const ids = new Set<string>();
+  for (const n of nodes) {
+    if (isSquad(n) && n.data.collapsed) for (const id of n.data.members) ids.add(id);
+  }
+  return ids;
+}
 export const SQUAD_COLORS = ["#5b9bff", "#4fd1a1", "#f5b94a", "#c792ff", "#ff8fa3", "#7fe0f0"];
 
 /** Posición de la celda `index` en la grilla temporal (fase 2: layout persistido). */

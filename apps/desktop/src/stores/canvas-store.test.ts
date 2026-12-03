@@ -1,6 +1,12 @@
 import { applyEdgeChanges, applyNodeChanges } from "@xyflow/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SQUAD_PAD, SQUAD_TOP, snap } from "@/canvas/layout";
+import {
+  collapsedMembers,
+  SQUAD_COLLAPSED_HEIGHT,
+  SQUAD_PAD,
+  SQUAD_TOP,
+  snap,
+} from "@/canvas/layout";
 import { isSquad, type LenzNode, type SquadNodeType } from "@/canvas/types";
 import type { SessionInfo } from "@/lib/ipc";
 import {
@@ -90,6 +96,29 @@ describe("grupos", () => {
     useCanvasStore.getState().removeNodes(["b"]);
     expect(onlySquad().data.members).toEqual(["a"]);
     expect(useCanvasStore.getState().edges).toEqual([]);
+  });
+
+  it("plegar deja solo la barra y abrir vuelve al marco de antes", () => {
+    select("a", "b");
+    useCanvasStore.getState().groupSelection();
+    const open = onlySquad();
+    useCanvasStore.getState().toggleSquad(open.id);
+    const folded = onlySquad();
+    expect(folded.data.collapsed).toEqual({ width: open.width, height: open.height });
+    expect(folded.height).toBe(SQUAD_COLLAPSED_HEIGHT);
+    expect(collapsedMembers(useCanvasStore.getState().nodes)).toEqual(new Set(["a", "b"]));
+    useCanvasStore.getState().toggleSquad(open.id);
+    const back = onlySquad();
+    expect(back.data.collapsed).toBeUndefined();
+    expect([back.width, back.height]).toEqual([open.width, open.height]);
+  });
+
+  it("ir a un nodo de un grupo plegado lo abre", () => {
+    select("a", "b");
+    useCanvasStore.getState().groupSelection();
+    useCanvasStore.getState().toggleSquad(onlySquad().id);
+    useCanvasStore.getState().reveal("a");
+    expect(onlySquad().data.collapsed).toBeUndefined();
   });
 
   it("desagrupar deja los nodos", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyTask, type TaskNodeData } from "@/canvas/types";
 import { DEFAULT_BOARD_COLUMNS } from "@/settings/persistence";
 import {
+  accountEnv,
   cleanPrompt,
   columnOf,
   groupByColumn,
@@ -9,6 +10,7 @@ import {
   laneOf,
   NO_AGENT,
   newColumnId,
+  profileAccount,
   taskPrompt,
   workArgs,
 } from "./board-model";
@@ -106,5 +108,25 @@ describe("tablero", () => {
       close: "No cambies nada.",
     });
     expect(prompt).toBe("Revisa LNZ-2: Login. No cambies nada.");
+  });
+
+  it("elige la cuenta de Claude del perfil y la pasa por CLAUDE_CONFIG_DIR", () => {
+    const main = { id: "c:/users/ana/.claude", name: null };
+    const work = { id: "c:/users/ana/.claude-trabajo", name: "trabajo" };
+    const accounts = [main, work];
+    expect(profileAccount([], accounts)).toBe(main);
+    expect(
+      profileAccount([["CLAUDE_CONFIG_DIR", "C:\\Users\\Ana\\.claude-trabajo\\"]], accounts),
+    ).toBe(work);
+    const env: [string, string][] = [
+      ["A", "1"],
+      ["CLAUDE_CONFIG_DIR", "x"],
+    ];
+    expect(accountEnv(env, work)).toEqual([
+      ["A", "1"],
+      ["CLAUDE_CONFIG_DIR", work.id],
+    ]);
+    expect(accountEnv(env, main)).toEqual([["A", "1"]]);
+    expect(accountEnv(env, undefined)).toEqual(env);
   });
 });

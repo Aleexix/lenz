@@ -41,8 +41,8 @@ export function QuickMenu() {
       // El atajo lo resuelve el menú, no el lienzo.
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (agent) createAt("terminal", menu.place, launchSpec(agent));
-      else if (option) createAt(option, menu.place);
+      if (agent) void createAt("terminal", menu.place, launchSpec(agent));
+      else if (option) void createAt(option, menu.place);
     };
     const onDown = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) closeMenu();
@@ -82,7 +82,7 @@ export function QuickMenu() {
             role="menuitem"
             disabled={disabled}
             className="flex cursor-pointer items-center gap-[9px] rounded-lg border-0 bg-transparent px-2 py-[7px] text-left text-body hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
-            onClick={() => createAt(kind, menu.place)}
+            onClick={() => void createAt(kind, menu.place)}
           >
             <KindBadge kind={kind} />
             <span>
@@ -115,7 +115,7 @@ export function QuickMenu() {
               type="button"
               role="menuitem"
               className="flex cursor-pointer items-center gap-[9px] rounded-lg border-0 bg-transparent px-2 py-[7px] text-left text-body hover:bg-navy-800 focus-visible:bg-navy-800 focus-visible:outline-none"
-              onClick={() => createAt("terminal", menu.place, launchSpec(agent))}
+              onClick={() => void createAt("terminal", menu.place, launchSpec(agent))}
             >
               <span className="grid size-[22px] flex-none place-items-center rounded-md bg-navy-800">
                 <ProviderLogo provider={agent.provider} size={13} />

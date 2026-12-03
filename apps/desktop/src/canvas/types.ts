@@ -39,8 +39,9 @@ export type TaskNodeData = {
   /** Cuándo pasó a Hecho (ms): el tablero muestra los últimos 7 días y archiva las demás. */
   doneAt?: number;
   /**
-   * `false`: la tarea vive solo en el tablero (se creó ahí sin pedir ponerla en el lienzo). Sin
-   * él, se ve en el lienzo como siempre.
+   * `false`: la tarea vive solo en el tablero (se creó ahí sin pedir ponerla en el lienzo).
+   * `true`: se ve en el lienzo aunque su columna la oculte (Laboratorio o Terminado), porque se
+   * le lanzó un agente; se quita al cambiarla de columna. Sin él, se ve según su columna.
    */
   onCanvas?: boolean;
 };
@@ -102,6 +103,11 @@ export type SquadNodeData = {
   drop?: boolean;
   /** Pone el cursor en el título al crearlo. */
   editTitle?: boolean;
+  /**
+   * Plegado: solo se ve su nombre y sus nodos se esconden. Guarda el tamaño del marco
+   * desplegado, al que vuelve al abrirlo.
+   */
+  collapsed?: { width: number; height: number };
 };
 
 export type TerminalNodeType = Node<TerminalNodeData, "terminal">;

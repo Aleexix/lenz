@@ -13,13 +13,14 @@ import { useShallow } from "zustand/react/shallow";
 import { type AgentProfile, launchSpec } from "@/agents/profiles";
 import { useInstalledAgents } from "@/agents/use-installed-agents";
 import { ProviderLogo } from "@/canvas/ProviderLogo";
+import { shownOnCanvas } from "@/canvas/panels/task-list";
 import { PRIORITY, PRIORITY_ORDER, tagColor } from "@/canvas/task-meta";
 import type { TaskPriority } from "@/canvas/types";
 import { Dropdown, DropdownChevron } from "@/components/ui/Dropdown";
 import { BoardIcon, CanvasIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { Toast } from "@/components/ui/Toast";
 import { useT } from "@/i18n/i18n";
-import type { AgentState } from "@/lib/ipc";
+import type { AccountLimits, AgentState } from "@/lib/ipc";
 import {
   BOARD_ICONS,
   type BoardColumn,
@@ -34,12 +35,15 @@ import { freePosition, useCanvasStore, visibleOrigin } from "@/stores/canvas-sto
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { showToast } from "@/stores/toast-store";
+import { useUsagePolling, useUsageStore } from "@/stores/usage-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import {
+  accountEnv,
   type BoardCard,
   type BoardFilter,
   type BoardLane,
   CLAUDE_MODELS,
+  type ClaudeAccount,
   cleanPrompt,
   columnOf,
   DONE_VISIBLE_DAYS,
@@ -50,6 +54,7 @@ import {
   NO_AGENT,
   NO_FILTER,
   newColumnId,
+  profileAccount,
   taskPrompt,
   WORK_MODES,
   type WorkMode,
@@ -205,7 +210,15 @@ export function BoardScreen() {
       data.status === undefined || doneIds.has(data.status) === wasDone
         ? {}
         : { doneAt: doneIds.has(data.status) ? Date.now() : undefined };
-    useCanvasStore.getState().patchData(id, "task", { ...data, ...extra });
+    // Al cambiar de columna, la que se veía en el lienzo por un agente vuelve a seguir la regla
+    // de su columna nueva.
+    const moved =
+      data.status !== undefined &&
+      before?.data.onCanvas === true &&
+      data.status !== columnOf(before.data, columns);
+    useCanvasStore
+      .getState()
+      .patchData(id, "task", { ...data, ...extra, ...(moved ? { onCanvas: undefined } : {}) });
   };
 
   /** Va a la tarea en el lienzo; si vivía solo en el tablero, antes la pone ahí. */
@@ -243,6 +256,8 @@ export function BoardScreen() {
   const work = (card: BoardCard, choice: WorkChoice) => {
     const { agent, model, mode } = choice;
     const spec = launchSpec(agent);
+    // Con varias cuentas de Claude, la elegida (por su carpeta, `CLAUDE_CONFIG_DIR`).
+    if (agent.provider === "claude") spec.env = accountEnv(spec.env, choice.account);
     const message = cleanPrompt(choice.message);
     spec.command = [
       ...spec.command,
@@ -251,7 +266,23 @@ export function BoardScreen() {
     ];
     // La terminal se llama como la tarea (LNZ-1): así se encuentra fácil.
     spec.title = card.data.code;
-    useCanvasStore.getState().createAt("terminal", { kind: "after", nodeId: card.id }, spec);
+    // La terminal sale conectada a la tarea: si la tarea no se veía en el lienzo (solo del
+    // tablero, de Laboratorio o terminada), pasa a verse para que se note con quién está.
+    if (!shownOnCanvas(card.data, [...doneIds], labIds))
+      useCanvasStore.getState().patchData(card.id, "task", { onCanvas: true });
+    const before = new Set(useCanvasStore.getState().nodes.map((n) => n.id));
+    // Ya creada, se va al lienzo con la tarea y su terminal a la vista.
+    void useCanvasStore
+      .getState()
+      .createAt("terminal", { kind: "after", nodeId: card.id }, spec)
+      .then(() => {
+        const terminal = useCanvasStore
+          .getState()
+          .nodes.find((n) => n.type === "terminal" && !before.has(n.id));
+        if (!terminal) return;
+        useWorkspaceStore.getState().setView("canvas");
+        useCanvasStore.getState().reveal(card.id, [terminal.id]);
+      });
     // Queda asignada a ese agente y, si estaba pendiente y se va a hacer, pasa a en curso.
     const here = columnOf(card.data, columns);
     patch(card.id, {
@@ -437,13 +468,13 @@ export function BoardScreen() {
                           canWork={!!agentFor(card)}
                           onWork={() => setWorking(card.id)}
                           canvasLabel={
-                            labIds.includes(key)
+                            labIds.includes(key) && card.data.onCanvas !== true
                               ? m.labOnly
                               : card.data.onCanvas === false
                                 ? m.addToCanvas
                                 : m.openInCanvas
                           }
-                          canOpen={!labIds.includes(key)}
+                          canOpen={!labIds.includes(key) || card.data.onCanvas === true}
                           onOpen={() => openInCanvas(card)}
                           onStep={(step) => {
                             const target = columns[index + step];
@@ -498,8 +529,18 @@ export function BoardScreen() {
   );
 }
 
+/** Sin cuentas leídas todavía (mismo arreglo siempre: no repinta). */
+const NO_ACCOUNTS: AccountLimits[] = [];
+
 /** Lo que se eligió en el diálogo para pasarle una tarea a un agente. */
-type WorkChoice = { agent: AgentProfile; model: string; mode: WorkMode; message: string };
+type WorkChoice = {
+  agent: AgentProfile;
+  model: string;
+  mode: WorkMode;
+  message: string;
+  /** Cuenta de Claude Code con que se lanza (si hay más de una); si no, la del perfil. */
+  account?: ClaudeAccount;
+};
 
 /** Fondo y marco de los diálogos del tablero. Esc o un clic afuera cierran. */
 function Modal({
@@ -581,7 +622,15 @@ function WorkDialog({
   const [message, setMessage] = useState(() => suggest("do"));
   const agent = agents.find((a) => a.id === agentId) ?? initial;
   const choice = modelChoice(agent.provider);
-  const launch = () => onLaunch({ agent, model, mode, message });
+  // Cuentas de Claude Code del equipo (las mismas de la línea de uso): con más de una, se elige.
+  useUsagePolling();
+  const accounts = useUsageStore((s) => s.limits?.accounts ?? NO_ACCOUNTS);
+  const pickAccount = agent.provider === "claude" && accounts.length > 1;
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const account = pickAccount
+    ? (accounts.find((a) => a.id === accountId) ?? profileAccount(launchSpec(agent).env, accounts))
+    : undefined;
+  const launch = () => onLaunch({ agent, model, mode, message, account });
 
   return (
     <Modal label={m.title(card.data.code)} onClose={onClose} width={500}>
@@ -602,6 +651,49 @@ function WorkDialog({
           <h2 className="m-0 font-semibold text-[14px] text-ice">{m.title(card.data.code)}</h2>
           <p className="m-0 truncate text-small text-ice/55">{card.data.title}</p>
         </div>
+
+        {pickAccount && account && (
+          <div className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>{m.account}</span>
+            <div
+              className="grid gap-1.5"
+              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}
+            >
+              {accounts.map((a) => {
+                const used = a.fiveHour ? Math.round(a.fiveHour.usedPercent) : null;
+                const on = a.id === account.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setAccountId(a.id)}
+                    className={`flex min-w-0 flex-col items-start gap-0.5 rounded-md border px-2.5 py-1.5 text-left transition-[color,border-color,background-color,transform] duration-150 active:scale-[0.98] motion-reduce:transition-none ${
+                      on
+                        ? "border-electric-400 bg-electric-400/10"
+                        : "border-navy-800 bg-navy-975 hover:border-ice/25"
+                    }`}
+                  >
+                    <span className="flex w-full items-center gap-1.5 text-small text-ice">
+                      <ProviderLogo provider="claude" size={12} />
+                      <span className="truncate font-medium">{a.name ?? m.mainAccount}</span>
+                    </span>
+                    {a.email && (
+                      <span className="w-full truncate text-micro text-ice/55">{a.email}</span>
+                    )}
+                    {used !== null && (
+                      <span
+                        className={`text-micro tabular-nums ${used >= 80 ? "text-warn" : "text-ice/45"}`}
+                      >
+                        {m.accountUsed(used)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex min-w-0 flex-col gap-1.5">

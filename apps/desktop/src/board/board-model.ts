@@ -165,3 +165,40 @@ export function workArgs(provider: string, model: string, mode: WorkMode): strin
   }
   return args;
 }
+
+/** Una cuenta de Claude Code: su carpeta normalizada (`id`) y su nombre (`null` en `~/.claude`). */
+export type ClaudeAccount = { id: string; name: string | null };
+
+const CONFIG_DIR = "CLAUDE_CONFIG_DIR";
+
+/** Carpeta comparable con el `id` de una cuenta: barras `/`, sin barra final, en minúsculas. */
+const sameDir = (a: string, b: string) => {
+  const norm = (dir: string) => dir.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  return norm(a) === norm(b);
+};
+
+/**
+ * La cuenta con la que se lanzaría el perfil tal como está: la de su `CLAUDE_CONFIG_DIR` o, sin
+ * ella, la de siempre (`~/.claude`, la que no tiene nombre).
+ */
+export function profileAccount<T extends ClaudeAccount>(
+  env: readonly (readonly [string, string])[],
+  accounts: readonly T[],
+): T | undefined {
+  const dir = env.find(([key]) => key === CONFIG_DIR)?.[1].trim();
+  if (dir) return accounts.find((a) => sameDir(a.id, dir));
+  return accounts.find((a) => a.name === null) ?? accounts[0];
+}
+
+/**
+ * Variables para lanzar Claude Code con `account`: sin el `CLAUDE_CONFIG_DIR` del perfil y, si
+ * no es la cuenta de siempre, con el de su carpeta.
+ */
+export function accountEnv(
+  env: readonly [string, string][],
+  account: ClaudeAccount | undefined,
+): [string, string][] {
+  if (!account) return [...env];
+  const rest = env.filter(([key]) => key !== CONFIG_DIR);
+  return account.name === null ? rest : [...rest, [CONFIG_DIR, account.id]];
+}

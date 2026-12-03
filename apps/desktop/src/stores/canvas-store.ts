@@ -8,9 +8,11 @@ import type {
 } from "@xyflow/react";
 import { create } from "zustand";
 import {
+  collapsedSquadWidth,
   gridPosition,
   NEXT_NODE_GAP,
   NODE_SIZE,
+  SQUAD_COLLAPSED_HEIGHT,
   SQUAD_COLORS,
   SQUAD_MIN_WIDTH,
   SQUAD_PAD,
@@ -70,6 +72,8 @@ type CanvasState = {
   focusId: string | null;
   /** Nodo al que se pidió llevar la vista (desde un panel); el lienzo lo atiende y lo limpia. */
   revealId: string | null;
+  /** Nodos que se encuadran junto con `revealId` (p. ej. la terminal recién lanzada a una tarea). */
+  revealAlso: string[];
   dragPreview: DragPreview | null;
   /** Último viewport, para volver al mismo lugar al cambiar de vista. */
   viewport: Viewport | null;
@@ -100,7 +104,8 @@ type CanvasState = {
   openMenu: (menu: Menu) => void;
   closeMenu: () => void;
   /** Crea el nodo elegido en el menú rápido, en su lugar y conectado según `place`. */
-  createAt: (kind: ContentKind, place: MenuPlace, launch?: LaunchSpec) => void;
+  /** Crea el nodo; la promesa termina cuando ya está en el lienzo (las terminales tardan). */
+  createAt: (kind: ContentKind, place: MenuPlace, launch?: LaunchSpec) => Promise<void>;
   onNodesChange: (changes: NodeChange<LenzNode>[]) => void;
   onEdgesChange: (changes: EdgeChange<FlowEdge>[]) => void;
   connect: (source: string, target: string) => void;
@@ -124,6 +129,8 @@ type CanvasState = {
   /** Agrupa los nodos seleccionados en un squad nuevo. */
   groupSelection: () => void;
   ungroup: (squadId: string) => void;
+  /** Pliega el grupo (solo se ve su nombre) o lo vuelve a abrir. */
+  toggleSquad: (squadId: string) => void;
   removeFromSquads: (ids: string[]) => void;
   setDragPreview: (preview: DragPreview | null) => void;
   /** Suelta los nodos arrastrados: entran al grupo `target` o salen de los que estaban. */
@@ -137,8 +144,8 @@ type CanvasState = {
     frames?: { id: string; x: number; y: number; width: number; height: number }[],
   ) => void;
   setFocus: (id: string | null) => void;
-  /** Selecciona el nodo y centra la vista en él. */
-  reveal: (id: string | null) => void;
+  /** Selecciona el nodo y centra la vista en él (y en `also`, si se pasan: se ven todos). */
+  reveal: (id: string | null, also?: string[]) => void;
   setViewport: (viewport: Viewport) => void;
   /** Refleja las sesiones del daemon como nodos terminal. */
   syncSessions: (sessions: SessionInfo[]) => void;
@@ -180,6 +187,12 @@ function fitSquads(nodes: LenzNode[], preview: DragPreview | null): LenzNode[] {
       .map((id) => byId.get(id))
       .filter((m): m is ContentNode => m !== undefined && isContent(m));
     const dropChanged = (node.data.drop ?? false) !== drop;
+    // Plegado, su barra no sigue a los nodos (están escondidos): se ajusta al abrirlo.
+    if (node.data.collapsed) {
+      if (!dropChanged) return node;
+      changed = true;
+      return { ...node, data: { ...node.data, drop } };
+    }
     // Un grupo vacío conserva su último marco.
     if (members.length === 0) {
       if (!dropChanged) return node;
@@ -225,6 +238,19 @@ function fitSquads(nodes: LenzNode[], preview: DragPreview | null): LenzNode[] {
     return { ...node, position: { x, y }, width, height, data: { ...node.data, drop } };
   });
   return changed ? out : nodes;
+}
+
+/** El grupo plegado se abre con el tamaño que tenía; el abierto se pliega a su barra. */
+function toggled(squad: SquadNodeType): SquadNodeType {
+  const { collapsed, ...data } = squad.data;
+  if (collapsed) return { ...squad, ...collapsed, data };
+  const { width, height } = nodeSize(squad);
+  return {
+    ...squad,
+    width: collapsedSquadWidth(squad.data.title),
+    height: SQUAD_COLLAPSED_HEIGHT,
+    data: { ...data, collapsed: { width, height } },
+  };
 }
 
 /** Quita nodos y todo lo que los referencia (conexiones y pertenencia a grupos). */
@@ -374,6 +400,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   edges: [],
   focusId: null,
   revealId: null,
+  revealAlso: [],
   dragPreview: null,
   viewport: null,
   menu: null,
@@ -473,20 +500,20 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
 
-  createAt: (kind, place, launch) => {
+  createAt: async (kind, place, launch) => {
     const { width, height } = NODE_SIZE[kind];
     set({ menu: null });
     if (place.kind === "point") {
-      void get().addNode(kind, { x: place.x - width / 2, y: place.y - 20 }, undefined, launch);
+      await get().addNode(kind, { x: place.x - width / 2, y: place.y - 20 }, undefined, launch);
     } else if (place.kind === "drop") {
-      void get().addNode(
+      await get().addNode(
         kind,
         { x: place.x, y: place.y - height / 2 },
         { from: place.from },
         launch,
       );
     } else if (place.kind === "insert") {
-      void get().addNode(
+      await get().addNode(
         kind,
         { x: place.x - width / 2, y: place.y - height / 2 },
         { insertOn: place.edgeId },
@@ -496,7 +523,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       const from = get().nodes.find((n) => n.id === place.nodeId);
       if (!from) return;
       const size = nodeSize(from);
-      void get().addNode(
+      await get().addNode(
         kind,
         {
           x: from.position.x + size.width + NEXT_NODE_GAP,
@@ -681,6 +708,16 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     if (squad && isSquad(squad)) showToast(t().canvas.toasts.squadUngrouped(squad.data.title));
   },
 
+  toggleSquad: (squadId) => {
+    get().record();
+    set((s) => ({
+      nodes: fitSquads(
+        s.nodes.map((n): LenzNode => (n.id === squadId && isSquad(n) ? toggled(n) : n)),
+        s.dragPreview,
+      ),
+    }));
+  },
+
   removeFromSquads: (ids) => {
     get().record();
     const out = new Set(ids);
@@ -730,19 +767,30 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   setFocus: (id) => set({ focusId: id }),
-  reveal: (id) =>
-    set((s) =>
-      id === null || !s.nodes.some((n) => n.id === id)
-        ? { revealId: null }
-        : {
-            revealId: id,
-            // Desde el modo foco no se vería: se sale de él.
-            focusId: null,
-            nodes: s.nodes.map((n) =>
-              (n.id === id) === !!n.selected ? n : { ...n, selected: n.id === id },
-            ),
-          },
-    ),
+  reveal: (id, also = []) =>
+    set((s) => {
+      if (id === null || !s.nodes.some((n) => n.id === id)) {
+        return { revealId: null, revealAlso: [] };
+      }
+      // Si está dentro de un grupo plegado, el grupo se abre para que se vea.
+      const shown = new Set([id, ...also]);
+      const opened = s.nodes.map(
+        (n): LenzNode =>
+          isSquad(n) && n.data.collapsed && n.data.members.some((m) => shown.has(m))
+            ? toggled(n)
+            : n,
+      );
+      return {
+        revealId: id,
+        revealAlso: also,
+        // Desde el modo foco no se vería: se sale de él.
+        focusId: null,
+        nodes: fitSquads(
+          opened.map((n) => ((n.id === id) === !!n.selected ? n : { ...n, selected: n.id === id })),
+          s.dragPreview,
+        ),
+      };
+    }),
   setViewport: (viewport) => set({ viewport }),
 
   syncSessions: (all) => {

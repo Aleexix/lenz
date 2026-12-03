@@ -25,12 +25,22 @@ export function taskState(
 
 /**
  * ¿La tarea es del lienzo? No lo es si se creó solo para el tablero (`onCanvas: false`) o si
- * está en una columna de laboratorio (`labIds`).
+ * está en una columna de laboratorio (`labIds`), salvo que se haya pedido verla (`onCanvas: true`).
  */
 export const onCanvas = (
   data: Pick<TaskNodeData, "status" | "onCanvas">,
   labIds: readonly string[] = [],
-): boolean => data.onCanvas !== false && !(data.status && labIds.includes(data.status));
+): boolean =>
+  data.onCanvas === true ||
+  (data.onCanvas !== false && !(data.status && labIds.includes(data.status)));
+
+/** ¿Se ve en el lienzo? Las terminadas y las que no son del lienzo no, salvo `onCanvas: true`. */
+export const shownOnCanvas = (
+  data: Pick<TaskNodeData, "items" | "status" | "onCanvas">,
+  doneIds: readonly string[],
+  labIds: readonly string[],
+): boolean =>
+  data.onCanvas === true || (taskState(data, doneIds) !== "done" && onCanvas(data, labIds));
 
 export type TaskRow = { id: string; data: TaskNodeData };
 

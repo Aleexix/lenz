@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyTask, type TaskNodeData } from "../types";
-import { allTags, groupTasks, type TaskRow, taskState } from "./task-list";
+import { allTags, groupTasks, shownOnCanvas, type TaskRow, taskState } from "./task-list";
 
 const task = (id: string, patch: Partial<TaskNodeData>): TaskRow => ({
   id,
@@ -31,5 +31,18 @@ describe("lista de tareas del lienzo", () => {
     const high = groupTasks(tasks, { priority: "high", tag: "bug" });
     expect(high.todo.map((t) => t.id)).toEqual(["lnz-2"]);
     expect(allTags(tasks)).toEqual(["bug", "ui"]);
+  });
+
+  it("oculta en el lienzo las terminadas, las de laboratorio y las solo del tablero", () => {
+    const base = { ...emptyTask("LNZ-1") };
+    const done = ["done"];
+    const lab = ["lab"];
+    expect(shownOnCanvas(base, done, lab)).toBe(true);
+    expect(shownOnCanvas({ ...base, status: "done" }, done, lab)).toBe(false);
+    expect(shownOnCanvas({ ...base, status: "lab" }, done, lab)).toBe(false);
+    expect(shownOnCanvas({ ...base, onCanvas: false }, done, lab)).toBe(false);
+    // Con un agente lanzado desde el tablero se ve igual, esté donde esté.
+    expect(shownOnCanvas({ ...base, status: "lab", onCanvas: true }, done, lab)).toBe(true);
+    expect(shownOnCanvas({ ...base, status: "done", onCanvas: true }, done, lab)).toBe(true);
   });
 });

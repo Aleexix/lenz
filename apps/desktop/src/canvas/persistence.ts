@@ -40,7 +40,7 @@ type SavedNode =
       y: number;
       width: number;
       height: number;
-      data: Pick<SquadNodeData, "title" | "color" | "members">;
+      data: Pick<SquadNodeData, "title" | "color" | "members" | "collapsed">;
     };
 
 type SavedCanvas = {
@@ -59,7 +59,7 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
     nodes: nodes.map((n): SavedNode => {
       const { x, y } = n.position;
       if (isSquad(n)) {
-        const { title, color, members } = n.data;
+        const { title, color, members, collapsed } = n.data;
         return {
           id: n.id,
           type: "squad",
@@ -67,7 +67,7 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
           y,
           width: n.width ?? 0,
           height: n.height ?? 0,
-          data: { title, color, members },
+          data: collapsed ? { title, color, members, collapsed } : { title, color, members },
         };
       }
       // Las terminales guardan dónde están y su tamaño si se cambió: lo demás lo da la sesión
@@ -121,7 +121,7 @@ function taskData(raw: unknown): TaskNodeData {
       : {}),
     ...(typeof d.agent === "string" && d.agent.length <= 64 ? { agent: d.agent } : {}),
     ...(typeof d.doneAt === "number" && Number.isFinite(d.doneAt) ? { doneAt: d.doneAt } : {}),
-    ...(d.onCanvas === false ? { onCanvas: false } : {}),
+    ...(typeof d.onCanvas === "boolean" ? { onCanvas: d.onCanvas } : {}),
   };
 }
 
@@ -216,6 +216,9 @@ export function parseCanvas(json: string): CanvasSnapshot | null {
           members: Array.isArray(d.members)
             ? d.members.filter((m): m is string => typeof m === "string")
             : [],
+          ...(isRecord(d.collapsed) && num(d.collapsed.width) > 0 && num(d.collapsed.height) > 0
+            ? { collapsed: { width: num(d.collapsed.width), height: num(d.collapsed.height) } }
+            : {}),
         },
       });
     }
