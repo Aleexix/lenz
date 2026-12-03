@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { baseName, dirName, extension, joinPath, newEntryParts, relativePath } from "./paths";
+import {
+  baseName,
+  dirName,
+  extension,
+  isInside,
+  joinPath,
+  newEntryParts,
+  rebasePath,
+  relativePath,
+} from "./paths";
 
 describe("rutas", () => {
   it("une respetando el separador del sistema", () => {
@@ -46,5 +55,19 @@ describe("newEntryParts", () => {
     expect(newEntryParts("a:b.ts")).toBeNull();
     expect(newEntryParts("nota?.md")).toBeNull();
     expect(newEntryParts("termina.")).toBeNull();
+  });
+});
+
+describe("isInside y rebasePath", () => {
+  it("reconoce lo que está dentro de una carpeta, no las que empiezan igual", () => {
+    expect(isInside("/p/src/a.ts", "/p/src")).toBe(true);
+    expect(isInside("/p/src", "/p/src")).toBe(true);
+    expect(isInside("/p/src2/a.ts", "/p/src")).toBe(false);
+  });
+
+  it("cambia la carpeta de una ruta al renombrarla", () => {
+    expect(rebasePath("/p/src/a.ts", "/p/src", "/p/lib")).toBe("/p/lib/a.ts");
+    expect(rebasePath("/p/src", "/p/src", "/p/lib")).toBe("/p/lib");
+    expect(rebasePath("/p/otra/a.ts", "/p/src", "/p/lib")).toBe("/p/otra/a.ts");
   });
 });

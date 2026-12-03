@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { buildGitIndex, type GitIndex } from "@/explorer/git-index";
-import { baseName, dirName, joinPath, newEntryParts } from "@/explorer/paths";
+import { baseName, dirName, isInside, joinPath, newEntryParts, rebasePath } from "@/explorer/paths";
 import { t } from "@/i18n/i18n";
 import {
   createEntry,
@@ -10,6 +10,8 @@ import {
   listDir,
   pickFolder,
   readFile,
+  renameEntry,
+  trashEntry,
   writeFile,
 } from "@/lib/ipc";
 import { addProject } from "@/projects/project-actions";
@@ -74,6 +76,8 @@ type ExplorerState = {
   selection: { path: string; dir: boolean } | null;
   /** Archivo o carpeta que se está creando: la fila con el nombre por escribir. */
   draft: { parent: string; dir: boolean; error: string | null } | null;
+  /** Archivo o carpeta al que se le está cambiando el nombre (con el motivo si falló). */
+  renaming: { path: string; error: string | null } | null;
 
   chooseRoot: () => Promise<void>;
   /**
@@ -113,6 +117,12 @@ type ExplorerState = {
   /** Crea lo que se escribió. `false` si no se pudo (el motivo queda en `draft.error`). */
   commitDraft: (name: string) => Promise<boolean>;
   cancelDraft: () => void;
+  startRename: (path: string) => void;
+  /** Cambia el nombre. `false` si no se pudo (el motivo queda en `renaming.error`). */
+  commitRename: (name: string) => Promise<boolean>;
+  cancelRename: () => void;
+  /** Manda a la papelera; cierra lo que estuviera abierto de ahí. `false` si falló. */
+  trash: (path: string) => Promise<boolean>;
 };
 
 /** Carpeta abierta en el explorador (se guarda en los ajustes del daemon). */
@@ -149,6 +159,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   git: null,
   selection: null,
   draft: null,
+  renaming: null,
 
   chooseRoot: async () => {
     try {
@@ -300,6 +311,83 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   },
 
   cancelDraft: () => set({ draft: null }),
+
+  startRename: (path) => set({ renaming: { path, error: null }, draft: null }),
+
+  commitRename: async (name) => {
+    const renaming = get().renaming;
+    if (!renaming) return true;
+    const from = renaming.path;
+    const m = t().explorer.create;
+    const parts = newEntryParts(name);
+    // Un solo nombre: para moverlo a otra carpeta no es esto.
+    const newName = parts?.length === 1 ? parts[0] : undefined;
+    if (!newName) {
+      set({ renaming: { path: from, error: m.invalid } });
+      return false;
+    }
+    if (newName === baseName(from)) {
+      set({ renaming: null });
+      return true;
+    }
+    const to = joinPath(dirName(from), newName);
+    try {
+      await renameEntry(from, to);
+    } catch {
+      set({ renaming: { path: from, error: m.renameFailed(newName) } });
+      return false;
+    }
+    // Lo abierto de ahí sigue abierto con la ruta nueva (también lo de adentro de una carpeta).
+    set((s) => ({
+      renaming: null,
+      files: s.files.map((f) =>
+        isInside(f.path, from)
+          ? {
+              ...f,
+              path: rebasePath(f.path, from, to),
+              name: baseName(rebasePath(f.path, from, to)),
+            }
+          : f,
+      ),
+      activePath: s.activePath && rebasePath(s.activePath, from, to),
+      expanded: Object.fromEntries(
+        Object.entries(s.expanded).map(([k, v]) => [rebasePath(k, from, to), v]),
+      ),
+      dirs: Object.fromEntries(Object.entries(s.dirs).filter(([k]) => !isInside(k, from))),
+      selection: s.selection && { ...s.selection, path: rebasePath(s.selection.path, from, to) },
+    }));
+    await Promise.all([get().refreshDir(dirName(from)), get().refreshGit()]);
+    if (get().expanded[to]) await get().refreshDir(to);
+    return true;
+  },
+
+  cancelRename: () => set({ renaming: null }),
+
+  trash: async (path) => {
+    try {
+      await trashEntry(path);
+    } catch (error) {
+      set({ error: t().explorer.create.trashFailed(baseName(path), message(error)) });
+      return false;
+    }
+    set((s) => {
+      const files = s.files.filter((f) => !isInside(f.path, path));
+      const activePath =
+        s.activePath && isInside(s.activePath, path) ? (files[0]?.path ?? null) : s.activePath;
+      return {
+        files,
+        activePath,
+        error: null,
+        dirs: Object.fromEntries(Object.entries(s.dirs).filter(([k]) => !isInside(k, path))),
+        expanded: Object.fromEntries(
+          Object.entries(s.expanded).filter(([k]) => !isInside(k, path)),
+        ),
+        selection: s.selection && isInside(s.selection.path, path) ? null : s.selection,
+      };
+    });
+    await Promise.all([get().refreshDir(dirName(path)), get().refreshGit()]);
+    return true;
+  },
 
   setActive: (path) => set({ activePath: path }),
 

@@ -7,6 +7,16 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.9
+
+### Nuevo
+
+- Cambiar el nombre y eliminar archivos y carpetas desde el explorador: con clic derecho o con F2 y Supr (⌘⌫ en macOS). Lo eliminado va a la papelera del sistema, de donde se puede recuperar.
+
+### Arreglos
+
+- En las notas, las casillas de tareas (`- [ ]`) se vuelven a marcar con un clic, y Mod+L pone o marca casillas otra vez.
+
 ## 0.1.8
 
 ### Nuevo

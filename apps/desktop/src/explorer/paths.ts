@@ -69,3 +69,15 @@ export function newEntryParts(input: string): string[] | null {
   }
   return parts;
 }
+
+/** ¿`path` es `base` o está dentro de ella? */
+export function isInside(path: string, base: string): boolean {
+  if (path === base) return true;
+  const sep = separatorOf(base);
+  return path.startsWith(base.endsWith(sep) ? base : `${base}${sep}`);
+}
+
+/** `path` con `from` cambiado por `to` (si está dentro de `from`); si no, igual. */
+export function rebasePath(path: string, from: string, to: string): string {
+  return isInside(path, from) ? `${to}${path.slice(from.length)}` : path;
+}

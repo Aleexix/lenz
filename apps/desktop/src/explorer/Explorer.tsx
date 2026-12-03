@@ -1,12 +1,19 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CanvasUsage } from "@/canvas/CanvasUsage";
+import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n/i18n";
 import type { DirEntry } from "@/lib/ipc";
-import { restoreExplorerRoot, useExplorerRoot, useExplorerStore } from "@/stores/explorer-store";
+import { isMac } from "@/lib/platform";
+import {
+  isDirty,
+  restoreExplorerRoot,
+  useExplorerRoot,
+  useExplorerStore,
+} from "@/stores/explorer-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { FileIcon, FolderIcon } from "./file-icons";
 import { dirChange, fileChange, GIT_COLOR, GIT_LETTER } from "./git-index";
-import { baseName, dirName, joinPath } from "./paths";
+import { baseName, dirName, isInside, joinPath } from "./paths";
 
 /** Cada cuánto se revisan las carpetas abiertas en busca de cambios. */
 const AUTO_REFRESH_MS = 2500;
@@ -110,7 +117,9 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
   const dirs = useExplorerStore((s) => s.dirs);
   const draft = useExplorerStore((s) => s.draft);
   const startDraft = useExplorerStore((s) => s.startDraft);
+  const startRename = useExplorerStore((s) => s.startRename);
   const [menu, setMenu] = useState<EntryMenu | null>(null);
+  const [trashing, setTrashing] = useState<EntryTarget | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => (root ? flattenTree(dirs, expanded, root, draft) : []),
@@ -202,8 +211,11 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
           menu={menu}
           onClose={() => setMenu(null)}
           onCreate={(dir) => void startDraft(dir, menu.folder)}
+          onRename={(path) => startRename(path)}
+          onTrash={setTrashing}
         />
       )}
+      {trashing && <TrashDialog target={trashing} onClose={() => setTrashing(null)} />}
 
       {root ? (
         <div
@@ -217,7 +229,25 @@ export function Explorer({ onHide, usage = true }: ExplorerProps = {}) {
             const row = (e.target as Element).closest<HTMLElement>("[data-path]");
             const path = row?.dataset.path ?? root;
             const dir = row ? row.dataset.dir === "true" : true;
-            setMenu({ x: e.clientX, y: e.clientY, folder: dir ? path : dirName(path) });
+            setMenu({
+              x: e.clientX,
+              y: e.clientY,
+              folder: dir ? path : dirName(path),
+              target: row ? { path, dir } : null,
+            });
+          }}
+          // F2 cambia el nombre y Supr (⌘⌫ en macOS) elimina la fila que tiene el foco.
+          onKeyDown={(e) => {
+            const row = (e.target as Element).closest<HTMLElement>("[data-path]");
+            const path = row?.dataset.path;
+            if (!row || !path || e.target instanceof HTMLInputElement) return;
+            if (e.key === "F2") {
+              e.preventDefault();
+              startRename(path);
+            } else if (e.key === "Delete" || (isMac && e.metaKey && e.key === "Backspace")) {
+              e.preventDefault();
+              setTrashing({ path, dir: row.dataset.dir === "true" });
+            }
           }}
         >
           {/* Lista virtual: el alto total es el de todas las filas, pero solo se dibujan las que
@@ -294,6 +324,8 @@ function DirRow({
   const open = useExplorerStore((s) => !!s.expanded[path]);
   const toggleDir = useExplorerStore((s) => s.toggleDir);
   const change = useExplorerStore((s) => (s.git ? dirChange(s.git, path) : null));
+  const renaming = useExplorerStore((s) => s.renaming?.path === path);
+  if (renaming) return <RenameRow path={path} depth={depth} dir />;
 
   return (
     <Row
@@ -341,6 +373,8 @@ function Entry({ parent, entry, depth }: { parent: string; entry: DirEntry; dept
   const openFile = useExplorerStore((s) => s.openFile);
   const active = useExplorerStore((s) => s.activePath === path);
   const change = useExplorerStore((s) => (s.git ? fileChange(s.git, path) : null));
+  const renaming = useExplorerStore((s) => s.renaming?.path === path);
+  if (renaming && !entry.isDir) return <RenameRow path={path} depth={depth} dir={false} />;
   if (entry.isDir)
     return <DirRow path={path} name={entry.name} depth={depth} heavy={entry.heavy} />;
   return (
@@ -537,17 +571,24 @@ function DraftRow({ depth, dir, error }: { depth: number; dir: boolean; error: s
   );
 }
 
-type EntryMenu = { x: number; y: number; folder: string };
+type EntryTarget = { path: string; dir: boolean };
+
+/** Dónde se abrió el menú: la carpeta donde crear y la fila (si fue sobre una). */
+type EntryMenu = { x: number; y: number; folder: string; target: EntryTarget | null };
 
 /** Menú del clic derecho del árbol: crear un archivo o una carpeta en `menu.folder`. */
 function ExplorerMenu({
   menu,
   onClose,
   onCreate,
+  onRename,
+  onTrash,
 }: {
   menu: EntryMenu;
   onClose: () => void;
   onCreate: (dir: boolean) => void;
+  onRename: (path: string) => void;
+  onTrash: (target: EntryTarget) => void;
 }) {
   const t = useT().explorer.create;
   const ref = useRef<HTMLDivElement>(null);
@@ -577,25 +618,31 @@ function ExplorerMenu({
     };
   }, [onClose]);
 
-  const item = (label: string, dir: boolean) => (
+  const item = (label: string, action: () => void, keys?: string, danger = false) => (
     <button
       type="button"
       role="menuitem"
       onClick={() => {
         onClose();
-        onCreate(dir);
+        action();
       }}
-      className="flex w-full cursor-pointer items-center rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-body text-ice/85 hover:bg-navy-800 hover:text-ice focus:bg-navy-800 focus:text-ice focus-visible:outline-none"
+      className={`flex w-full cursor-pointer items-center justify-between gap-6 rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-body focus-visible:outline-none ${
+        danger
+          ? "text-ice/85 hover:bg-err/15 hover:text-err focus:bg-err/15 focus:text-err"
+          : "text-ice/85 hover:bg-navy-800 hover:text-ice focus:bg-navy-800 focus:text-ice"
+      }`}
     >
       {label}
+      {keys && <span className="text-caption text-ice/60">{keys}</span>}
     </button>
   );
+  const { target } = menu;
 
   return (
     <div
       ref={ref}
       role="menu"
-      aria-label={t.menu(baseName(menu.folder))}
+      aria-label={t.menu(baseName(target?.path ?? menu.folder))}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -613,8 +660,145 @@ function ExplorerMenu({
       className="fixed z-50 min-w-[180px] rounded-lg border border-navy-800 bg-navy-900 p-1 shadow-overlay"
       style={pos}
     >
-      {item(t.newFile, false)}
-      {item(t.newFolder, true)}
+      {item(t.newFile, () => onCreate(false))}
+      {item(t.newFolder, () => onCreate(true))}
+      {target && (
+        <>
+          <hr className="mx-1 my-1 border-0 border-navy-800 border-t" />
+          {item(t.rename, () => onRename(target.path), "F2")}
+          {item(t.trash, () => onTrash(target), isMac ? "⌘⌫" : t.deleteKey, true)}
+        </>
+      )}
     </div>
+  );
+}
+
+/** El nombre de una fila, editable. Enter guarda, Esc cancela; queda elegido el nombre sin la extensión. */
+function RenameRow({ path, depth, dir }: { path: string; depth: number; dir: boolean }) {
+  const t = useT().explorer.create;
+  const error = useExplorerStore((s) => s.renaming?.error ?? null);
+  const commitRename = useExplorerStore((s) => s.commitRename);
+  const cancelRename = useExplorerStore((s) => s.cancelRename);
+  const original = baseName(path);
+  const [name, setName] = useState(original);
+  const ref = useRef<HTMLInputElement>(null);
+  /** Ya se guardó o canceló: el blur que viene después no hace nada. */
+  const done = useRef(false);
+
+  // Como VS Code: queda elegido el nombre sin la extensión, listo para escribir encima.
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    input.focus();
+    const dot = original.lastIndexOf(".");
+    input.setSelectionRange(0, !dir && dot > 0 ? dot : original.length);
+  }, [original, dir]);
+
+  const commit = async () => {
+    if (done.current) return;
+    done.current = await commitRename(name);
+  };
+
+  return (
+    <Row depth={depth} className="text-ice">
+      <span aria-hidden className="w-3 flex-none" />
+      <span aria-hidden className="grid w-4 flex-none place-items-center">
+        {dir ? <FolderIcon name={name} open={false} /> : <FileIcon name={name || original} />}
+      </span>
+      <input
+        ref={ref}
+        value={name}
+        aria-label={t.renameLabel(original)}
+        aria-invalid={!!error}
+        title={error ?? t.renameHint}
+        spellCheck={false}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void commit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            done.current = true;
+            cancelRename();
+          }
+        }}
+        // Al salir se guarda (como VS Code); si el nombre no sirvió, queda como estaba.
+        onBlur={() => {
+          void commit().then(() => {
+            if (!done.current) {
+              done.current = true;
+              cancelRename();
+            }
+          });
+        }}
+        className={`h-[20px] min-w-0 flex-1 rounded border bg-navy-950 px-1 text-body text-ice outline-none ${
+          error ? "border-err" : "border-electric-400"
+        }`}
+      />
+      {error && (
+        <span role="alert" className="sr-only">
+          {error}
+        </span>
+      )}
+    </Row>
+  );
+}
+
+/** Confirma antes de mandar algo a la papelera. */
+function TrashDialog({ target, onClose }: { target: EntryTarget; onClose: () => void }) {
+  const t = useT().explorer.create;
+  const ref = useRef<HTMLDialogElement>(null);
+  const trash = useExplorerStore((s) => s.trash);
+  const unsaved = useExplorerStore((s) =>
+    s.files.some((f) => isInside(f.path, target.path) && isDirty(f)),
+  );
+  const [busy, setBusy] = useState(false);
+  const name = baseName(target.path);
+
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+
+  const confirm = async () => {
+    setBusy(true);
+    await trash(target.path);
+    onClose();
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="explorer-trash-title"
+      onClose={onClose}
+      // Clic en el fondo (fuera de la tarjeta) cierra.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="m-auto w-[min(400px,calc(100vw-2rem))] rounded-xl border border-navy-800 bg-navy-900 p-0 text-ice shadow-overlay backdrop:bg-black/50"
+    >
+      <div className="flex flex-col gap-3 p-4">
+        <h2 id="explorer-trash-title" className="m-0 break-all font-semibold text-body">
+          {t.trashTitle(name)}
+        </h2>
+        <p className="m-0 text-ice/70 text-small">{target.dir ? t.trashDirText : t.trashText}</p>
+        {unsaved && <p className="m-0 text-small text-warn">{t.trashUnsaved}</p>}
+        <div className="mt-1 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            {t.cancel}
+          </Button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void confirm()}
+            className="cursor-pointer rounded-md border-0 bg-err px-3 py-1.5 font-medium text-white text-xs transition-colors hover:bg-err/85 focus-visible:outline-2 focus-visible:outline-electric-400 disabled:opacity-40"
+          >
+            {t.trashConfirm}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }

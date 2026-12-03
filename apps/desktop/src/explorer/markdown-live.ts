@@ -56,7 +56,7 @@ class CheckboxWidget extends WidgetType {
     box.addEventListener("click", (e) => {
       e.preventDefault();
       const at = view.posAtDOM(box);
-      if (/^[[ xX]]$/.test(view.state.sliceDoc(at, at + 3))) {
+      if (isTaskBox(view.state.sliceDoc(at, at + 3))) {
         view.dispatch({ changes: { from: at + 1, to: at + 2, insert: this.checked ? " " : "x" } });
       }
     });
@@ -355,7 +355,14 @@ const theme = EditorView.theme({
  * viñeta que ya estaba) o, si ya lo tiene, lo marca o desmarca.
  */
 export function toggleTask(view: EditorView): boolean {
-  const { state } = view;
+  const changes = taskChanges(view.state);
+  if (changes.length === 0) return false;
+  view.dispatch(view.state.update({ changes, scrollIntoView: true, userEvent: "input" }));
+  return true;
+}
+
+/** Los cambios de `toggleTask` para la selección de `state` (aparte, para probarlos sin vista). */
+export function taskChanges(state: EditorState): ChangeSpec[] {
   const changes: ChangeSpec[] = [];
   const seen = new Set<number>();
   for (const range of state.selection.ranges) {
@@ -367,24 +374,25 @@ export function toggleTask(view: EditorView): boolean {
       if (seen.has(n)) continue;
       seen.add(n);
       const line = state.doc.line(n);
-      const task = /^(s*[-*+] [)([ xX])]/.exec(line.text);
+      const task = /^(\s*[-*+] \[)([ xX])\]/.exec(line.text);
       if (task?.[1] && task[2]) {
         const at = line.from + task[1].length;
         changes.push({ from: at, to: at + 1, insert: task[2] === " " ? "x" : " " });
         continue;
       }
-      const item = /^(s*[-*+] )/.exec(line.text);
+      const item = /^(\s*[-*+] )/.exec(line.text);
       if (item?.[1]) changes.push({ from: line.from + item[1].length, insert: "[ ] " });
       else {
-        const indent = /^s*/.exec(line.text)?.[0].length ?? 0;
+        const indent = /^\s*/.exec(line.text)?.[0].length ?? 0;
         changes.push({ from: line.from + indent, insert: "- [ ] " });
       }
     }
   }
-  if (changes.length === 0) return false;
-  view.dispatch(state.update({ changes, scrollIntoView: true, userEvent: "input" }));
-  return true;
+  return changes;
 }
+
+/** ¿El texto en `at` es una casilla (`[ ]`, `[x]`)? Con eso un clic la marca o desmarca. */
+export const isTaskBox = (text: string) => /^\[[ xX]\]$/.test(text);
 
 /** Extensiones para editar un Markdown con formato (como Obsidian). */
 export function markdownLivePreview(options: LiveOptions = {}): Extension {
