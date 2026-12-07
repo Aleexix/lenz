@@ -1,0 +1,61 @@
+name: Prueba del instalador de macOS
+on:
+  push:
+    branches: [prueba/instalador-macos]
+permissions:
+  contents: read
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        caso: [comando, navegador]
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Estado del Mac
+        run: |
+          sw_vers
+          spctl --status || true
+          mkdir -p out "$HOME/.local/bin"
+          echo 'export PATH="$HOME/lenz-prueba/bin:$PATH"' >> "$HOME/.zprofile"
+      - name: Instalar y abrir, grabando la pantalla
+        env:
+          CASO: ${{ matrix.caso }}
+        run: |
+          (cd scripts && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          sleep 2
+          if [ "$CASO" = comando ]; then
+            {
+              echo '#!/bin/zsh'
+              echo 'clear'
+              echo 'echo "\$ curl -fsSL http://localhost:8123/install-macos.sh | sh"'
+              echo 'curl -fsSL http://localhost:8123/install-macos.sh | sh'
+              echo 'echo "codigo de salida: $?"'
+            } > "$RUNNER_TEMP/instalar.command"
+            chmod +x "$RUNNER_TEMP/instalar.command"
+          else
+            curl -fsSL https://github.com/Aleexix/lenz-releases/releases/latest/download/Lenz_universal.app.tar.gz | tar -xz -C /Applications
+            # La misma marca que pone Safari a lo que descarga.
+            xattr -r -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" /Applications/Lenz.app
+          fi
+          screencapture -v -V 45 "out/$CASO.mov" > out/grabacion.log 2>&1 &
+          sleep 4
+          if [ "$CASO" = comando ]; then open -a Terminal "$RUNNER_TEMP/instalar.command"; else open /Applications/Lenz.app || true; fi
+          for i in 1 2 3 4 5 6 7 8; do sleep 5; screencapture -x "out/$CASO-$i.png" || true; done
+          sleep 8
+      - name: Resultado
+        if: always()
+        run: |
+          echo "== marca de internet"; xattr -p com.apple.quarantine /Applications/Lenz.app || echo "sin marca"
+          echo "== version"; defaults read /Applications/Lenz.app/Contents/Info.plist CFBundleShortVersionString
+          echo "== evaluacion de macOS"; spctl -a -vv /Applications/Lenz.app 2>&1 || true
+          echo "== procesos"; pgrep -fl 'lenz-(desktop|daemon)' || echo "Lenz NO esta corriendo"
+          echo "== log del daemon"; cat "$HOME/Library/Application Support/Lenz/daemon.log" 2>/dev/null | head -20 || true
+          ls -la out; cat out/grabacion.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.caso }}
+          path: out
