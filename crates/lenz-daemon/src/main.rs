@@ -20,6 +20,8 @@ mod paste;
 mod pty;
 mod resume;
 mod session;
+#[cfg(unix)]
+mod shell_path;
 mod storage;
 mod usage;
 
@@ -40,10 +42,8 @@ fn main() -> anyhow::Result<()> {
         hooks::run_hook(&args);
         return Ok(());
     }
-    let runtime = tokio::runtime::Runtime::new()?;
-
     if args.iter().any(|a| a == "--stop") {
-        return runtime.block_on(stop());
+        return tokio::runtime::Runtime::new()?.block_on(stop());
     }
 
     let build_id = args
@@ -61,6 +61,11 @@ fn main() -> anyhow::Result<()> {
         pid = std::process::id(),
         "lenz-daemon iniciado"
     );
+
+    // Cambia el entorno del proceso: va antes de crear el runtime y los demás hilos.
+    #[cfg(unix)]
+    shell_path::init();
+    let runtime = tokio::runtime::Runtime::new()?;
 
     // Limpia las imágenes pegadas viejas sin demorar el arranque.
     std::thread::spawn(paste::remove_old);

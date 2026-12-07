@@ -13,6 +13,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Si vas a tocar…                                            | Va en…                                                                    |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Procesos, PTYs, sesiones de terminal, scrollback, nombres  | `crates/lenz-daemon/src/pty.rs`, `session.rs`                             |
+| PATH del usuario en macOS (app abierta desde Finder)       | `crates/lenz-daemon/src/shell_path.rs`                                    |
 | Base de datos, migraciones                                 | `crates/lenz-daemon/src/storage.rs`, `crates/lenz-daemon/migrations/`     |
 | Archivos del explorador y editor (leer, guardar, imágenes) | `crates/lenz-daemon/src/files.rs`                                         |
 | Bóveda de notas: listar, vigilar, enlaces (ADR 0009, 0010) | `crates/lenz-daemon/src/notes.rs`                                         |

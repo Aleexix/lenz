@@ -84,7 +84,8 @@ fn in_path(exe: &str) -> bool {
 
 /// El PATH con el que se buscan y se lanzan los programas. En Windows es el actual del registro
 /// (sistema + usuario) más lo que el daemon heredó: el daemon vive días, y un CLI instalado
-/// después (p. ej. `agy`) se encuentra sin reiniciarlo. En macOS, el heredado.
+/// después (p. ej. `agy`) se encuentra sin reiniciarlo. En macOS, el del proceso, que `shell_path`
+/// completa al arrancar con el del shell del usuario.
 pub fn search_path() -> Option<OsString> {
     #[cfg(windows)]
     {
