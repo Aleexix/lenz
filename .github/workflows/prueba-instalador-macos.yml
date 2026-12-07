@@ -6,77 +6,52 @@ permissions:
   contents: read
 jobs:
   probar:
-    strategy:
-      fail-fast: false
-      matrix:
-        caso: [comando]
     runs-on: macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Estado del Mac
+      - name: Preparar
         run: |
           sw_vers
-          spctl --status || true
-          mkdir -p out "$HOME/.local/bin"
-          echo 'export PATH="$HOME/lenz-prueba/bin:$PATH"' >> "$HOME/.zprofile"
+          spctl --status
+          mkdir -p out/cuadros
+          command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg >/dev/null 2>&1 || echo "sin ffmpeg"
       - name: Instalar y abrir, grabando la pantalla
-        env:
-          CASO: ${{ matrix.caso }}
         run: |
           (cd scripts && python3 -m http.server 8123 >/dev/null 2>&1 &)
           sleep 2
-          if [ "$CASO" = comando ]; then
-            {
-              echo '#!/bin/zsh'
-              echo 'clear'
-              echo 'echo "\$ curl -fsSL http://localhost:8123/install-macos.sh | sh"'
-              echo 'curl -fsSL http://localhost:8123/install-macos.sh | sh'
-              echo 'echo "codigo de salida: $?"'
-            } > "$RUNNER_TEMP/instalar.command"
-            chmod +x "$RUNNER_TEMP/instalar.command"
-          else
-            curl -fsSL https://github.com/Aleexix/lenz-releases/releases/latest/download/Lenz_universal.app.tar.gz | tar -xz -C /Applications
-            # La misma marca que pone Safari a lo que descarga.
-            xattr -r -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" /Applications/Lenz.app
-          fi
-          screencapture -v -V 55 "out/$CASO.mov" > out/grabacion.log 2>&1 &
-          grabacion=$!
-          sleep 4
-          if [ "$CASO" = comando ]; then open -a Terminal "$RUNNER_TEMP/instalar.command"; else open /Applications/Lenz.app || true; fi
-          # Sin capturas mientras graba: estropean el video.
-          for i in $(seq 1 75); do kill -0 "$grabacion" 2>/dev/null || break; sleep 1; done
-          if kill -0 "$grabacion" 2>/dev/null; then echo "la grabacion no termino sola"; kill -INT "$grabacion"; sleep 5; kill -9 "$grabacion" 2>/dev/null || true; fi
-          screencapture -x "out/$CASO-final.png" &
-          sleep 5
+          {
+            echo '#!/bin/zsh'
+            echo 'clear'
+            echo 'echo "\$ curl -fsSL http://localhost:8123/install-macos.sh | sh"'
+            echo 'sleep 3'
+            echo 'curl -fsSL http://localhost:8123/install-macos.sh | sh'
+          } > "$RUNNER_TEMP/instalar.command"
+          chmod +x "$RUNNER_TEMP/instalar.command"
+          # La grabadora de macOS se cuelga cuando Lenz pasa a pantalla completa: se toman cuadros
+          # seguidos y se arma el video con ellos.
+          inicio=$(date +%s)
+          (
+            i=0
+            while [ $(($(date +%s) - inicio)) -lt 45 ]; do
+              i=$((i + 1))
+              screencapture -x -C -t jpg "out/cuadros/$(printf %04d $i).jpg"
+            done
+          ) &
+          sleep 2
+          open -a Terminal "$RUNNER_TEMP/instalar.command"
+          sleep 48
+          total=$(ls out/cuadros | wc -l | tr -d ' ')
+          echo "cuadros: $total"
+          ffmpeg -loglevel error -framerate "$total/45" -i out/cuadros/%04d.jpg -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -r 30 -c:v libx264 -pix_fmt yuv420p -movflags +faststart out/lenz-instalacion-mac.mp4 || echo "no se pudo armar el video"
       - name: Resultado
         if: always()
         run: |
-          echo "== marca de internet"; xattr -p com.apple.quarantine /Applications/Lenz.app || echo "sin marca"
-          echo "== version"; defaults read /Applications/Lenz.app/Contents/Info.plist CFBundleShortVersionString || true
-          echo "== evaluacion de macOS"; spctl -a -vv /Applications/Lenz.app 2>&1 || true
-          echo "== procesos"; pgrep -fl 'lenz-(desktop|daemon)' || echo "Lenz NO esta corriendo"
-          echo "== log del daemon"; cat "$HOME/Library/Application Support/Lenz/daemon.log" 2>/dev/null | head -20 || true
-          ls -la out; cat out/grabacion.log || true
-      - name: Abrir como desde Aplicaciones
-        if: always()
-        run: |
-          # claude de mentira en una carpeta que solo conoce el .zprofile del usuario.
-          mkdir -p "$HOME/lenz-prueba/bin"
-          echo '#!/bin/sh' > "$HOME/lenz-prueba/bin/claude"
-          chmod +x "$HOME/lenz-prueba/bin/claude"
-          pkill -x lenz-desktop || true
-          pkill -x lenz-daemon || true
-          sleep 2
-          rm -rf "$HOME/Library/Application Support/Lenz"
-          # Sin el entorno de la terminal, como lo lanza Finder.
-          env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/bin/open /Applications/Lenz.app &
-          sleep 25
-          screencapture -x out/desde-aplicaciones.png &
-          sleep 5
-          echo "== log"; head -5 "$HOME/Library/Application Support/Lenz/daemon.log"
+          xattr -p com.apple.quarantine /Applications/Lenz.app || echo "sin marca"
+          pgrep -fl 'lenz-(desktop|daemon)' || echo "Lenz NO esta corriendo"
+          ls -la out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.caso }}
+          name: video
           path: out
