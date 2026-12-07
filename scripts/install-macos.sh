@@ -31,9 +31,10 @@ main() {
   tar -xzf "$tmp/lenz.tar.gz" -C "$tmp"
   codesign --verify --deep --strict "$tmp/Lenz.app" || fail "la descarga está incompleta. Prueba otra vez."
 
-  echo "Instalando en $apps…"
+  # Con llaves: el sh de macOS (bash 3.2) toma el "…" pegado como parte del nombre.
+  echo "Instalando en ${apps}…"
   # Cierra la ventana si estaba abierta; las terminales siguen vivas en el daemon.
-  pkill -x lenz-desktop 2>/dev/null && sleep 1
+  if pkill -x lenz-desktop 2>/dev/null; then sleep 1; fi
   rm -rf "$apps/Lenz.app"
   mv "$tmp/Lenz.app" "$apps/Lenz.app"
 

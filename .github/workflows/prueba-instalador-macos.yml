@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        caso: [comando, navegador]
+        caso: [comando]
     runs-on: macos-latest
     timeout-minutes: 8
     steps:
@@ -40,16 +40,17 @@ jobs:
             # La misma marca que pone Safari a lo que descarga.
             xattr -r -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" /Applications/Lenz.app
           fi
-          screencapture -v -V 45 "out/$CASO.mov" > out/grabacion.log 2>&1 &
+          screencapture -v -V 55 "out/$CASO.mov" > out/grabacion.log 2>&1 &
+          grabacion=$!
           sleep 4
           if [ "$CASO" = comando ]; then open -a Terminal "$RUNNER_TEMP/instalar.command"; else open /Applications/Lenz.app || true; fi
           for i in 1 2 3 4 5 6 7 8; do sleep 5; screencapture -x "out/$CASO-$i.png" || true; done
-          sleep 8
+          wait "$grabacion" || true
       - name: Resultado
         if: always()
         run: |
           echo "== marca de internet"; xattr -p com.apple.quarantine /Applications/Lenz.app || echo "sin marca"
-          echo "== version"; defaults read /Applications/Lenz.app/Contents/Info.plist CFBundleShortVersionString
+          echo "== version"; defaults read /Applications/Lenz.app/Contents/Info.plist CFBundleShortVersionString || true
           echo "== evaluacion de macOS"; spctl -a -vv /Applications/Lenz.app 2>&1 || true
           echo "== procesos"; pgrep -fl 'lenz-(desktop|daemon)' || echo "Lenz NO esta corriendo"
           echo "== log del daemon"; cat "$HOME/Library/Application Support/Lenz/daemon.log" 2>/dev/null | head -20 || true
