@@ -63,9 +63,7 @@ jobs:
         run: |
           # claude de mentira en una carpeta que solo conoce el .zprofile del usuario.
           mkdir -p "$HOME/lenz-prueba/bin"
-          printf '#!/bin/sh
-echo prueba
-' > "$HOME/lenz-prueba/bin/claude"
+          echo '#!/bin/sh' > "$HOME/lenz-prueba/bin/claude"
           chmod +x "$HOME/lenz-prueba/bin/claude"
           pkill -x lenz-desktop || true
           pkill -x lenz-daemon || true
