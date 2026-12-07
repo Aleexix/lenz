@@ -7,6 +7,12 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.10
+
+### Arreglos
+
+- En macOS, Lenz encuentra Claude Code y los demás agentes instalados también cuando se abre desde Aplicaciones o el Dock.
+
 ## 0.1.9
 
 ### Nuevo
