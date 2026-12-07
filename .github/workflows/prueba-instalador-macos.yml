@@ -44,8 +44,11 @@ jobs:
           grabacion=$!
           sleep 4
           if [ "$CASO" = comando ]; then open -a Terminal "$RUNNER_TEMP/instalar.command"; else open /Applications/Lenz.app || true; fi
-          for i in 1 2 3 4 5 6 7 8; do sleep 5; screencapture -x "out/$CASO-$i.png" || true; done
-          wait "$grabacion" || true
+          # Sin capturas mientras graba: estropean el video.
+          for i in $(seq 1 75); do kill -0 "$grabacion" 2>/dev/null || break; sleep 1; done
+          if kill -0 "$grabacion" 2>/dev/null; then echo "la grabacion no termino sola"; kill -INT "$grabacion"; sleep 5; kill -9 "$grabacion" 2>/dev/null || true; fi
+          screencapture -x "out/$CASO-final.png" &
+          sleep 5
       - name: Resultado
         if: always()
         run: |
@@ -55,6 +58,25 @@ jobs:
           echo "== procesos"; pgrep -fl 'lenz-(desktop|daemon)' || echo "Lenz NO esta corriendo"
           echo "== log del daemon"; cat "$HOME/Library/Application Support/Lenz/daemon.log" 2>/dev/null | head -20 || true
           ls -la out; cat out/grabacion.log || true
+      - name: Abrir como desde Aplicaciones
+        if: always()
+        run: |
+          # claude de mentira en una carpeta que solo conoce el .zprofile del usuario.
+          mkdir -p "$HOME/lenz-prueba/bin"
+          printf '#!/bin/sh
+echo prueba
+' > "$HOME/lenz-prueba/bin/claude"
+          chmod +x "$HOME/lenz-prueba/bin/claude"
+          pkill -x lenz-desktop || true
+          pkill -x lenz-daemon || true
+          sleep 2
+          rm -rf "$HOME/Library/Application Support/Lenz"
+          # Sin el entorno de la terminal, como lo lanza Finder.
+          env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/bin/open /Applications/Lenz.app &
+          sleep 25
+          screencapture -x out/desde-aplicaciones.png &
+          sleep 5
+          echo "== log"; head -5 "$HOME/Library/Application Support/Lenz/daemon.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
