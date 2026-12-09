@@ -19,7 +19,8 @@ export const NO_FILTER: BoardFilter = { query: "", priority: null, tag: null };
  * según sus subtareas a `todo`, `doing` o `done` si esas columnas existen.
  */
 export function columnOf(data: TaskNodeData, columns: readonly BoardColumn[]): string {
-  const first = columns[0]?.id ?? "todo";
+  // Lo que no tiene columna va a la primera de trabajo: Lab es solo para lo que se manda ahí.
+  const first = (columns.find((c) => c.icon !== "lab") ?? columns[0])?.id ?? "todo";
   if (data.status) return columns.some((c) => c.id === data.status) ? data.status : first;
   const done = doneColumnIds(columns);
   const state = taskState(data, done);

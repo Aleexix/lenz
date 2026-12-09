@@ -45,6 +45,7 @@ export type BoardIconId = (typeof BOARD_ICONS)[number];
 export type BoardColumn = { id: string; name: string; icon?: BoardIconId };
 
 const COLUMN_ICONS: Record<string, BoardIconId> = {
+  lab: "lab",
   todo: "empty",
   doing: "half",
   review: "threeQuarter",
@@ -68,6 +69,7 @@ export const labColumnIds = (columns: readonly BoardColumn[]): string[] =>
 
 /** Columnas de fábrica del tablero (sus nombres están en `i18n`). */
 export const DEFAULT_BOARD_COLUMNS: readonly BoardColumn[] = [
+  { id: "lab", name: "", icon: "lab" },
   { id: "todo", name: "" },
   { id: "doing", name: "" },
   { id: "review", name: "" },
@@ -165,6 +167,14 @@ export type AppSettings = {
   notesPinned: string[];
   /** Columnas de la vista Tablero, en orden. */
   boardColumns: BoardColumn[];
+  /** Ya se agregó una vez la columna Lab a los tableros de antes (si después se quita, no vuelve). */
+  boardLabAdded: boolean;
+  /** Integración DPA: token bearer de BCM del analista (vacío = sin conectar). */
+  dpaToken: string;
+  /** Los tickets de DPA aparecen como fuente en el Tablero. */
+  dpaOnBoard: boolean;
+  /** Cada cuántos minutos se vuelven a pedir los tickets (0 = solo a mano). */
+  dpaRefresh: number;
   /** Cuadrantes del grafo de notas: sus nombres y dónde quedó cada nota que se movió a mano. */
   notesGraph: NotesGraphLayout;
 };
@@ -281,6 +291,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notesSidebar: true,
   notesPinned: [],
   boardColumns: [...DEFAULT_BOARD_COLUMNS],
+  boardLabAdded: true,
+  dpaToken: "",
+  dpaOnBoard: true,
+  dpaRefresh: 5,
   notesGraph: {
     vault: null,
     zones: false,
@@ -292,6 +306,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
     tab: false,
   },
 };
+
+/** Cada cuánto se pueden actualizar los tickets de DPA, en minutos (0 = solo a mano). */
+export const DPA_REFRESH_MINUTES = [5, 15, 60, 0] as const;
+/** Largo máximo del token de DPA (los de TeamDesk tienen 32 caracteres). */
+export const MAX_DPA_TOKEN = 200;
 
 const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === "number" && Number.isFinite(value)
@@ -409,9 +428,31 @@ export function parseSettings(document: string): AppSettings {
     canvasBlur: clampStep(data.canvasBlur, BACKGROUND_LIMITS.blur, d.canvasBlur),
     canvasDots: bool(data.canvasDots, d.canvasDots),
     shortcuts: parseShortcuts(data.shortcuts),
-    boardColumns: parseBoardColumns(data.boardColumns),
+    boardColumns: withLab(parseBoardColumns(data.boardColumns), data),
+    boardLabAdded: true,
+    dpaToken:
+      typeof data.dpaToken === "string" && data.dpaToken.length <= MAX_DPA_TOKEN
+        ? data.dpaToken.trim()
+        : d.dpaToken,
+    dpaOnBoard: bool(data.dpaOnBoard, d.dpaOnBoard),
+    dpaRefresh: DPA_REFRESH_MINUTES.includes(
+      data.dpaRefresh as (typeof DPA_REFRESH_MINUTES)[number],
+    )
+      ? (data.dpaRefresh as number)
+      : d.dpaRefresh,
     ...parseNotes(data),
   };
+}
+
+/**
+ * Los tableros guardados antes de que Lab viniera de fábrica la reciben una vez, primera. Si el
+ * usuario la quita después, `boardLabAdded` evita que vuelva.
+ */
+function withLab(columns: BoardColumn[], data: Record<string, unknown>): BoardColumn[] {
+  if (data.boardLabAdded === true || !Array.isArray(data.boardColumns)) return columns;
+  if (columns.some((c) => c.icon === "lab" || c.id === "lab")) return columns;
+  if (columns.length >= MAX_BOARD_COLUMNS) return columns;
+  return [{ id: "lab", name: "", icon: "lab" }, ...columns];
 }
 
 /** Columnas guardadas: con id, sin repetir y entre 1 y `MAX_BOARD_COLUMNS`. */

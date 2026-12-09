@@ -6,14 +6,19 @@ import {
   Bot,
   ChartColumn,
   ChevronsDownUp,
+  Database,
+  Eye,
+  EyeOff,
   FilePlus,
   FileText,
+  FlaskConical,
   FolderCog,
   FolderPlus,
   FolderTree,
   GitBranch,
   Group,
   ListTodo,
+  Lock,
   Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -38,6 +43,7 @@ import {
   Waypoints,
   Workflow,
   X,
+  Zap,
 } from "lucide-react";
 
 /**
@@ -136,3 +142,15 @@ export const PlayIcon = wrap(Play, true);
 export const PauseIcon = wrap(Pause);
 /** Volver a empezar. */
 export const ResetIcon = wrap(RotateCcw);
+/** Una base de datos (Integración DPA). */
+export const DatabaseIcon = wrap(Database);
+/** Mostrar un dato oculto (el token). */
+export const EyeIcon = wrap(Eye);
+/** Ocultarlo. */
+export const EyeOffIcon = wrap(EyeOff);
+/** Laboratorio. */
+export const LabIcon = wrap(FlaskConical);
+/** Solo lectura. */
+export const LockIcon = wrap(Lock);
+/** Automático. */
+export const AutoIcon = wrap(Zap);

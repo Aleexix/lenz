@@ -153,6 +153,32 @@ export type AccountLimits = {
 
 export const claudeLimits = () => invoke<ClaudeLimits>("claude_limits");
 
+/** Espejo de `lenz_protocol::DpaTicket`: un ticket de la base Data & DPA de BCM. */
+export type DpaTicket = {
+  /** `TICKET ID`: no se muestra, identifica la tarjeta. */
+  code: string;
+  summary: string;
+  /** `DETALLE`, en texto plano. */
+  detail: string | null;
+  /** `ESTADO` tal como viene de BCM: cada uno es una columna del Tablero. */
+  status: string;
+  client: string | null;
+  /** `CREACIÓN`, en texto como la manda BCM. */
+  created: string | null;
+};
+
+/** Espejo de `lenz_protocol::DpaError`. */
+export type DpaError =
+  | { kind: "auth" }
+  | { kind: "network"; detail: string }
+  | { kind: "api"; detail: string };
+
+/** Espejo de `lenz_protocol::DpaFetch`. */
+export type DpaFetch = { tickets: DpaTicket[]; error: DpaError | null };
+
+/** Tickets del dueño del token en DPA. Solo lectura: el daemon hace un GET a BCM. */
+export const dpaTickets = (token: string) => invoke<DpaFetch>("dpa_tickets", { token });
+
 /** Registra o quita la línea de estado de Lenz en el `settings.json` de cada cuenta de Claude Code. */
 export const setClaudeStatusline = (enabled: boolean) =>
   invoke<ClaudeLimits>("set_claude_statusline", { enabled });

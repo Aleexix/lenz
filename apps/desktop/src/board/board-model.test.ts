@@ -29,6 +29,13 @@ describe("tablero", () => {
     expect(columnOf(task({}), [{ id: "x", name: "Ideas" }])).toBe("x");
   });
 
+  it("no manda a Lab lo que no tiene columna: va a la primera de trabajo", () => {
+    expect(DEFAULT_BOARD_COLUMNS[0]?.icon).toBe("lab");
+    expect(columnOf(task({}), DEFAULT_BOARD_COLUMNS)).toBe("todo");
+    expect(columnOf(task({ status: "borrada" }), DEFAULT_BOARD_COLUMNS)).toBe("todo");
+    expect(columnOf(task({ status: "lab" }), DEFAULT_BOARD_COLUMNS)).toBe("lab");
+  });
+
   it("archiva lo terminado hace más de 7 días", () => {
     const now = 100 * 24 * 60 * 60 * 1000;
     expect(isArchived(task({ doneAt: now - 8 * 24 * 60 * 60 * 1000 }), now)).toBe(true);

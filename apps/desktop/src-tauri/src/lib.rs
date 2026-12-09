@@ -72,6 +72,7 @@ pub fn run() {
             commands::agent_usage,
             commands::claude_limits,
             commands::set_claude_statusline,
+            commands::dpa_tickets,
             commands::save_pasted_image,
         ])
         .run(tauri::generate_context!())

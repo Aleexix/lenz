@@ -22,6 +22,10 @@ sysinfo.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+# Integración DPA: GET a la API de BCM (TeamDesk). Misma versión y TLS (rustls con `ring`) que
+# ya trae el actualizador de Tauri, así no entra otra pila HTTP ni hace falta cmake/nasm.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # Se agregan al implementar cada módulo (ver ARQUITECTURA.md §3.1): alacritty_terminal
 
 [target.'cfg(windows)'.dependencies]

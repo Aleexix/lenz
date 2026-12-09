@@ -44,6 +44,8 @@ export type TaskNodeData = {
    * le lanzó un agente; se quita al cambiarla de columna. Sin él, se ve según su columna.
    */
   onCanvas?: boolean;
+  /** `TICKET ID` del ticket de DATA&DPA del que salió la tarea (Integración DPA). */
+  dpa?: string;
 };
 
 /** Datos de una tarea nueva (o los que faltan en una guardada con una versión anterior). */

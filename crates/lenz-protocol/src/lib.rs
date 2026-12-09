@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 23;
+pub const PROTOCOL_VERSION: u32 = 24;
 
 /// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
 /// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
@@ -23,7 +23,8 @@ pub const PROTOCOL_VERSION: u32 = 23;
 /// no los entiende y cortaría la conexión, así que no se sigue usando.
 /// 21: `NoteLinks` (enlaces entre notas), por la misma razón.
 /// 22: `SearchNotes` (buscar dentro del texto de las notas), por la misma razón.
-pub const MIN_DAEMON_PROTOCOL: u32 = 22;
+/// 24: `DpaTickets` (tickets de la Integración DPA), por la misma razón.
+pub const MIN_DAEMON_PROTOCOL: u32 = 24;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -286,6 +287,44 @@ pub struct NoteLinks {
     pub zone: Option<String>,
 }
 
+/// Un ticket de la base Data & DPA de BCM (Integración DPA). Solo lectura.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DpaTicket {
+    /// `TICKET ID` (DPA-AAAAMM-NNN). No se muestra: identifica la tarjeta.
+    pub code: String,
+    /// `RESUMEN`.
+    pub summary: String,
+    /// `DETALLE`, en texto plano (sin HTML), para el detalle del ticket en el Tablero.
+    pub detail: Option<String>,
+    /// `ESTADO`, tal como viene de BCM: cada estado es una columna del Tablero.
+    pub status: String,
+    /// `CLIENTE`.
+    pub client: Option<String>,
+    /// `CREACIÓN`, como la manda BCM (fecha y hora en texto).
+    pub created: Option<String>,
+}
+
+/// Por qué no se pudieron traer los tickets de la Integración DPA.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind", content = "detail")]
+pub enum DpaError {
+    /// BCM rechazó el token (vencido, mal copiado o sin acceso a la base).
+    Auth,
+    /// No se llegó a BCM (sin red, proxy, tiempo agotado).
+    Network(String),
+    /// BCM respondió con un error o algo que no se entiende.
+    Api(String),
+}
+
+/// Respuesta a [`Request::DpaTickets`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DpaFetch {
+    pub tickets: Vec<DpaTicket>,
+    pub error: Option<DpaError>,
+}
+
 /// Mensaje app → daemon. `id` se repite en la [`Response`] correspondiente.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClientMessage {
@@ -388,6 +427,11 @@ pub enum Request {
     /// Registra (o quita) la línea de estado de Lenz en la configuración de Claude Code.
     SetClaudeStatusline {
         enabled: bool,
+    },
+    /// Tickets del dueño del `token` en la base Data & DPA de BCM, solo con GET
+    /// ([`Response::DpaTickets`]). El daemon no guarda el token: lo manda la app en cada pedido.
+    DpaTickets {
+        token: String,
     },
     /// Contenido de una carpeta (ruta absoluta): primero carpetas, después archivos.
     ListDir {
@@ -547,6 +591,7 @@ pub enum Response {
     },
     AgentUsage(Vec<UsageBucket>),
     ClaudeLimits(ClaudeLimits),
+    DpaTickets(DpaFetch),
     DirEntries(Vec<DirEntry>),
     /// Respuesta a [`Request::ListNotes`].
     Notes(Vec<NoteEntry>),

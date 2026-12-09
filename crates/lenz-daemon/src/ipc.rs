@@ -244,6 +244,17 @@ where
                 break;
             }
         };
+        // Los tickets de DPA van por la red (hasta un minuto): se atienden en su propia tarea.
+        if let Request::DpaTickets { token } = &msg.request {
+            let out = out_tx.clone();
+            let id = msg.id;
+            let token = token.clone();
+            tokio::spawn(async move {
+                let response = Response::DpaTickets(crate::dpa::fetch(&token).await);
+                let _ = out.send(ServerMessage::Response { id, response }).await;
+            });
+            continue;
+        }
         // Leer o guardar archivos puede tardar (un disco lento, una imagen grande): se hace en
         // otro hilo para que la entrada de las terminales de este cliente no espere detrás.
         if is_file_request(&msg.request) {
@@ -532,6 +543,10 @@ fn handle_request(
         | Request::CreateEntry { .. }
         | Request::RenameEntry { .. }
         | Request::TrashEntry { .. }) => file_request(request),
+        // Se atiende antes, en `handle_client`, sin bloquear al resto.
+        Request::DpaTickets { .. } => Response::Error {
+            message: "DpaTickets se atiende aparte".into(),
+        },
         Request::Shutdown => Response::Ok,
     }
 }

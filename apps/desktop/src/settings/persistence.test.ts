@@ -20,6 +20,10 @@ describe("ajustes", () => {
       lastVersion: "0.1.0",
       notifiedUpdate: "0.2.0",
       welcomed: true,
+      boardLabAdded: true,
+      dpaToken: "ABC123",
+      dpaOnBoard: false,
+      dpaRefresh: 15,
       boardColumns: [
         { id: "todo", name: "Ideas" },
         { id: "col-x", name: "Bloqueadas", icon: "blocked" },
@@ -187,5 +191,24 @@ describe("ajustes", () => {
     expect(resolveStartView({ ...DEFAULT_SETTINGS, startView: "last", lastView: "canvas" })).toBe(
       "canvas",
     );
+  });
+
+  describe("columna Lab", () => {
+    it("se agrega una vez, primera, a los tableros guardados antes", () => {
+      const old = JSON.stringify({ v: 1, boardColumns: [{ id: "todo", name: "" }] });
+      const parsed = parseSettings(old);
+      expect(parsed.boardColumns.map((c) => c.id)).toEqual(["lab", "todo"]);
+      expect(parsed.boardColumns[0]?.icon).toBe("lab");
+      expect(parsed.boardLabAdded).toBe(true);
+    });
+
+    it("si el usuario la quitó, no vuelve", () => {
+      const doc = JSON.stringify({
+        v: 1,
+        boardLabAdded: true,
+        boardColumns: [{ id: "todo", name: "" }],
+      });
+      expect(parseSettings(doc).boardColumns.map((c) => c.id)).toEqual(["todo"]);
+    });
   });
 });

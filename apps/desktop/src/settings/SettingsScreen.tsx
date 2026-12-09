@@ -7,6 +7,7 @@ import { fieldClass } from "./SettingsControls";
 import { AboutSection } from "./sections/AboutSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { CanvasSection } from "./sections/CanvasSection";
+import { DpaSection } from "./sections/DpaSection";
 import { GeneralSection } from "./sections/GeneralSection";
 import { NotesSection } from "./sections/NotesSection";
 import { ProvidersSection } from "./sections/ProvidersSection";
@@ -16,17 +17,23 @@ import { TerminalSection } from "./sections/TerminalSection";
 
 type SectionId = SettingsSectionId;
 
-const SECTIONS: { id: SectionId; Component: ComponentType }[] = [
-  { id: "general", Component: GeneralSection },
-  { id: "appearance", Component: AppearanceSection },
-  { id: "providers", Component: ProvidersSection },
-  { id: "skills", Component: SkillsSection },
-  { id: "terminal", Component: TerminalSection },
-  { id: "canvas", Component: CanvasSection },
-  { id: "notes", Component: NotesSection },
-  { id: "shortcuts", Component: ShortcutsSection },
-  { id: "about", Component: AboutSection },
+type Category = "app" | "agents" | "workspace" | "integrations" | "info";
+
+/** Las secciones, agrupadas por categoría en la lista (en este orden). */
+const SECTIONS: { id: SectionId; category: Category; Component: ComponentType }[] = [
+  { id: "general", category: "app", Component: GeneralSection },
+  { id: "appearance", category: "app", Component: AppearanceSection },
+  { id: "shortcuts", category: "app", Component: ShortcutsSection },
+  { id: "providers", category: "agents", Component: ProvidersSection },
+  { id: "skills", category: "agents", Component: SkillsSection },
+  { id: "terminal", category: "workspace", Component: TerminalSection },
+  { id: "canvas", category: "workspace", Component: CanvasSection },
+  { id: "notes", category: "workspace", Component: NotesSection },
+  { id: "dpa", category: "integrations", Component: DpaSection },
+  { id: "about", category: "info", Component: AboutSection },
 ];
+
+const CATEGORIES: Category[] = ["app", "agents", "workspace", "integrations", "info"];
 
 /**
  * Contenido de Ajustes: lista de secciones a la izquierda y la sección elegida a la derecha.
@@ -63,22 +70,44 @@ export function SettingsScreen() {
             className={`${fieldClass} w-full pl-[30px]`}
           />
         </div>
-        <nav aria-label={t.settings.sectionsNav} className="flex flex-col gap-0.5">
-          {visible.map((s) => {
-            const on = s.id === sectionId;
+        <nav
+          aria-label={t.settings.sectionsNav}
+          className="lenz-scroll -mr-3 flex min-h-0 flex-col overflow-y-auto pr-3"
+        >
+          {CATEGORIES.map((category) => {
+            const items = visible.filter((s) => s.category === category);
+            if (items.length === 0) return null;
             return (
-              <button
-                key={s.id}
-                type="button"
-                aria-current={on ? "page" : undefined}
-                onClick={() => setSectionId(s.id)}
-                className={`flex min-h-9 cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-body transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-electric-400/12 text-electric-400" : "bg-transparent text-ice/70 hover:bg-navy-900 hover:text-ice"}`}
+              // Cada categoría, separada por una línea de la anterior.
+              <section
+                key={category}
+                aria-labelledby={`settings-category-${category}`}
+                className="flex flex-col gap-0.5 border-navy-800 border-t py-3 first:border-t-0 first:pt-0"
               >
-                <span>{label(s.id)}</span>
-                {badge(s.id) && (
-                  <span className="text-caption text-ice/60 tabular-nums">{badge(s.id)}</span>
-                )}
-              </button>
+                <h2
+                  id={`settings-category-${category}`}
+                  className="m-0 mb-1 px-2.5 font-medium text-caption text-ice/45 uppercase tracking-[0.08em]"
+                >
+                  {t.settings.categories[category]}
+                </h2>
+                {items.map((s) => {
+                  const on = s.id === sectionId;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-current={on ? "page" : undefined}
+                      onClick={() => setSectionId(s.id)}
+                      className={`flex min-h-9 cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-body transition-colors focus-visible:outline-2 focus-visible:outline-electric-400 ${on ? "bg-electric-400/12 text-electric-400" : "bg-transparent text-ice/70 hover:bg-navy-900 hover:text-ice"}`}
+                    >
+                      <span>{label(s.id)}</span>
+                      {badge(s.id) && (
+                        <span className="text-caption text-ice/60 tabular-nums">{badge(s.id)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </section>
             );
           })}
         </nav>

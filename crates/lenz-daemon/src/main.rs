@@ -11,6 +11,7 @@ mod canvas_background;
 mod claude_accounts;
 mod claude_limits;
 mod commit_message;
+mod dpa;
 mod files;
 mod git;
 mod hooks;

@@ -2,8 +2,8 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, DirEntry, FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks, NoteMatch,
-    Request, Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
+    ClaudeLimits, DirEntry, DpaFetch, FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks,
+    NoteMatch, Request, Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -634,6 +634,15 @@ pub async fn rename_entry(
 #[tauri::command]
 pub async fn trash_entry(client: State<'_, DaemonClient>, path: String) -> CmdResult<()> {
     ok(client.request(Request::TrashEntry { path }).await?)
+}
+
+/// Tickets de la Integración DPA (solo lectura): el daemon hace el GET a BCM con el token.
+#[tauri::command]
+pub async fn dpa_tickets(client: State<'_, DaemonClient>, token: String) -> CmdResult<DpaFetch> {
+    match client.request(Request::DpaTickets { token }).await? {
+        Response::DpaTickets(fetch) => Ok(fetch),
+        other => Err(unexpected(other)),
+    }
 }
 
 fn ok(response: Response) -> CmdResult<()> {

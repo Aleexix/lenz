@@ -19,7 +19,8 @@ import type { TaskPriority } from "@/canvas/types";
 import { Dropdown, DropdownChevron } from "@/components/ui/Dropdown";
 import { BoardIcon, CanvasIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { Toast } from "@/components/ui/Toast";
-import { useT } from "@/i18n/i18n";
+import { BoardSourceSwitch, DpaBoard, useDpaAvailable } from "@/dpa/DpaBoard";
+import { t, useT } from "@/i18n/i18n";
 import type { AccountLimits, AgentState } from "@/lib/ipc";
 import {
   BOARD_ICONS,
@@ -32,6 +33,7 @@ import {
   MAX_COLUMN_NAME,
 } from "@/settings/persistence";
 import { freePosition, useCanvasStore, visibleOrigin } from "@/stores/canvas-store";
+import { useDpaStore } from "@/stores/dpa-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { showToast } from "@/stores/toast-store";
@@ -63,12 +65,15 @@ import {
 
 /** Color de cada columna de fábrica; las nuevas toman uno según su id. */
 const COLUMN_COLORS: Record<string, string> = {
+  lab: "var(--graph-cat-3)",
   todo: "color-mix(in srgb, var(--color-ice) 45%, transparent)",
   doing: "var(--color-electric-400)",
   review: "var(--color-warn)",
   done: "var(--color-ok)",
 };
 const columnColor = (id: string) => COLUMN_COLORS[id] ?? tagColor(id);
+/** Color de una columna: las de laboratorio van siempre en lila, se llamen como se llamen. */
+const LAB_COLOR = "var(--graph-cat-3)";
 
 /** Lo que dice de su agente la terminal conectada a una tarea. */
 type LinkedAgent = { agent: string | null; state: AgentState | null };
@@ -82,12 +87,22 @@ const FreezeOrder = createContext<() => void>(() => {});
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
+ * Vista Tablero: las tareas del lienzo o, si la Integración DPA está conectada y se elige, los
+ * tickets de DATA&DPA.
+ */
+export function BoardScreen() {
+  const dpa = useDpaAvailable();
+  const source = useDpaStore((st) => st.source);
+  return dpa && source === "dpa" ? <DpaBoard /> : <TasksBoard dpa={dpa} />;
+}
+
+/**
  * Vista Tablero (diseño «Carriles»): las tareas del lienzo del proyecto activo en columnas y,
  * si se elige, en carriles por agente (una fila por perfil de Proveedores y otra sin agente).
  * Son las mismas tareas: moverlas cambia su columna (`status`) y, de carril, su agente
  * (`agent`). Desde una tarjeta se lanza su agente en una terminal nueva, conectada a la tarea.
  */
-export function BoardScreen() {
+function TasksBoard({ dpa }: { dpa: boolean }) {
   const t = useT();
   const m = t.board;
   const columns = useSettingsStore((s) => s.settings.boardColumns);
@@ -254,45 +269,8 @@ export function BoardScreen() {
     installed.find((p) => p.id === assignedTo(card)) ?? installed[0];
   /** Lanza el agente elegido en el diálogo, en una terminal conectada a la tarea. */
   const work = (card: BoardCard, choice: WorkChoice) => {
-    const { agent, model, mode } = choice;
-    const spec = launchSpec(agent);
-    // Con varias cuentas de Claude, la elegida (por su carpeta, `CLAUDE_CONFIG_DIR`).
-    if (agent.provider === "claude") spec.env = accountEnv(spec.env, choice.account);
-    const message = cleanPrompt(choice.message);
-    spec.command = [
-      ...spec.command,
-      ...workArgs(agent.provider, model, mode),
-      ...(message ? [message] : []),
-    ];
-    // La terminal se llama como la tarea (LNZ-1): así se encuentra fácil.
-    spec.title = card.data.code;
-    // La terminal sale conectada a la tarea: si la tarea no se veía en el lienzo (solo del
-    // tablero, de Laboratorio o terminada), pasa a verse para que se note con quién está.
-    if (!shownOnCanvas(card.data, [...doneIds], labIds))
-      useCanvasStore.getState().patchData(card.id, "task", { onCanvas: true });
-    const before = new Set(useCanvasStore.getState().nodes.map((n) => n.id));
-    // Ya creada, se va al lienzo con la tarea y su terminal a la vista.
-    void useCanvasStore
-      .getState()
-      .createAt("terminal", { kind: "after", nodeId: card.id }, spec)
-      .then(() => {
-        const terminal = useCanvasStore
-          .getState()
-          .nodes.find((n) => n.type === "terminal" && !before.has(n.id));
-        if (!terminal) return;
-        useWorkspaceStore.getState().setView("canvas");
-        useCanvasStore.getState().reveal(card.id, [terminal.id]);
-      });
-    // Queda asignada a ese agente y, si estaba pendiente y se va a hacer, pasa a en curso.
-    const here = columnOf(card.data, columns);
-    patch(card.id, {
-      agent: agent.id,
-      ...(mode === "do" && here === "todo" && columns.some((c) => c.id === "doing")
-        ? { status: "doing" }
-        : {}),
-    });
+    launchWork(card, choice, columns);
     setWorking(null);
-    showToast(m.launched(agent.name, card.data.code));
   };
   const workingCard = working ? cards.find((c) => c.id === working) : undefined;
 
@@ -310,6 +288,7 @@ export function BoardScreen() {
           <h1 className="m-0 font-semibold text-[14px]">{m.title}</h1>
           <span className="font-mono text-caption text-ice/50 tabular-nums">{m.count(total)}</span>
         </div>
+        {dpa && <BoardSourceSwitch />}
         {total > 0 && (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <input
@@ -384,7 +363,9 @@ export function BoardScreen() {
           <p className="m-0 text-body text-ice/60">{m.emptyHint}</p>
           <button
             type="button"
-            onClick={() => void addTask(columns[0]?.id ?? "todo")}
+            onClick={() =>
+              void addTask((columns.find((c) => c.icon !== "lab") ?? columns[0])?.id ?? "todo")
+            }
             className="mt-1 rounded-md bg-electric-600 px-3 py-1.5 font-medium text-white text-xs hover:bg-electric-400"
           >
             {m.newTask}
@@ -400,7 +381,7 @@ export function BoardScreen() {
                   key={column.id}
                   column={column}
                   name={columnName(column)}
-                  color={columnColor(column.id)}
+                  color={column.icon === "lab" ? LAB_COLOR : columnColor(column.id)}
                   icon={column.icon ?? defaultColumnIcon(column.id)}
                   onIcon={(icon) =>
                     setColumns(columns.map((c) => (c.id === column.id ? { ...c, icon } : c)))
@@ -433,6 +414,7 @@ export function BoardScreen() {
                   <Zone
                     key={key}
                     zone={key}
+                    lab={column.icon === "lab"}
                     drag={drag}
                     onLeave={() => setFrozen(null)}
                     footer={
@@ -529,11 +511,57 @@ export function BoardScreen() {
   );
 }
 
+/**
+ * Lanza el agente elegido en el diálogo, en una terminal conectada a la tarea, y se va al lienzo
+ * con las dos a la vista. Lo usan el Tablero de tareas y el de DATA&DPA.
+ */
+export function launchWork(card: BoardCard, choice: WorkChoice, columns: readonly BoardColumn[]) {
+  const m = t().board;
+  const { agent, model, mode } = choice;
+  const spec = launchSpec(agent);
+  // Con varias cuentas de Claude, la elegida (por su carpeta, `CLAUDE_CONFIG_DIR`).
+  if (agent.provider === "claude") spec.env = accountEnv(spec.env, choice.account);
+  const message = cleanPrompt(choice.message);
+  spec.command = [
+    ...spec.command,
+    ...workArgs(agent.provider, model, mode),
+    ...(message ? [message] : []),
+  ];
+  // La terminal se llama como la tarea (LNZ-1): así se encuentra fácil.
+  spec.title = card.data.code;
+  // La terminal sale conectada a la tarea: si la tarea no se veía en el lienzo (solo del
+  // tablero, de Laboratorio o terminada), pasa a verse para que se note con quién está.
+  if (!shownOnCanvas(card.data, doneColumnIds(columns), labColumnIds(columns)))
+    useCanvasStore.getState().patchData(card.id, "task", { onCanvas: true });
+  const before = new Set(useCanvasStore.getState().nodes.map((n) => n.id));
+  // Ya creada, se va al lienzo con la tarea y su terminal a la vista.
+  void useCanvasStore
+    .getState()
+    .createAt("terminal", { kind: "after", nodeId: card.id }, spec)
+    .then(() => {
+      const terminal = useCanvasStore
+        .getState()
+        .nodes.find((n) => n.type === "terminal" && !before.has(n.id));
+      if (!terminal) return;
+      useWorkspaceStore.getState().setView("canvas");
+      useCanvasStore.getState().reveal(card.id, [terminal.id]);
+    });
+  // Queda asignada a ese agente y, si estaba pendiente y se va a hacer, pasa a en curso.
+  const here = columnOf(card.data, columns);
+  useCanvasStore.getState().patchData(card.id, "task", {
+    agent: agent.id,
+    ...(mode === "do" && here === "todo" && columns.some((c) => c.id === "doing")
+      ? { status: "doing" }
+      : {}),
+  });
+  showToast(m.launched(agent.name, card.data.code));
+}
+
 /** Sin cuentas leídas todavía (mismo arreglo siempre: no repinta). */
 const NO_ACCOUNTS: AccountLimits[] = [];
 
 /** Lo que se eligió en el diálogo para pasarle una tarea a un agente. */
-type WorkChoice = {
+export type WorkChoice = {
   agent: AgentProfile;
   model: string;
   mode: WorkMode;
@@ -543,7 +571,7 @@ type WorkChoice = {
 };
 
 /** Fondo y marco de los diálogos del tablero. Esc o un clic afuera cierran. */
-function Modal({
+export function Modal({
   label,
   onClose,
   width,
@@ -591,7 +619,7 @@ const fieldLabel = "font-medium text-caption text-ice/60 uppercase tracking-[0.0
  * Pasarle una tarea a un agente: qué agente, con qué modelo, qué va a hacer (hacerla, solo
  * revisarla o planearla) y el mensaje, que se puede cambiar antes de lanzarlo.
  */
-function WorkDialog({
+export function WorkDialog({
   card,
   agents,
   initial,
@@ -996,12 +1024,15 @@ type Drag = ReturnType<typeof useCardDrag>;
 
 function Zone({
   zone,
+  lab,
   drag,
   onLeave,
   footer,
   children,
 }: {
   zone: string;
+  /** Columna de laboratorio: fondo lila suave. */
+  lab: boolean;
   drag: Drag;
   onLeave: () => void;
   footer?: ReactNode;
@@ -1012,7 +1043,7 @@ function Zone({
     <div
       data-zone={zone}
       onPointerLeave={onLeave}
-      className={`flex min-h-[72px] flex-col gap-1.5 border-navy-800/70 border-b border-l p-2 transition-colors duration-150 motion-reduce:transition-none ${over ? "bg-electric-400/[0.06]" : ""}`}
+      className={`flex min-h-[72px] flex-col gap-1.5 border-navy-800/70 border-b border-l p-2 transition-colors duration-150 motion-reduce:transition-none ${over ? "bg-electric-400/[0.06]" : lab ? "bg-[color-mix(in_srgb,var(--graph-cat-3)_7%,transparent)]" : ""}`}
     >
       {children}
       {over && drag.state && (
@@ -1058,7 +1089,9 @@ function ColumnHeader({
 }) {
   const m = useT().board;
   return (
-    <div className="sticky top-0 z-10 flex h-10 items-center gap-2 border-navy-800 border-b border-l bg-navy-950 px-3">
+    <div
+      className={`sticky top-0 z-10 flex h-10 items-center gap-2 border-navy-800 border-b border-l px-3 ${icon === "lab" ? "bg-[color-mix(in_srgb,var(--graph-cat-3)_12%,var(--color-navy-950))]" : "bg-navy-950"}`}
+    >
       {editing ? (
         <Dropdown
           label={m.columnIcon}
@@ -1091,7 +1124,11 @@ function ColumnHeader({
           className="h-7 min-w-0 flex-1 rounded-md border border-navy-800 bg-navy-975 px-2 text-small text-ice outline-none focus-visible:border-electric-400"
         />
       ) : (
-        <h2 className="m-0 min-w-0 flex-1 truncate font-medium text-small text-ice/90">{name}</h2>
+        <h2
+          className={`m-0 min-w-0 flex-1 truncate font-medium text-small ${icon === "lab" ? "text-[var(--graph-cat-3)]" : "text-ice/90"}`}
+        >
+          {name}
+        </h2>
       )}
       {editing ? (
         <span className="flex items-center">
@@ -1272,7 +1309,7 @@ function FilterSelect({
   );
 }
 
-function SmallButton({
+export function SmallButton({
   label,
   disabled,
   onClick,

@@ -513,6 +513,65 @@ body.lenz-resizing-y * {
   }
 }
 
+/* ---- Integración DPA: portada animada (settings/sections/DpaSection.tsx) --------------- */
+/* Fondo de puntos, robot que flota y parpadea, antena que late y tickets que corren por las
+ * líneas de BCM al Tablero. */
+.lenz-dpa-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-ice) 8%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+}
+@keyframes lenz-dpa-float {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes lenz-dpa-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.15);
+  }
+}
+@keyframes lenz-dpa-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+@keyframes lenz-dpa-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.lenz-dpa-float {
+  animation: lenz-dpa-float 4s ease-in-out infinite;
+}
+.lenz-dpa-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lenz-dpa-blink 5s infinite;
+}
+.lenz-dpa-flow {
+  stroke-dasharray: 4 6;
+  animation: lenz-dpa-dash 1.1s linear infinite;
+}
+.lenz-dpa-pulse {
+  animation: lenz-dpa-pulse 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-dpa-float,
+  .lenz-dpa-eye,
+  .lenz-dpa-flow,
+  .lenz-dpa-pulse {
+    animation: none;
+  }
+}
+
 /* ---- Explorador y editor (traído de la rama de Francis) -------------------------------- */
 
 /* ---------------------------------------------------------------------------------------- */
