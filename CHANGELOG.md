@@ -7,6 +7,18 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.11
+
+### Nuevo
+
+- Integración DPA: pega tu token de BCM en Ajustes y ve tus tickets abiertos de DATA&DPA en el Tablero, con una columna por estado. Lenz solo consulta: en BCM no cambia nada.
+- Haz clic en un ticket para ver su título completo y su descripción, pásalo a un agente o míralo en el lienzo, igual que una tarea.
+- El Tablero de tareas trae la columna Lab primero, para las tareas de laboratorio.
+
+### Mejoras
+
+- Ajustes queda ordenado por categorías: Aplicación, Agentes, Espacio de trabajo, Integraciones e Información.
+
 ## 0.1.10
 
 ### Arreglos
