@@ -5,6 +5,7 @@
 //! - `lenz-daemon --build-id <id>`: lo lanza la app.
 //! - `lenz-daemon --stop`: apaga el daemon que esté corriendo (útil en desarrollo).
 //! - `lenz-daemon --hook <evento>`: lo ejecuta Claude Code en sus hooks (ver `hooks.rs`).
+//! - `lenz-daemon --plan …`: el comando `lenz plan` de las terminales (ver `plan_cli.rs`).
 
 mod agent_detect;
 mod canvas_background;
@@ -18,6 +19,7 @@ mod hooks;
 mod ipc;
 mod notes;
 mod paste;
+mod plan_cli;
 mod pty;
 mod resume;
 mod session;
@@ -42,6 +44,9 @@ fn main() -> anyhow::Result<()> {
     if args.iter().any(|a| a == "--hook") {
         hooks::run_hook(&args);
         return Ok(());
+    }
+    if args.iter().any(|a| a == plan_cli::FLAG) {
+        std::process::exit(plan_cli::run(&args));
     }
     if args.iter().any(|a| a == "--stop") {
         return tokio::runtime::Runtime::new()?.block_on(stop());
@@ -73,6 +78,7 @@ fn main() -> anyhow::Result<()> {
     // Hooks de Claude Code para el estado de los agentes en las pestañas.
     std::thread::spawn(|| {
         hooks::install();
+        plan_cli::install();
         claude_limits::repair();
     });
     let daemon = ipc::Daemon::new(build_id);

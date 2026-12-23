@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 24;
+pub const PROTOCOL_VERSION: u32 = 25;
 
 /// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
 /// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
@@ -24,6 +24,9 @@ pub const PROTOCOL_VERSION: u32 = 24;
 /// 21: `NoteLinks` (enlaces entre notas), por la misma razón.
 /// 22: `SearchNotes` (buscar dentro del texto de las notas), por la misma razón.
 /// 24: `DpaTickets` (tickets de la Integración DPA), por la misma razón.
+/// 25 no la sube: el plan del agente (`plan` en `SetAgentState`, `SessionInfo` y
+/// `Event::AgentState`) son campos con `#[serde(default)]` que un daemon viejo ignora, y
+/// `UpdatePlan` lo manda solo el comando `lenz plan`, que es del mismo build que su daemon.
 pub const MIN_DAEMON_PROTOCOL: u32 = 24;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
@@ -69,6 +72,46 @@ pub struct SessionInfo {
     /// su conversación o cerrar.
     #[serde(default)]
     pub dormant: bool,
+    /// Plan del agente (su lista de pasos, según sus hooks), con los pasos borrados como
+    /// [`PlanStatus::Deleted`]. La UI lo vuelca en la tarea conectada a la terminal en el lienzo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plan: Vec<PlanItem>,
+}
+
+/// Estado de un paso del plan de un agente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlanStatus {
+    Pending,
+    InProgress,
+    Completed,
+    /// El agente lo quitó de su plan: la UI quita el check que había creado.
+    Deleted,
+}
+
+/// Un paso del plan de un agente. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanItem {
+    /// Único en la sesión: incluye la conversación (`<conversación>:<id del agente>`).
+    pub id: String,
+    pub text: String,
+    pub status: PlanStatus,
+}
+
+/// Lo que cambió en el plan del agente, según un hook (ver `hooks.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlanChange {
+    /// Un paso nuevo (`TaskCreate` de Claude Code).
+    Add { id: String, text: String },
+    /// Cambió el estado o el texto de un paso (`TaskUpdate`).
+    Update {
+        id: String,
+        status: Option<PlanStatus>,
+        text: Option<String>,
+    },
+    /// La lista entera (`TodoWrite` de versiones anteriores): lo que no venga queda borrado.
+    Replace { items: Vec<PlanItem> },
 }
 
 /// Estado de un agente, informado por sus hooks (ver `crates/lenz-daemon/src/hooks.rs`).
@@ -546,6 +589,15 @@ pub enum Request {
         /// Conversación de Claude Code (`session_id` del hook); `None` deja la que había.
         #[serde(default)]
         conversation: Option<String>,
+        /// Cambio en el plan del agente, si el hook fue de su lista de pasos.
+        #[serde(default)]
+        plan: Option<PlanChange>,
+    },
+    /// Cambia el plan del agente de la sesión: lo manda `lenz plan` (ver `plan_cli.rs`). Se
+    /// reenvía a todos como [`Event::AgentState`]. Solo lo usa el comando, no la app.
+    UpdatePlan {
+        session: SessionId,
+        change: PlanChange,
     },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
@@ -651,6 +703,9 @@ pub enum Event {
         /// Última conversación conocida de la sesión (para reanudarla).
         #[serde(default)]
         conversation: Option<String>,
+        /// El plan entero, si cambió con este aviso (`None`: sigue igual).
+        #[serde(default)]
+        plan: Option<Vec<PlanItem>>,
     },
     /// Algo cambió en la bóveda de notas vigilada ([`Request::WatchNotes`]). Va a todos los
     /// clientes. `paths`: rutas relativas a la bóveda con `/` (agrupadas, sin repetir).

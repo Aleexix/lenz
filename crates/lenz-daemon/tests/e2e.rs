@@ -218,6 +218,7 @@ async fn sessions_survive_client_disconnect() {
             state,
             agent,
             conversation,
+            ..
         }) = events.pop()
         {
             assert_eq!(session, id);
@@ -239,6 +240,30 @@ async fn sessions_survive_client_disconnect() {
     let listed = sessions.iter().find(|s| s.id == id).unwrap();
     assert_eq!(listed.agent_state, Some(lenz_protocol::AgentState::Working));
     assert_eq!(listed.conversation.as_deref(), Some("conv-1"));
+
+    // `lenz plan` (el mismo binario con `--plan`) arma el plan de la sesión (ADR 0012).
+    let plan = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_lenz-daemon"))
+            .arg("--plan")
+            .args(args)
+            .env("LENZ_SESSION_ID", &id.0)
+            .env_remove("LENZ_HOOK_ENDPOINT")
+            .output()
+            .expect("no se pudo correr lenz plan");
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    assert_eq!(
+        plan(&["plan", "set", "Leer", "Probar"]),
+        "1 [ ] Leer\n2 [ ] Probar"
+    );
+    assert_eq!(plan(&["done", "1"]), "1 [x] Leer\n2 [ ] Probar");
+    let Response::Sessions(sessions) = client.call(Request::ListSessions, &mut events).await else {
+        panic!("se esperaba Sessions");
+    };
+    let listed = sessions.iter().find(|s| s.id == id).unwrap();
+    assert_eq!(listed.plan.len(), 2);
+    assert_eq!(listed.plan[0].status, lenz_protocol::PlanStatus::Completed);
 
     // El lienzo se guarda en SQLite y vuelve igual.
     let mut events = Vec::new();

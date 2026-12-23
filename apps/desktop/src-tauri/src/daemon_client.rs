@@ -18,8 +18,8 @@ use std::{
 };
 
 use lenz_protocol::{
-    frame, paths, transport, AgentState, ClientMessage, Event, Request, Response, ServerMessage,
-    SessionId, MIN_DAEMON_PROTOCOL, PROTOCOL_VERSION,
+    frame, paths, transport, AgentState, ClientMessage, Event, PlanItem, Request, Response,
+    ServerMessage, SessionId, MIN_DAEMON_PROTOCOL, PROTOCOL_VERSION,
 };
 use tauri::{
     ipc::{Channel, InvokeResponseBody},
@@ -343,6 +343,8 @@ struct AgentStatePayload {
     state: Option<AgentState>,
     agent: Option<String>,
     conversation: Option<String>,
+    /// El plan entero del agente si cambió (`None`: sigue igual).
+    plan: Option<Vec<PlanItem>>,
 }
 
 fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
@@ -352,6 +354,7 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
             state,
             agent,
             conversation,
+            plan,
         } => {
             let _ = app.emit(
                 AGENT_STATE_EVENT,
@@ -360,6 +363,7 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
                     state,
                     agent,
                     conversation,
+                    plan,
                 },
             );
             return;

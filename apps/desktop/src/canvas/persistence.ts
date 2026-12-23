@@ -114,6 +114,7 @@ function taskData(raw: unknown): TaskNodeData {
           id: str(i.id, crypto.randomUUID()),
           text: str(i.text),
           done: i.done === true,
+          ...(typeof i.plan === "string" && i.plan.length <= 200 ? { plan: i.plan } : {}),
         }))
       : [],
     ...(typeof d.status === "string" && d.status.length > 0 && d.status.length <= 40

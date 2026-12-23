@@ -52,9 +52,9 @@ export function App() {
     void detectShells();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));
-    const unlistenAgents = onAgentState((session, state, agent, conversation) => {
+    const unlistenAgents = onAgentState((session, state, agent, conversation, plan) => {
       const before = useSessionsStore.getState().sessions.find((s) => s.id === session);
-      useSessionsStore.getState().setAgentState(session, state, agent, conversation);
+      useSessionsStore.getState().setAgentState(session, state, agent, conversation, plan);
       if (before && before.agentState !== state) alertAgentState(session, state);
     });
     const stopExitAlerts = watchSessionExits();

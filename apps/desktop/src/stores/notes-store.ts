@@ -3,14 +3,13 @@ import { baseName } from "@/explorer/paths";
 import { t } from "@/i18n/i18n";
 import {
   createEntry,
+  ensureNotesVault,
   fileModified,
   hasBackend,
-  listDir,
   listNotes,
   type NoteEntry,
   type NoteLink,
   noteLinks,
-  pickFolder,
   readFile,
   renameEntry,
   trashEntry,
@@ -89,15 +88,12 @@ type NotesState = {
   /** Cambia cada vez que se pide mostrar una nota en el árbol (para llevarla a la vista). */
   revealed: { path: string; at: number } | null;
 
-  /** Lee la bóveda de los ajustes (o se vacía si no hay) y reabre sus pestañas. */
+  /** Lee la carpeta de notas de Lenz (la crea la primera vez) y reabre sus pestañas. */
   load: () => Promise<void>;
   refresh: () => Promise<void>;
   /** Vuelve a leer los enlaces de esas notas (o de todas). */
   /** Relee los enlaces (de todas, o de `paths`). Devuelve `true` si alguna pedida ya no existe. */
   refreshLinks: (paths?: string[]) => Promise<boolean>;
-  chooseVault: () => Promise<void>;
-  /** Crea una carpeta «Notas» nueva dentro de la que se elija y la usa como bóveda. */
-  createVault: () => Promise<void>;
   toggleDir: (path: string) => void;
   collapseAll: () => void;
   setTargetDir: (dir: string) => void;
@@ -146,6 +142,28 @@ const patch = (notes: OpenNote[], path: string, data: Partial<OpenNote>) =>
 export const isDirty = (n: OpenNote) => n.text !== null && n.text !== n.savedText;
 
 const currentVault = () => useSettingsStore.getState().settings.notesVault;
+
+/** La carpeta de notas de Lenz, una vez creada (se pide al daemon una sola vez). */
+let ownVault: Promise<string> | null = null;
+
+/**
+ * Deja en los ajustes la carpeta de notas de Lenz. Si había otra (de cuando se elegía), la
+ * reemplaza: sus notas no se tocan, solo se dejan de mostrar.
+ */
+async function adoptOwnVault() {
+  if (!hasBackend()) return;
+  ownVault ??= ensureNotesVault();
+  try {
+    const vault = await ownVault;
+    if (currentVault() === vault) return;
+    useSettingsStore
+      .getState()
+      .update({ notesVault: vault, notesTabs: [], notesActive: null, notesPinned: [] });
+  } catch (error) {
+    ownVault = null;
+    showToast(t().notes.failed(message(error)));
+  }
+}
 
 /** Guardados automáticos pendientes, por id de nota. */
 const timers = new Map<string, number>();
@@ -382,6 +400,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
     revealed: null,
 
     load: async () => {
+      await adoptOwnVault();
       const vault = currentVault();
       if (vault === get().vault && get().entries !== null) {
         // Ya estaba cargada (se volvió a la vista): se relee por si algo cambió mientras no se
@@ -476,36 +495,6 @@ export const useNotesStore = create<NotesState>((set, get) => {
       } catch {
         // Sin enlaces entrantes hasta el próximo aviso; no es grave.
         return false;
-      }
-    },
-
-    chooseVault: async () => {
-      try {
-        const picked = await pickFolder(t().notes.chooseTitle);
-        if (!picked) return;
-        useSettingsStore
-          .getState()
-          .update({ notesVault: picked, notesTabs: [], notesActive: null, notesPinned: [] });
-        await get().load();
-      } catch (error) {
-        fail(error);
-      }
-    },
-
-    createVault: async () => {
-      try {
-        const parent = await pickFolder(t().notes.createTitle);
-        if (!parent) return;
-        const taken = (await listDir(parent)).map((e) => e.name);
-        const name = uniqueName(taken, "", t().notes.defaultVault);
-        const vault = absolutePath(parent, name);
-        await createEntry(vault, true);
-        useSettingsStore
-          .getState()
-          .update({ notesVault: vault, notesTabs: [], notesActive: null, notesPinned: [] });
-        await get().load();
-      } catch (error) {
-        fail(error);
       }
     },
 

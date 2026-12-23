@@ -252,6 +252,7 @@ fn apply(
             state: None,
             agent: next,
             conversation: info.conversation,
+            plan: None,
         });
     }
     settled

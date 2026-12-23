@@ -7,11 +7,16 @@
 //! Fuera de Lenz no hacen nada: sin `LENZ_SESSION_ID` (lo pone el daemon en cada sesión) el hook
 //! sale al instante. Dentro, le avisa al daemon de esa sesión (`LENZ_HOOK_ENDPOINT`) con
 //! [`Request::SetAgentState`]. Ver `docs/adr/0004-estado-de-agentes-por-hooks.md`.
+//!
+//! El mismo hook de `PostToolUse` lleva el plan del agente: cuando Claude Code arma o avanza su
+//! lista de pasos (`TaskCreate`, `TaskUpdate`, o `TodoWrite` en versiones anteriores) se manda
+//! como [`PlanChange`], y la UI lo vuelca en la tarea conectada a la terminal (ADR 0012).
 
 use std::{io::Read, path::Path, time::Duration};
 
 use lenz_protocol::{
-    frame, paths, transport, AgentState, ClientMessage, Request, ServerMessage, SessionId,
+    frame, paths, transport, AgentState, ClientMessage, PlanChange, PlanItem, PlanStatus, Request,
+    ServerMessage, SessionId,
 };
 use serde_json::{json, Map, Value};
 
@@ -103,8 +108,28 @@ fn merge_hooks(settings: &mut Value, exe: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `lenz-daemon --hook <evento>`: lo ejecuta Claude Code. Nunca falla ni imprime nada (lo que
-/// escriba en stdout podría terminar en el contexto del agente).
+/// Lo que se le dice a Claude Code al empezar en una terminal de Lenz (`SessionStart`): que su
+/// lista de pasos se ve como checks en la tarea conectada (ADR 0012). Sin esto, el agente no lo
+/// sabe y se pone a buscar cómo hablar con Lenz.
+const PLAN_CONTEXT: &str = "Estás en una terminal de Lenz. Cuando un trabajo tenga varios pasos, \
+arma el plan con el comando `lenz plan` (ya está en el PATH; ejecútalo con tu herramienta de \
+comandos): `lenz plan set \"paso 1\" \"paso 2\" …` crea el plan, `lenz plan start N` al empezar \
+un paso, `lenz plan done N` al terminarlo y `lenz plan` lo muestra. Lenz muestra esos pasos como \
+checks en la tarea del lienzo conectada a esta terminal. No busques otra forma de hablar con Lenz.";
+
+/// La salida del hook de `SessionStart`: JSON que Claude Code agrega a su contexto.
+fn start_output() -> String {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": PLAN_CONTEXT,
+        }
+    })
+    .to_string()
+}
+
+/// `lenz-daemon --hook <evento>`: lo ejecuta Claude Code. Nunca falla. Solo imprime en el
+/// `SessionStart` de una terminal de Lenz (lo que sale por stdout va al contexto del agente).
 pub fn run_hook(args: &[String]) {
     let kind = args
         .iter()
@@ -122,6 +147,10 @@ pub fn run_hook(args: &[String]) {
     let Ok(session) = std::env::var("LENZ_SESSION_ID") else {
         return;
     };
+    if kind == "start" {
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(start_output().as_bytes());
+    }
     if let Ok(endpoint) = std::env::var(ENDPOINT_ENV) {
         std::env::set_var(paths::ENDPOINT_ENV, endpoint);
     }
@@ -133,12 +162,14 @@ pub fn run_hook(args: &[String]) {
     };
     // El temporizador se crea dentro del runtime (fuera de él, tokio entra en pánico).
     let conversation = conversation_of(&input);
+    let plan = (kind == "working").then(|| plan_of(&input)).flatten();
     runtime.block_on(async {
         let request = Request::SetAgentState {
             session: SessionId(session),
             state,
             agent: agent_for(kind),
             conversation,
+            plan,
         };
         let _ = tokio::time::timeout(TIMEOUT, send(request)).await;
     });
@@ -187,6 +218,88 @@ fn conversation_with(input: &str, saved: impl Fn(&str) -> bool) -> Option<String
         .as_str()
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
+}
+
+/// El cambio del plan que trae un `PostToolUse`, si la herramienta fue de la lista de pasos de
+/// Claude Code. Los ids llevan la conversación delante: `"1"` se repite en cada conversación.
+fn plan_of(input: &str) -> Option<PlanChange> {
+    let value = serde_json::from_str::<Value>(input).ok()?;
+    let conversation = value
+        .get("session_id")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let key = |id: &str| format!("{conversation}:{id}");
+    let tool_input = value.get("tool_input")?;
+    let text = |v: &Value, field: &str| {
+        v.get(field)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+    };
+    match value.get("tool_name")?.as_str()? {
+        "TaskCreate" => {
+            // El id lo pone Claude Code: viene en la respuesta (`{"task":{"id":"1",…}}`).
+            let task = value.get("tool_response")?.get("task")?;
+            let id = id_of(task.get("id")?)?;
+            let text = text(tool_input, "subject").or_else(|| text(task, "subject"))?;
+            Some(PlanChange::Add { id: key(&id), text })
+        }
+        "TaskUpdate" => {
+            let id = id_of(tool_input.get("taskId")?)?;
+            let status = tool_input
+                .get("status")
+                .and_then(Value::as_str)
+                .and_then(status_of);
+            let text = text(tool_input, "subject");
+            (status.is_some() || text.is_some()).then(|| PlanChange::Update {
+                id: key(&id),
+                status,
+                text,
+            })
+        }
+        "TodoWrite" => {
+            let items = tool_input
+                .get("todos")?
+                .as_array()?
+                .iter()
+                .filter_map(|todo| {
+                    let text = text(todo, "content")?;
+                    let status = todo
+                        .get("status")
+                        .and_then(Value::as_str)
+                        .and_then(status_of)
+                        .unwrap_or(PlanStatus::Pending);
+                    Some(PlanItem {
+                        id: key(&format!("todo:{text}")),
+                        text,
+                        status,
+                    })
+                })
+                .collect();
+            Some(PlanChange::Replace { items })
+        }
+        _ => None,
+    }
+}
+
+/// El id de un paso: Claude Code lo manda como texto, pero se acepta también un número.
+fn id_of(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn status_of(status: &str) -> Option<PlanStatus> {
+    match status {
+        "pending" => Some(PlanStatus::Pending),
+        "in_progress" => Some(PlanStatus::InProgress),
+        "completed" => Some(PlanStatus::Completed),
+        "deleted" => Some(PlanStatus::Deleted),
+        _ => None,
+    }
 }
 
 /// Qué agente corre en la sesión: Claude Code mientras no haya terminado (`end`). La pestaña
@@ -252,6 +365,51 @@ mod tests {
             Some(Some(AgentState::NeedsInput))
         );
         assert_eq!(state_for("otro", ""), None);
+    }
+
+    #[test]
+    fn tells_claude_about_the_plan_at_start() {
+        let out: Value = serde_json::from_str(&start_output()).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["hookEventName"], "SessionStart");
+        let context = out["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap();
+        assert!(context.contains("lenz plan set") && context.contains("lenz plan done"));
+    }
+
+    #[test]
+    fn reads_the_plan_of_claude_code() {
+        // Payloads reales de Claude Code 2.1 (capturados con un hook).
+        let create = r#"{"session_id":"c1","tool_name":"TaskCreate","tool_input":{"subject":"Paso uno","description":"Paso uno"},"tool_response":{"task":{"id":"1","subject":"Paso uno"}}}"#;
+        assert_eq!(
+            plan_of(create),
+            Some(PlanChange::Add {
+                id: "c1:1".into(),
+                text: "Paso uno".into()
+            })
+        );
+        let update = r#"{"session_id":"c1","tool_name":"TaskUpdate","tool_input":{"taskId":"1","status":"completed"},"tool_response":{"success":true}}"#;
+        assert_eq!(
+            plan_of(update),
+            Some(PlanChange::Update {
+                id: "c1:1".into(),
+                status: Some(PlanStatus::Completed),
+                text: None
+            })
+        );
+        let todo = r#"{"session_id":"c1","tool_name":"TodoWrite","tool_input":{"todos":[{"content":"Leer","status":"completed"},{"content":"Escribir","status":"in_progress"}]}}"#;
+        let Some(PlanChange::Replace { items }) = plan_of(todo) else {
+            panic!("se esperaba la lista entera");
+        };
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].id, "c1:todo:Leer");
+        assert_eq!(items[1].status, PlanStatus::InProgress);
+        // Otra herramienta, o un TaskUpdate sin nada que cambiar, no tocan el plan.
+        assert_eq!(plan_of(r#"{"tool_name":"Bash","tool_input":{}}"#), None);
+        assert_eq!(
+            plan_of(r#"{"tool_name":"TaskUpdate","tool_input":{"taskId":"1","owner":"x"}}"#),
+            None
+        );
     }
 
     #[test]

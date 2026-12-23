@@ -7,6 +7,7 @@ import type {
   XYPosition,
 } from "@xyflow/react";
 import { create } from "zustand";
+import { applyAgentPlans } from "@/canvas/agent-plan";
 import {
   collapsedSquadWidth,
   gridPosition,
@@ -1054,4 +1055,22 @@ useWorkspaceStore.subscribe((state, prev) => {
 });
 useSettingsStore.subscribe((state, prev) => {
   if (state.settings.projects !== prev.settings.projects) resyncSessions();
+});
+
+// El plan de los agentes (sus hooks) se vuelca en las tareas conectadas a su terminal: al
+// cambiar el plan, al conectar una tarea y al abrir el lienzo (pone al día lo que pasó con la
+// app cerrada o en otro proyecto). Ver `canvas/agent-plan.ts`.
+const appliedPlanSteps = new Map<string, string>();
+const syncAgentPlans = () => {
+  const s = useCanvasStore.getState();
+  if (!s.restored) return;
+  const sessions = useSessionsStore.getState().sessions;
+  const nodes = applyAgentPlans(s.nodes, s.edges, sessions, appliedPlanSteps);
+  if (nodes !== s.nodes) useCanvasStore.setState({ nodes });
+};
+useSessionsStore.subscribe((state, prev) => {
+  if (state.sessions !== prev.sessions) syncAgentPlans();
+});
+useCanvasStore.subscribe((state, prev) => {
+  if (state.edges !== prev.edges || state.restored !== prev.restored) syncAgentPlans();
 });

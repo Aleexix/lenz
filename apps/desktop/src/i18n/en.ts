@@ -478,12 +478,7 @@ export const en: Messages = {
     tree: "Vault notes",
     emptyTitle: "Your notes, as Markdown files",
     emptyBody:
-      "Pick the folder for your notes. It can be an Obsidian vault you already have: Lenz reads and saves the same .md files, and changes made outside show up here right away.",
-    choose: "Choose a folder",
-    create: "Create a new folder",
-    chooseTitle: "Notes folder",
-    createTitle: "Where to create the notes folder",
-    defaultVault: "Notes",
+      "Lenz keeps your notes as .md files in its own folder (C:\\Lenz\\Notas on Windows, ~/Lenz/Notas on macOS). They're used from the desktop app.",
     untitled: "Untitled",
     newFolderName: "New folder",
     newNote: "New note",
@@ -491,7 +486,6 @@ export const en: Messages = {
     rename: "Rename",
     trash: "Move to trash",
     deleteKey: "Del",
-    changeVault: "Change the notes folder",
     refresh: "Refresh",
     loading: "Reading your notes…",
     noNotes: "There are no notes in this folder yet.",
@@ -1239,12 +1233,9 @@ export const en: Messages = {
     notes: {
       description: "The folder for your notes (Notes view).",
       vault: "Notes folder",
-      vaultHint: "One for all of Lenz. It can be an Obsidian vault: the same .md files are used.",
-      none: "Not chosen",
-      choose: "Choose…",
-      change: "Change…",
-      forget: "Remove",
-      forgetHint: "Lenz stops using it; the folder and its notes aren't touched.",
+      vaultHint:
+        "Lenz creates it for you: C:\\Lenz\\Notas on Windows, ~/Lenz/Notas on macOS. They're plain .md files: you can open it with Obsidian too.",
+      reveal: "Show",
       zones: "Graph zones",
       zonesHint:
         "Splits the graph into zones. A note you drop in one stays there and gets `zona:` with its name.",

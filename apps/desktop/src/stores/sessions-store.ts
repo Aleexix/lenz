@@ -5,6 +5,7 @@ import {
   createSession,
   type LaunchSpec,
   listSessions,
+  type PlanItem,
   renameSession,
   type SessionInfo,
 } from "@/lib/ipc";
@@ -46,12 +47,13 @@ type SessionsState = {
   /** Sesión vieja → la que la reemplazó al reanudarla. */
   replacedBy: Record<string, string>;
   markExited: (sessionId: string, code: number | null) => void;
-  /** Lo que informaron los hooks; `conversation: null` deja la que había. */
+  /** Lo que informaron los hooks; `conversation` y `plan` en `null` dejan lo que había. */
   setAgentState: (
     sessionId: string,
     state: AgentState | null,
     agent: string | null,
     conversation?: string | null,
+    plan?: PlanItem[] | null,
   ) => void;
   /**
    * Agentes que terminaron su turno sin que el usuario mirara su pestaña: el punto verde del
@@ -183,11 +185,17 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         : { programTitles: { ...s.programTitles, [sessionId]: title } },
     ),
 
-  setAgentState: (sessionId, state, agent, conversation) =>
+  setAgentState: (sessionId, state, agent, conversation, plan) =>
     set((s) => ({
       sessions: s.sessions.map((x) =>
         x.id === sessionId
-          ? { ...x, agentState: state, agent, conversation: conversation ?? x.conversation }
+          ? {
+              ...x,
+              agentState: state,
+              agent,
+              conversation: conversation ?? x.conversation,
+              plan: plan ?? x.plan,
+            }
           : x,
       ),
       doneUnseen: state === "done" ? s.doneUnseen : without(s.doneUnseen, sessionId),

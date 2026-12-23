@@ -410,17 +410,40 @@ fn handle_request(
             state,
             agent,
             conversation,
+            plan,
         } => match daemon.sessions.get(&session) {
             Some(s) => {
-                if s.set_agent_state(state, agent.clone(), conversation) {
+                let changed = s.set_agent_state(state, agent.clone(), conversation);
+                let plan_changed = plan.is_some_and(|change| s.apply_plan(change));
+                if changed || plan_changed {
                     let info = s.info();
-                    tracing::debug!(%session, ?state, ?agent, "estado del agente");
-                    remember_resumable(daemon, &info);
+                    tracing::debug!(%session, ?state, ?agent, plan_changed, "estado del agente");
+                    if changed {
+                        remember_resumable(daemon, &info);
+                    }
                     let _ = daemon.events.send(Event::AgentState {
                         session,
                         state,
                         agent,
                         conversation: info.conversation,
+                        plan: plan_changed.then_some(info.plan),
+                    });
+                }
+                Response::Ok
+            }
+            None => not_found(&session),
+        },
+        Request::UpdatePlan { session, change } => match daemon.sessions.get(&session) {
+            Some(s) => {
+                if s.apply_plan(change) {
+                    let info = s.info();
+                    tracing::debug!(%session, "plan del agente (lenz plan)");
+                    let _ = daemon.events.send(Event::AgentState {
+                        session,
+                        state: info.agent_state,
+                        agent: info.agent,
+                        conversation: info.conversation,
+                        plan: Some(info.plan),
                     });
                 }
                 Response::Ok

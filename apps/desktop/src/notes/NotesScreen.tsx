@@ -1,5 +1,4 @@
 import { lazy, type PointerEvent, Suspense, useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
 import { NotesIcon } from "@/components/ui/icons";
 import { Toast } from "@/components/ui/Toast";
 import { useT } from "@/i18n/i18n";
@@ -20,7 +19,7 @@ export const preloadNoteEditor = () => void loadEditor();
 
 /**
  * Vista Notas: el árbol de la bóveda a la izquierda (se puede ensanchar u ocultar) y las notas
- * abiertas en pestañas a la derecha. Sin bóveda, invita a elegir o crear la carpeta.
+ * abiertas en pestañas a la derecha. La carpeta es siempre la de Lenz (`ensureNotesVault`).
  */
 export function NotesScreen() {
   const vault = useSettingsStore((s) => s.settings.notesVault);
@@ -111,7 +110,8 @@ export function NotesScreen() {
   };
 
   if (!loaded) return null;
-  if (!vault) return <NoVault />;
+  // Con la app, la carpeta la crea Lenz al entrar: un instante sin nada mientras tanto.
+  if (!vault) return hasBackend() ? null : <NoVault />;
   return (
     <div className="relative flex h-full min-w-0">
       {showTree && (
@@ -181,11 +181,9 @@ function ResizeHandle({
   );
 }
 
-/** Sin carpeta de notas: elegir una (p. ej. una bóveda de Obsidian) o crear una nueva. */
+/** Sin la app de escritorio no hay carpeta de notas: se explica dónde viven. */
 function NoVault() {
   const t = useT().notes;
-  const chooseVault = useNotesStore((s) => s.chooseVault);
-  const createVault = useNotesStore((s) => s.createVault);
   return (
     <div className="flex h-full items-center justify-center p-8">
       <div className="flex max-w-[440px] flex-col items-center gap-4 text-center">
@@ -194,14 +192,6 @@ function NoVault() {
         </span>
         <h2 className="m-0 font-semibold text-ice text-lg tracking-[-0.02em]">{t.emptyTitle}</h2>
         <p className="m-0 text-balance text-body text-ice/60 leading-relaxed">{t.emptyBody}</p>
-        <div className="mt-1 flex flex-wrap justify-center gap-2">
-          <Button disabled={!hasBackend()} onClick={() => void chooseVault()}>
-            {t.choose}
-          </Button>
-          <Button variant="ghost" disabled={!hasBackend()} onClick={() => void createVault()}>
-            {t.create}
-          </Button>
-        </div>
       </div>
     </div>
   );

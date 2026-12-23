@@ -13,7 +13,13 @@ type TerminalNodeData = {
   conversation?: string | null;
 };
 
-type TaskItem = { id: string; text: string; done: boolean };
+export type TaskItem = {
+  id: string;
+  text: string;
+  done: boolean;
+  /** Paso del plan del agente del que salió este check (`PlanItem.id`); sin él, es a mano. */
+  plan?: string;
+};
 
 export type TaskPriority = "high" | "medium" | "low";
 

@@ -138,6 +138,7 @@ impl Storage {
                 conversation: r.get(5)?,
                 command: command.and_then(|c| serde_json::from_str(&c).ok()),
                 dormant: true,
+                plan: Vec::new(),
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -243,6 +244,7 @@ mod tests {
             conversation: None,
             command: Some(vec!["claude".into(), "--name".into(), "api".into()]),
             dormant: false,
+            plan: Vec::new(),
         };
         // También sin conversación: una shell vuelve dormida, con su programa.
         storage.save_resumable(&info).unwrap();

@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import {
   CollapseAllIcon,
-  FolderSettingsIcon,
   NewFolderIcon,
   NewNoteIcon,
   PinIcon,
@@ -173,9 +172,6 @@ export function NoteTree({ vault, onHide }: { vault: string; onHide: () => void 
         </IconButton>
         <IconButton label={t.collapseAll} onClick={() => store().collapseAll()}>
           <CollapseAllIcon className="size-3.5" />
-        </IconButton>
-        <IconButton label={t.changeVault} onClick={() => void store().chooseVault()}>
-          <FolderSettingsIcon className="size-3.5" />
         </IconButton>
         <IconButton label={t.hideTree} onClick={onHide}>
           <SidebarIcon className="size-3.5" />

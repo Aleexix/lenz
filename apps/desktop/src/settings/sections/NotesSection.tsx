@@ -1,43 +1,35 @@
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/i18n/i18n";
-import { hasBackend } from "@/lib/ipc";
+import { revealPath } from "@/lib/ipc";
 import { GROUP_COLORS } from "@/notes/graph-colors";
 import { renameZone, setZoneColor, setZoneCount, ZONE_COUNTS } from "@/notes/graph-zones";
-import { useNotesStore } from "@/stores/notes-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { ZoneCount } from "../persistence";
 import { fieldClass, SectionHeader, Segmented, SettingRow, Toggle } from "../SettingsControls";
 
-/** Notas: la carpeta (bóveda) de la vista Notas y las zonas de su grafo. */
+/** Notas: dónde están las notas (la carpeta la pone Lenz) y las zonas de su grafo. */
 export function NotesSection() {
   const t = useT();
   const n = t.settings.notes;
   const vault = useSettingsStore((s) => s.settings.notesVault);
-  const update = useSettingsStore((s) => s.update);
-  const chooseVault = useNotesStore((s) => s.chooseVault);
 
   return (
     <section>
       <SectionHeader title={t.settings.sections.notes} description={n.description} />
       <SettingRow label={n.vault} description={n.vaultHint}>
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
-          <span
-            className={`min-w-0 max-w-[360px] truncate font-mono text-caption ${vault ? "text-ice/85" : "text-ice/60"}`}
-            title={vault ?? undefined}
-          >
-            {vault ?? n.none}
-          </span>
-          <Button variant="ghost" disabled={!hasBackend()} onClick={() => void chooseVault()}>
-            {vault ? n.change : n.choose}
-          </Button>
           {vault && (
-            <Button
-              variant="ghost"
-              title={n.forgetHint}
-              onClick={() => update({ notesVault: null, notesTabs: [], notesActive: null })}
-            >
-              {n.forget}
-            </Button>
+            <>
+              <span
+                className="min-w-0 max-w-[360px] truncate font-mono text-caption text-ice/85"
+                title={vault}
+              >
+                {vault}
+              </span>
+              <Button variant="ghost" onClick={() => void revealPath(vault).catch(() => {})}>
+                {n.reveal}
+              </Button>
+            </>
           )}
         </div>
       </SettingRow>

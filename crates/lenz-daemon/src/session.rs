@@ -19,7 +19,7 @@ use std::{
 };
 
 use anyhow::{anyhow, Context};
-use lenz_protocol::{AgentState, SessionId, SessionInfo};
+use lenz_protocol::{AgentState, PlanChange, PlanItem, PlanStatus, SessionId, SessionInfo};
 use portable_pty::{ChildKiller, MasterPty};
 use tokio::sync::broadcast;
 
@@ -84,6 +84,66 @@ pub struct Session {
     conversation: Mutex<Option<String>>,
     /// Programa con que se abrió (`None`: la shell por defecto), para reabrirla.
     command: Option<Vec<String>>,
+    /// Plan del agente según sus hooks (ver [`apply_plan`]).
+    plan: Mutex<Vec<PlanItem>>,
+}
+
+/// Pasos como mucho por sesión: un agente que se desboca no llena la memoria ni la tarea.
+const MAX_PLAN_ITEMS: usize = 200;
+
+/// Aplica un cambio del plan. Devuelve `true` si cambió algo.
+pub(crate) fn apply_plan(plan: &mut Vec<PlanItem>, change: PlanChange) -> bool {
+    match change {
+        PlanChange::Add { id, text } => {
+            if let Some(item) = plan.iter_mut().find(|i| i.id == id) {
+                if item.text == text && item.status != PlanStatus::Deleted {
+                    return false;
+                }
+                item.text = text;
+                item.status = PlanStatus::Pending;
+                return true;
+            }
+            if plan.len() >= MAX_PLAN_ITEMS {
+                return false;
+            }
+            plan.push(PlanItem {
+                id,
+                text,
+                status: PlanStatus::Pending,
+            });
+            true
+        }
+        PlanChange::Update { id, status, text } => {
+            let Some(item) = plan.iter_mut().find(|i| i.id == id) else {
+                return false;
+            };
+            let before = item.clone();
+            if let Some(status) = status {
+                item.status = status;
+            }
+            if let Some(text) = text.filter(|t| !t.trim().is_empty()) {
+                item.text = text;
+            }
+            *item != before
+        }
+        PlanChange::Replace { items } => {
+            let mut next: Vec<PlanItem> = items.into_iter().take(MAX_PLAN_ITEMS).collect();
+            // Lo que ya no viene se borra (y la UI quita su check).
+            for old in plan.iter() {
+                if !next.iter().any(|i| i.id == old.id) && next.len() < MAX_PLAN_ITEMS {
+                    next.push(PlanItem {
+                        status: PlanStatus::Deleted,
+                        ..old.clone()
+                    });
+                }
+            }
+            if *plan == next {
+                return false;
+            }
+            *plan = next;
+            true
+        }
+    }
 }
 
 impl Session {
@@ -106,6 +166,7 @@ impl Session {
             conversation: self.conversation.lock().unwrap().clone(),
             command: self.command.clone(),
             dormant: false,
+            plan: self.plan.lock().unwrap().clone(),
         }
     }
 
@@ -159,6 +220,11 @@ impl Session {
             }
         }
         changed
+    }
+
+    /// Aplica un cambio del plan del agente. Devuelve `true` si cambió algo.
+    pub fn apply_plan(&self, change: PlanChange) -> bool {
+        apply_plan(&mut self.plan.lock().unwrap(), change)
     }
 
     /// Cambia el nombre visible. Se recortan los espacios y se limita a [`MAX_TITLE_CHARS`].
@@ -314,7 +380,10 @@ impl SessionManager {
         cmd.cwd(&cwd);
         pty::clean_env(&mut cmd);
         // El PATH de ahora (no el de cuando arrancó el daemon): los CLIs recién instalados andan.
-        if let Some(path) = pty::search_path() {
+        // Primero, la carpeta del comando `lenz` (`lenz plan`, ver `plan_cli.rs`).
+        let mut dirs = vec![crate::plan_cli::cli_dir()];
+        dirs.extend(pty::search_path().iter().flat_map(std::env::split_paths));
+        if let Ok(path) = std::env::join_paths(dirs) {
             cmd.env("PATH", path);
         }
         cmd.env("TERM", "xterm-256color");
@@ -357,6 +426,7 @@ impl SessionManager {
             agent_state: Mutex::new((None, None)),
             pid,
             conversation: Mutex::new(None),
+            plan: Mutex::new(Vec::new()),
             command,
         });
 
@@ -438,6 +508,56 @@ impl SessionManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn item(id: &str, status: PlanStatus) -> PlanItem {
+        PlanItem {
+            id: id.into(),
+            text: id.into(),
+            status,
+        }
+    }
+
+    #[test]
+    fn plan_adds_updates_and_replaces() {
+        let mut plan = Vec::new();
+        let add = |id: &str| PlanChange::Add {
+            id: id.into(),
+            text: id.into(),
+        };
+        assert!(apply_plan(&mut plan, add("a")));
+        assert!(!apply_plan(&mut plan, add("a")), "repetido no cambia nada");
+        assert!(apply_plan(
+            &mut plan,
+            PlanChange::Update {
+                id: "a".into(),
+                status: Some(PlanStatus::Completed),
+                text: None
+            }
+        ));
+        assert_eq!(plan, vec![item("a", PlanStatus::Completed)]);
+        assert!(!apply_plan(
+            &mut plan,
+            PlanChange::Update {
+                id: "otro".into(),
+                status: Some(PlanStatus::Completed),
+                text: None
+            }
+        ));
+        // La lista entera: lo que ya no viene queda borrado.
+        assert!(apply_plan(
+            &mut plan,
+            PlanChange::Replace {
+                items: vec![item("b", PlanStatus::Pending)]
+            }
+        ));
+        assert_eq!(
+            plan,
+            vec![
+                item("b", PlanStatus::Pending),
+                item("a", PlanStatus::Deleted)
+            ]
+        );
+    }
 
     #[test]
     fn clean_title_trims_and_limits() {

@@ -38,10 +38,18 @@ export type SessionInfo = {
   dormant?: boolean;
   /** Programa con que se abrió (sin él, la shell por defecto): con esto se reabre una dormida. */
   command?: string[];
+  /** Plan del agente según sus hooks (ausente si no armó ninguno). */
+  plan?: PlanItem[];
 };
 
 /** Espejo de `lenz_protocol::AgentState`. */
 export type AgentState = "working" | "needsInput" | "done";
+
+/** Espejo de `lenz_protocol::PlanStatus`. */
+export type PlanStatus = "pending" | "inProgress" | "completed" | "deleted";
+
+/** Espejo de `lenz_protocol::PlanItem`: un paso del plan de un agente. */
+export type PlanItem = { id: string; text: string; status: PlanStatus };
 
 /** `false` en `pnpm dev:web` (navegador sin Tauri). */
 export const hasBackend = (): boolean => isTauri();
@@ -283,6 +291,8 @@ export const onAgentState = (
     state: AgentState | null,
     agent: string | null,
     conversation: string | null,
+    /** El plan entero si cambió con este aviso; `null` si sigue igual. */
+    plan: PlanItem[] | null,
   ) => void,
 ): Promise<UnlistenFn> =>
   listen<{
@@ -290,8 +300,15 @@ export const onAgentState = (
     state: AgentState | null;
     agent: string | null;
     conversation: string | null;
+    plan?: PlanItem[] | null;
   }>("agent-state", (e) =>
-    callback(e.payload.session, e.payload.state, e.payload.agent, e.payload.conversation),
+    callback(
+      e.payload.session,
+      e.payload.state,
+      e.payload.agent,
+      e.payload.conversation,
+      e.payload.plan ?? null,
+    ),
   );
 
 // ---------------------------------------------------------------------------------------------
@@ -411,6 +428,36 @@ export const watchNotes = (vault: string | null) => invoke<void>("watch_notes", 
 /** Crea un archivo vacío o una carpeta (ruta absoluta); falla si ya existe. */
 export const createEntry = (path: string, dir: boolean) =>
   invoke<void>("create_entry", { path, dir });
+
+/**
+ * La carpeta de notas de Lenz. Siempre es la misma: no se elige, y se crea si no existe.
+ * - Windows: en la raíz del disco del usuario, `C:\Lenz\Notas`. Si ahí no se puede crear (un
+ *   equipo con permisos recortados), en su carpeta: `C:\Users\<usuario>\Lenz\Notas`.
+ * - macOS: en la carpeta del usuario, `~/Lenz/Notas` (la raíz del disco no se puede escribir).
+ * En desarrollo es `Lenz-dev`, para no tocar las notas de la app instalada.
+ */
+export async function ensureNotesVault(): Promise<string> {
+  const app = import.meta.env.DEV ? "Lenz-dev" : "Lenz";
+  const home = await homeDir();
+  const drive = /^[A-Za-z]:[\\/]/.exec(home)?.[0];
+  const bases = drive ? [drive, home] : [home];
+  let lastError: unknown = null;
+  for (const base of bases) {
+    const root = await join(base, app);
+    const vault = await join(root, "Notas");
+    for (const dir of [root, vault]) {
+      // Falla si ya existe, que es lo normal; si no se pudo crear, lo dice el listado de abajo.
+      await createEntry(dir, true).catch(() => {});
+    }
+    try {
+      await listDir(vault);
+      return vault;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
 
 /** Renombra o mueve (rutas absolutas); falla si el destino ya existe. */
 export const renameEntry = (from: string, to: string) => invoke<void>("rename_entry", { from, to });
