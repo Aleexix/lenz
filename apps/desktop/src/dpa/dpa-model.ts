@@ -57,6 +57,26 @@ const createdMs = (ticket: DpaTicket) => {
 const newestFirst = (a: DpaTicket, b: DpaTicket) =>
   createdMs(b) - createdMs(a) || b.code.localeCompare(a.code);
 
+/** Texto para comparar sin mayúsculas ni tildes: «Revisión» y «revision» son lo mismo. */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es");
+
+/**
+ * ¿El ticket coincide con lo que se busca? Por su resumen (el nombre que se ve en la tarjeta) y
+ * también por cliente o código. Cada palabra tiene que aparecer, en cualquier orden.
+ */
+export function ticketMatches(ticket: DpaTicket, query: string): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = fold([ticket.summary, ticket.client ?? "", ticket.code].join(" "));
+  return words.every((w) => haystack.includes(w));
+}
+
+/** Las columnas con solo los tickets que coinciden: las columnas no desaparecen al buscar. */
+export function filterColumns(columns: readonly DpaColumn[], query: string): DpaColumn[] {
+  if (!query.trim()) return [...columns];
+  return columns.map((c) => ({ ...c, tickets: c.tickets.filter((t) => ticketMatches(t, query)) }));
+}
+
 /** Días desde que se creó el ticket (`null` si BCM no manda la fecha o no se entiende). */
 export function ageDays(ticket: DpaTicket, now: number): number | null {
   const ms = createdMs(ticket);

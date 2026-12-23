@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DpaTicket } from "@/lib/ipc";
-import { ageDays, dpaColumns } from "./dpa-model";
+import { ageDays, dpaColumns, filterColumns, ticketMatches } from "./dpa-model";
 
 const ticket = (code: string, status: string, extra: Partial<DpaTicket> = {}): DpaTicket => ({
   code,
@@ -57,5 +57,37 @@ describe("ageDays", () => {
     expect(ageDays(ticket("A", "x", { created: "2026-12-07T10:00:00Z" }), now)).toBe(2);
     expect(ageDays(ticket("A", "x"), now)).toBeNull();
     expect(ageDays(ticket("A", "x", { created: "no es fecha" }), now)).toBeNull();
+  });
+});
+
+describe("ticketMatches", () => {
+  const t = ticket("T-42", "Abierto", { summary: "Revisión del cargue de ventas", client: "Acme" });
+
+  it("busca por el resumen sin importar mayúsculas ni tildes", () => {
+    expect(ticketMatches(t, "REVISION")).toBe(true);
+    expect(ticketMatches(t, "cargue")).toBe(true);
+    expect(ticketMatches(t, "compras")).toBe(false);
+  });
+
+  it("pide todas las palabras, en cualquier orden, y mira cliente y código", () => {
+    expect(ticketMatches(t, "ventas revisión")).toBe(true);
+    expect(ticketMatches(t, "ventas compras")).toBe(false);
+    expect(ticketMatches(t, "acme")).toBe(true);
+    expect(ticketMatches(t, "t-42")).toBe(true);
+  });
+
+  it("sin texto deja pasar todo", () => {
+    expect(ticketMatches(t, "   ")).toBe(true);
+  });
+});
+
+describe("filterColumns", () => {
+  it("deja las columnas aunque queden vacías", () => {
+    const columns = dpaColumns([
+      ticket("A", "Abierto", { summary: "Cargue de ventas" }),
+      ticket("B", "Investigando", { summary: "Error en reporte" }),
+    ]);
+    const out = filterColumns(columns, "ventas");
+    expect(out.map((c) => c.tickets.length)).toEqual([1, 0]);
   });
 });

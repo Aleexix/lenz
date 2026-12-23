@@ -23,7 +23,14 @@ import { type BoardSource, useDpaPolling, useDpaStore } from "@/stores/dpa-store
 import { useSettingsDialog } from "@/stores/settings-dialog-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { ageDays, columnIdOf, type DpaColumn, dpaColumns, errorText } from "./dpa-model";
+import {
+  ageDays,
+  columnIdOf,
+  type DpaColumn,
+  dpaColumns,
+  errorText,
+  filterColumns,
+} from "./dpa-model";
 import { dpaTaskOf, ensureDpaTask } from "./dpa-task";
 
 /** La fuente DATA&DPA se ofrece en el Tablero si está prendida en Ajustes y hay token. */
@@ -106,7 +113,12 @@ export function DpaBoard() {
   const token = useSettingsStore((s) => s.settings.dpaToken);
   const { tickets, error, loading, updatedAt, refresh } = useDpaStore();
   useDpaPolling(true);
-  const columns = useMemo(() => dpaColumns(tickets), [tickets]);
+  const allColumns = useMemo(() => dpaColumns(tickets), [tickets]);
+  /** Lo que se busca en los tickets (resumen, cliente o código). */
+  const [query, setQuery] = useState("");
+  const columns = useMemo(() => filterColumns(allColumns, query), [allColumns, query]);
+  const searching = query.trim() !== "";
+  const shown = columns.reduce((n, c) => n + c.tickets.length, 0);
   const boardColumns = useSettingsStore((s) => s.settings.boardColumns);
   const installed = useInstalledAgents(true);
   /** La tarea del ticket que se le está pasando a un agente (el diálogo abierto). */
@@ -154,10 +166,26 @@ export function DpaBoard() {
           <BoardIcon className="size-4 text-ice/60" />
           <h1 className="m-0 font-semibold text-[14px]">{t.board.title}</h1>
           <span className="font-mono text-caption text-ice/50 tabular-nums">
-            {m.count(tickets.length)}
+            {searching ? m.shown(shown, tickets.length) : m.count(tickets.length)}
           </span>
         </div>
         <BoardSourceSwitch />
+        {tickets.length > 0 && (
+          <input
+            type="search"
+            value={query}
+            placeholder={m.search}
+            aria-label={m.search}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.stopPropagation();
+                setQuery("");
+              }
+            }}
+            className="h-7 w-56 rounded-md border border-navy-800 bg-navy-975 px-2.5 text-small text-ice outline-none placeholder:text-ice/40 focus-visible:border-electric-400"
+          />
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <span
             title={m.autoHint}
@@ -212,6 +240,9 @@ export function DpaBoard() {
               <Column key={column.id} column={column} now={now} actions={actions} />
             ))}
           </div>
+          {searching && tickets.length > 0 && shown === 0 && (
+            <p className="m-0 px-4 pb-6 text-center text-body text-ice/60">{m.noMatch}</p>
+          )}
           {updatedAt && tickets.length === 0 && (
             <p className="m-0 px-4 pb-6 text-center text-body text-ice/60">{m.empty}</p>
           )}
