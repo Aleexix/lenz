@@ -285,9 +285,11 @@ mod tests {
             text: "de TaskCreate".into(),
             status: PlanStatus::Pending,
         };
-        let Some(PlanChange::Replace { items }) =
-            parse(&["set", "Leer", " ", "Probar"], &[other.clone()]).unwrap()
-        else {
+        let Some(PlanChange::Replace { items }) = parse(
+            &["set", "Leer", " ", "Probar"],
+            std::slice::from_ref(&other),
+        )
+        .unwrap() else {
             panic!("se esperaba el plan entero");
         };
         assert_eq!(items[0], other);

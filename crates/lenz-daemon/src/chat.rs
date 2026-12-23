@@ -67,7 +67,7 @@ pub fn list(cwd: &str) -> Vec<ChatConversation> {
             }
         }
     }
-    out.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
+    out.sort_by_key(|c| std::cmp::Reverse(c.modified_ms));
     out.truncate(MAX_CONVERSATIONS);
     out
 }
