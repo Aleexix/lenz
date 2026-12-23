@@ -7,6 +7,12 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.12
+
+### Mejoras
+
+- Busca tickets en el Tablero DPA por título, cliente o código, sin importar mayúsculas ni tildes. Esc borra la búsqueda.
+
 ## 0.1.11
 
 ### Nuevo
