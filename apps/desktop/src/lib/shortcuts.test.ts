@@ -52,18 +52,7 @@ describe("atajos", () => {
     expect(bindingProblem({}, "group", k("t", "KeyT"))).toEqual({ takenBy: "newTerminal" });
     expect(bindingProblem({}, "group", k("j", "KeyJ"))).toBeNull();
     expect(bindingProblem({}, "viewCanvas", k("j", "KeyJ", { altKey: true }))).toBeNull();
-    // En la vista Terminal una tecla sin modificador es de lo que se escribe.
-    expect(bindingProblem({}, "terminalExplorer", k("j", "KeyJ"))).toBe("needsModifier");
-  });
-
-  it("los atajos de la vista Terminal dejan Ctrl+T/W a los programas (Windows)", () => {
-    const t = (mods: Partial<Record<string, boolean>>) => press("t", "KeyT", mods);
-    expect(matches(t({ ctrlKey: true }), bindingFor({}, "terminalNew"))).toBe(false);
-    expect(matches(t({ ctrlKey: true, shiftKey: true }), bindingFor({}, "terminalNew"))).toBe(true);
-    const tab = (mods: Partial<Record<string, boolean>>) => press("Tab", "Tab", mods);
-    expect(matches(tab({ ctrlKey: true }), bindingFor({}, "terminalNext"))).toBe(true);
-    expect(
-      matches(tab({ ctrlKey: true, shiftKey: true }), bindingFor({}, "terminalPrevious")),
-    ).toBe(true);
+    // En el Chat una tecla sin modificador es de lo que se escribe.
+    expect(bindingProblem({}, "chatFind", k("j", "KeyJ"))).toBe("needsModifier");
   });
 });

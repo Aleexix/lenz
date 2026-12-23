@@ -3,10 +3,11 @@ import { type AgentState, hasBackend, systemNotification } from "@/lib/ipc";
 import { isWindowActive } from "@/lib/use-window-active";
 import { projectOfSession } from "@/projects/project-sessions";
 import { useActivityStore } from "@/stores/activity-store";
+import { useCanvasStore } from "@/stores/canvas-store";
+import { useChatStore } from "@/stores/chat-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { visibleSessions } from "@/terminal/tab-groups";
 import { sessionTitle as tabTitle } from "@/terminal/tab-identity";
 
 /**
@@ -86,14 +87,46 @@ const sessionTitle = (sessionId: string) =>
   useSessionsStore.getState().sessions.find((s) => s.id === sessionId)?.title ||
   t().canvas.kinds.terminal;
 
-/** ¿El usuario está mirando esa terminal? (Lenz al frente, en Terminal, con su pestaña a la vista.) */
+/**
+ * ¿El usuario está mirando esa terminal? Lenz al frente y, en el lienzo, con ella ampliada; o
+ * en el Chat, con su conversación abierta.
+ */
 export function isLookingAt(sessionId: string): boolean {
+  if (!isWindowActive()) return false;
   const workspace = useWorkspaceStore.getState();
+  if (workspace.view === "canvas") return useCanvasStore.getState().focusId === sessionId;
+  if (workspace.view !== "chat") return false;
+  const { selected } = useChatStore.getState();
+  const session = useSessionsStore.getState().sessions.find((s) => s.id === sessionId);
+  return !!selected && session?.conversation === selected;
+}
+
+/** Nombre de la conversación del Chat de una sesión (el que le puso el usuario, o el de Claude). */
+function chatTitle(conversation: string | null | undefined): string | null {
+  if (!conversation) return null;
+  const custom = useSettingsStore.getState().settings.chatTitles[conversation];
   return (
-    isWindowActive() &&
-    workspace.view === "terminal" &&
-    visibleSessions(workspace).includes(sessionId)
+    custom ??
+    useChatStore.getState().conversations.find((c) => c.id === conversation)?.title ??
+    null
   );
+}
+
+/**
+ * El último aviso de una sesión del Chat (sin pestaña): al volver a Lenz poco después, se abre
+ * esa conversación en el Chat.
+ */
+const JUMP_MS = 5 * 60_000;
+let chatJump: { conversation: string; at: number } | null = null;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("focus", () => {
+    const jump = chatJump;
+    chatJump = null;
+    if (!jump || Date.now() - jump.at > JUMP_MS) return;
+    useWorkspaceStore.getState().setView("chat");
+    void useChatStore.getState().select(jump.conversation);
+  });
 }
 
 /**
@@ -123,10 +156,20 @@ export function alertAgentState(sessionId: string, state: AgentState | null) {
   const projectId = projectOfSession(session, projects, useWorkspaceStore.getState().assigned);
   const project = projects.find((p) => p.id === projectId)?.name ?? null;
   const m = t().alerts;
-  notify(
-    state === "needsInput" ? m.attention(name) : m.agentDone(name),
-    state === "needsInput" ? m.agentNeedsBody(project) : m.agentDoneBody(project),
+  // Las del Chat (sin pestaña) se nombran por su conversación y llevan ahí al volver.
+  const inChat = !!useWorkspaceStore.getState().chatOnly[sessionId] && !!session.conversation;
+  const title = inChat ? (chatTitle(session.conversation) ?? name) : name;
+  const sent = notify(
+    state === "needsInput" ? m.attention(title) : m.agentDone(title),
+    inChat
+      ? t().chat.notifyBody
+      : state === "needsInput"
+        ? m.agentNeedsBody(project)
+        : m.agentDoneBody(project),
   );
+  if (inChat && sent && session.conversation) {
+    chatJump = { conversation: session.conversation, at: Date.now() };
+  }
   chime();
 }
 

@@ -1,6 +1,5 @@
 import { FolderPlus } from "lucide-react";
 import { useT } from "@/i18n/i18n";
-import { useShortcutLabel } from "@/lib/use-shortcuts";
 import { useExplorerStore } from "@/stores/explorer-store";
 import { ModelCarousel } from "./ModelCarousel";
 
@@ -15,7 +14,6 @@ type NoProjectsProps = {
  */
 export function NoProjects({ onSkip }: NoProjectsProps) {
   const t = useT().projects.welcome;
-  const terminalKeys = useShortcutLabel("terminalNew");
   const open = () => void useExplorerStore.getState().chooseRoot();
 
   return (
@@ -47,7 +45,6 @@ export function NoProjects({ onSkip }: NoProjectsProps) {
         <button
           type="button"
           onClick={onSkip}
-          title={terminalKeys}
           className="mt-2.5 cursor-pointer rounded-md border-0 bg-transparent px-2 py-1.5 text-ice/60 text-small transition-colors duration-150 ease-out hover:text-ice focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none"
         >
           {t.skip}

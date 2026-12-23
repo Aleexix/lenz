@@ -7,31 +7,26 @@ import { isMac } from "./platform";
  */
 
 export type ShortcutAction =
-  | "viewTerminal"
   | "viewCanvas"
   | "viewNotes"
   | "viewBoard"
+  | "viewChat"
   | "openSettings"
   | "newTerminal"
   | "newTask"
   | "group"
   | "undo"
   | "redo"
-  | "terminalNew"
-  | "terminalClose"
-  | "terminalNext"
-  | "terminalPrevious"
-  | "terminalExplorer"
-  | "terminalFind"
   | "notesQuickOpen"
   | "notesNew"
   | "notesGraph"
   | "notesTask"
-  | "notesHighlight";
+  | "notesHighlight"
+  | "chatFind";
 
 export type Binding = { mod: boolean; shift: boolean; alt: boolean; key: string };
 
-export type ShortcutScope = "global" | "terminal" | "canvas" | "notes";
+export type ShortcutScope = "global" | "canvas" | "notes" | "chat";
 
 const bind = (key: string, mods: Partial<Omit<Binding, "key">> = {}): Binding => ({
   mod: false,
@@ -42,41 +37,21 @@ const bind = (key: string, mods: Partial<Omit<Binding, "key">> = {}): Binding =>
 });
 
 /**
- * Acciones en el orden de Ajustes. `global` funciona en toda la app y `terminal` en la vista
- * Terminal: las dos exigen Mod o Alt, porque sin modificador la tecla es de lo que se escribe.
- *
- * En la vista Terminal, Windows suma Shift: `Ctrl+T/W` son teclas que usan los programas de la
- * terminal (borrar palabra, avanzar un carácter…). En macOS Cmd nunca llega a la terminal.
- * Para cambiar de pestaña, `Ctrl+Tab` en Windows y `Cmd+Alt+←/→` en macOS (Cmd+Tab es del sistema).
+ * Acciones en el orden de Ajustes. `global` funciona en toda la app y exige Mod o Alt, porque
+ * sin modificador la tecla es de lo que se escribe; `chat` y `notes`, en su vista; `canvas`, en
+ * el lienzo (ahí sí valen teclas solas).
  */
 export const SHORTCUTS: readonly {
   action: ShortcutAction;
   scope: ShortcutScope;
   binding: Binding;
 }[] = [
-  { action: "viewTerminal", scope: "global", binding: bind("1", { mod: true }) },
+  { action: "viewChat", scope: "global", binding: bind("1", { mod: true }) },
   { action: "viewCanvas", scope: "global", binding: bind("2", { mod: true }) },
   { action: "viewNotes", scope: "global", binding: bind("3", { mod: true }) },
   { action: "viewBoard", scope: "global", binding: bind("4", { mod: true }) },
   { action: "openSettings", scope: "global", binding: bind(",", { mod: true }) },
-  { action: "terminalNew", scope: "terminal", binding: bind("t", { mod: true, shift: !isMac }) },
-  { action: "terminalClose", scope: "terminal", binding: bind("w", { mod: true, shift: !isMac }) },
-  {
-    action: "terminalNext",
-    scope: "terminal",
-    binding: isMac ? bind("ArrowRight", { mod: true, alt: true }) : bind("Tab", { mod: true }),
-  },
-  {
-    action: "terminalPrevious",
-    scope: "terminal",
-    binding: isMac
-      ? bind("ArrowLeft", { mod: true, alt: true })
-      : bind("Tab", { mod: true, shift: true }),
-  },
-  { action: "terminalExplorer", scope: "terminal", binding: bind("e", { mod: true, shift: true }) },
-  // `Ctrl+F` es de la terminal en Windows (avanzar un carácter): ahí lleva Shift, como los demás.
-  { action: "terminalFind", scope: "terminal", binding: bind("f", { mod: true, shift: !isMac }) },
-  // En la vista Notas no hay terminal debajo: Mod sin Shift, como en Obsidian.
+  { action: "chatFind", scope: "chat", binding: bind("f", { mod: true }) },
   { action: "notesQuickOpen", scope: "notes", binding: bind("o", { mod: true }) },
   { action: "notesNew", scope: "notes", binding: bind("n", { mod: true }) },
   { action: "notesGraph", scope: "notes", binding: bind("g", { mod: true }) },

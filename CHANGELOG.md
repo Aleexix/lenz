@@ -7,6 +7,31 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.13
+
+### Nuevo
+
+- Vista Chat: tus conversaciones de Claude Code del proyecto como un chat. Empieza chats nuevos, sigue los que están abiertos y reanuda los anteriores sin abrir una terminal.
+- En el chat ves qué está haciendo Claude en cada momento (ejecutando un comando, leyendo un archivo, usando una skill…) y cuánto lleva en eso.
+- Responde los permisos de Claude con botones (Permitir, Siempre, Rechazar) y sus preguntas eligiendo una opción.
+- Adjunta archivos (también arrastrándolos o pegando una imagen), elige el modelo y la cuenta de Claude, usa los comandos `/` y detén a Claude cuando quieras.
+- Escribe mientras Claude trabaja: el mensaje queda en cola y sale cuando termina. Reintenta o edita tu último mensaje.
+- Organiza las conversaciones: renómbralas, fíjalas, archívalas y agrúpalas. Busca por título o dentro de los mensajes, y con Ctrl+F dentro de una conversación.
+- Las conversaciones que terminaron o te necesitan se marcan en la lista, con un número en la vista Chat y un aviso del sistema.
+- El consumo de tu plan de Claude (5 horas y semana) a la vista en el chat.
+- El plan de un agente marca los checks de la tarea conectada a su terminal en el lienzo, y la tarea queda en el lienzo aunque se complete.
+
+### Mejoras
+
+- Las notas viven en su propia carpeta de Lenz, sin tener que elegir una.
+- El lienzo recuerda qué terminal tenías ampliada en cada proyecto.
+- Los avisos al pasar el mouse tienen el estilo de Lenz.
+- Se quitaron la vista Terminal y la mascota: las terminales viven en el lienzo, con su explorador, editor y panel de git.
+
+### Arreglos
+
+- Reanudar una conversación de otra cuenta de Claude (p. ej. la de trabajo) ya no abre un Claude vacío.
+
 ## 0.1.12
 
 ### Mejoras

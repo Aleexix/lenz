@@ -16,6 +16,7 @@ import { ProviderLogo } from "@/canvas/ProviderLogo";
 import { shownOnCanvas } from "@/canvas/panels/task-list";
 import { PRIORITY, PRIORITY_ORDER, tagColor } from "@/canvas/task-meta";
 import type { TaskPriority } from "@/canvas/types";
+import { modelLabel } from "@/chat/chat-model";
 import { Dropdown, DropdownChevron } from "@/components/ui/Dropdown";
 import { BoardIcon, CanvasIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { Toast } from "@/components/ui/Toast";
@@ -749,7 +750,10 @@ export function WorkDialog({
                 label={m.model}
                 value={model}
                 onChange={setModel}
-                options={CLAUDE_MODELS.map((id) => ({ value: id, label: m.models[id] ?? id }))}
+                options={CLAUDE_MODELS.map((id) => ({
+                  value: id,
+                  label: m.models[id] ?? modelLabel(id),
+                }))}
                 className="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-navy-800 bg-navy-975 px-2.5 text-small text-ice hover:border-ice/25"
               />
             ) : choice === "text" ? (

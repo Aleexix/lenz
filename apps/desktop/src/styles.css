@@ -841,3 +841,160 @@ body.lenz-resizing-y * {
   min-height: 2em;
   outline: 1px dashed rgb(255 176 46 / 0.6);
 }
+
+/* Markdown dentro del chat: más compacto que la vista previa de un archivo. */
+.lenz-chat-md {
+  font-size: 14px;
+  line-height: 1.7;
+}
+.lenz-chat-md :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 0.75em;
+}
+.lenz-chat-md > :last-child {
+  margin-bottom: 0;
+}
+.lenz-chat-md :is(h1, h2, h3, h4) {
+  margin: 1.1em 0 0.45em;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.lenz-chat-md h1 {
+  font-size: 1.3em;
+}
+.lenz-chat-md h2 {
+  font-size: 1.15em;
+}
+.lenz-chat-md :is(h3, h4) {
+  font-size: 1em;
+}
+.lenz-chat-md pre {
+  border-radius: 8px;
+  padding: 0.7em 0.9em;
+}
+
+/* Barras de desplazamiento finas y sin flechas (chat). El pulgar se marca al pasar el mouse. */
+/* Avisos al pasar el mouse (Tooltips.tsx): aparecen con un desvanecido corto. */
+.lenz-tip {
+  animation: lenz-tip-in 120ms ease-out;
+}
+@keyframes lenz-tip-in {
+  from {
+    opacity: 0;
+    translate: 0 -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-tip {
+    animation: none;
+  }
+}
+
+/* Buscar en la conversación del Chat (API de resaltados de CSS). */
+::highlight(lenz-find) {
+  background-color: color-mix(in oklab, var(--color-warn) 35%, transparent);
+}
+::highlight(lenz-find-current) {
+  background-color: var(--color-warn);
+  color: var(--color-navy-975);
+}
+
+/* Vista Chat: un resplandor azul muy suave arriba y abajo, para que no sea un plano gris. */
+.lenz-chat-bg {
+  background:
+    radial-gradient(
+      900px 420px at 50% -12%,
+      color-mix(in oklab, var(--color-electric-400) 10%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      700px 360px at 105% 112%,
+      color-mix(in oklab, var(--color-electric-600) 8%, transparent),
+      transparent 70%
+    ),
+    var(--color-navy-950);
+}
+
+.lenz-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.lenz-scroll::-webkit-scrollbar-button {
+  display: none;
+}
+.lenz-scroll::-webkit-scrollbar-track,
+.lenz-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.lenz-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ice) 10%, transparent) padding-box;
+}
+.lenz-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--color-ice) 20%, transparent);
+}
+.lenz-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--color-ice) 32%, transparent);
+}
+
+/* Lo que llega en vivo al chat entra suave. */
+.lenz-chat-in {
+  animation: lenz-chat-in 220ms ease-out both;
+}
+@keyframes lenz-chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-chat-in {
+    animation: none;
+  }
+}
+
+/* "Claude está trabajando": tres puntos que laten, y un punto para la herramienta en curso. */
+.lenz-typing > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-ice) 55%, transparent);
+  animation: lenz-typing 1.2s ease-in-out infinite;
+}
+.lenz-typing > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.lenz-typing > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.lenz-pulse {
+  animation: lenz-pulse 1.4s ease-in-out infinite;
+}
+@keyframes lenz-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@keyframes lenz-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-typing > span,
+  .lenz-pulse {
+    animation: none;
+    opacity: 0.6;
+  }
+}

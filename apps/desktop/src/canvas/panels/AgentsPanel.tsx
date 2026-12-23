@@ -7,10 +7,10 @@ import { useCanvasStore } from "@/stores/canvas-store";
 import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { StatusMark, TabIcon } from "@/terminal/TerminalTabs";
 import { type TabStatus, tabStatus } from "@/terminal/tab-status";
 import { isSquad } from "../types";
 import { useTerminalIdentity } from "../use-terminal-identity";
+import { StatusMark, TabIcon } from "./agent-marks";
 import { PanelFrame } from "./PanelFrame";
 
 /** Primero lo que te necesita, después lo que trabaja; lo quieto al final. */

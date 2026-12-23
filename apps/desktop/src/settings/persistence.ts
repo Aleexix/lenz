@@ -20,9 +20,9 @@ import {
 export type Language = "es" | "en";
 
 /** Vistas del espacio de trabajo donde se puede entrar (Ajustes no cuenta). */
-type MainView = "terminal" | "canvas" | "notes" | "board";
+type MainView = "chat" | "canvas" | "notes" | "board";
 
-const MAIN_VIEWS: readonly MainView[] = ["terminal", "canvas", "notes", "board"];
+const MAIN_VIEWS: readonly MainView[] = ["chat", "canvas", "notes", "board"];
 
 /** Íconos que se le pueden poner a una columna del tablero (la misma familia de círculos). */
 export const BOARD_ICONS = [
@@ -117,10 +117,6 @@ export type AppSettings = {
   /** Líneas que guarda cada terminal para subir. */
   scrollback: number;
   copyOnSelect: boolean;
-  /** La mascota (tiburón martillo) en la vista Terminal. */
-  mascot: boolean;
-  /** Esquina de abajo donde flota la mascota. */
-  mascotCorner: MascotCorner;
   /** Carpeta abierta en el explorador de la vista Terminal (la del proyecto activo). */
   explorerRoot: string | null;
   /** Proyectos de la vista Terminal (carpetas abiertas a la vez, con su ícono y color). */
@@ -177,7 +173,20 @@ export type AppSettings = {
   dpaRefresh: number;
   /** Cuadrantes del grafo de notas: sus nombres y dónde quedó cada nota que se movió a mano. */
   notesGraph: NotesGraphLayout;
+  /** Vista Chat: nombres que el usuario les puso a las conversaciones (id → nombre). */
+  chatTitles: Record<string, string>;
+  /** Conversaciones fijadas arriba de la lista (ids, la más reciente primero). */
+  chatPinned: string[];
+  /** Conversaciones archivadas: no salen en la lista salvo que se pidan. */
+  chatArchived: string[];
+  /** Grupos de conversaciones que armó el usuario, en orden. */
+  chatGroups: ChatGroup[];
+  /** Grupo de cada conversación que está en uno (id de conversación → id de grupo). */
+  chatGroupOf: Record<string, string>;
 };
+
+/** Un grupo de conversaciones de la vista Chat. */
+export type ChatGroup = { id: string; name: string; collapsed: boolean };
 
 export type NotesSort = "name" | "modified";
 
@@ -229,8 +238,6 @@ export const LIVE_ZOOMS = [25, 40, 50, 60, 75] as const;
 
 export type CursorStyle = "block" | "bar" | "underline";
 
-export type MascotCorner = "left" | "right";
-
 export type MarkdownView = "code" | "preview";
 
 /** Tamaños de letra del editor de archivos (zoom con Mod+ y Mod−). */
@@ -245,8 +252,8 @@ export const TERMINAL_LIMITS = {
 export const DEFAULT_SETTINGS: AppSettings = {
   v: 1,
   language: "es",
-  startView: "terminal",
-  lastView: "terminal",
+  startView: "chat",
+  lastView: "chat",
   notify: true,
   sound: false,
   checkUpdates: true,
@@ -265,8 +272,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrollback: 5000,
   copyOnSelect: false,
   // Apagada de fábrica: se prende en Ajustes › Terminal.
-  mascot: false,
-  mascotCorner: "right",
   explorerRoot: null,
   projects: [],
   activeProject: null,
@@ -290,6 +295,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notesSidebarWidth: NOTES_SIDEBAR.normal,
   notesSidebar: true,
   notesPinned: [],
+  chatTitles: {},
+  chatPinned: [],
+  chatArchived: [],
+  chatGroups: [],
+  chatGroupOf: {},
   boardColumns: [...DEFAULT_BOARD_COLUMNS],
   boardLabAdded: true,
   dpaToken: "",
@@ -395,8 +405,6 @@ export function parseSettings(document: string): AppSettings {
       d.scrollback,
     ),
     copyOnSelect: bool(data.copyOnSelect, d.copyOnSelect),
-    mascot: bool(data.mascot, d.mascot),
-    mascotCorner: pick(data.mascotCorner, ["left", "right"], d.mascotCorner),
     explorerRoot:
       typeof data.explorerRoot === "string" && data.explorerRoot.length <= 4096
         ? data.explorerRoot
@@ -441,6 +449,7 @@ export function parseSettings(document: string): AppSettings {
       ? (data.dpaRefresh as number)
       : d.dpaRefresh,
     ...parseNotes(data),
+    ...parseChats(data),
   };
 }
 
@@ -469,6 +478,59 @@ function parseBoardColumns(value: unknown): BoardColumn[] {
     .filter((c) => c.id && !seen.has(c.id) && seen.add(c.id))
     .slice(0, MAX_BOARD_COLUMNS);
   return columns.length > 0 ? columns : [...DEFAULT_BOARD_COLUMNS];
+}
+
+/** Conversaciones fijadas y archivadas como mucho; nombres como mucho (y su largo). */
+const MAX_CHAT_IDS = 500;
+const MAX_CHAT_TITLE = 120;
+const MAX_CHAT_GROUPS = 50;
+
+/** Lo de la vista Chat: nombres, fijadas y archivadas. */
+function parseChats(
+  data: Record<string, unknown>,
+): Pick<AppSettings, "chatTitles" | "chatPinned" | "chatArchived" | "chatGroups" | "chatGroupOf"> {
+  const ids = (value: unknown) =>
+    Array.isArray(value)
+      ? [
+          ...new Set(value.filter((x): x is string => typeof x === "string" && x.length <= 80)),
+        ].slice(0, MAX_CHAT_IDS)
+      : [];
+  const titles: Record<string, string> = {};
+  if (data.chatTitles && typeof data.chatTitles === "object") {
+    for (const [id, title] of Object.entries(data.chatTitles as Record<string, unknown>)) {
+      if (typeof title !== "string" || !title.trim() || id.length > 80) continue;
+      titles[id] = title.trim().slice(0, MAX_CHAT_TITLE);
+      if (Object.keys(titles).length >= MAX_CHAT_IDS) break;
+    }
+  }
+  const groups: ChatGroup[] = [];
+  for (const raw of Array.isArray(data.chatGroups) ? data.chatGroups : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const g = raw as Record<string, unknown>;
+    if (typeof g.id !== "string" || !g.id || g.id.length > 40) continue;
+    if (typeof g.name !== "string" || groups.some((x) => x.id === g.id)) continue;
+    groups.push({
+      id: g.id,
+      name: g.name.slice(0, MAX_CHAT_TITLE),
+      collapsed: g.collapsed === true,
+    });
+    if (groups.length >= MAX_CHAT_GROUPS) break;
+  }
+  const groupOf: Record<string, string> = {};
+  if (data.chatGroupOf && typeof data.chatGroupOf === "object") {
+    for (const [id, group] of Object.entries(data.chatGroupOf as Record<string, unknown>)) {
+      if (typeof group !== "string" || id.length > 80 || !groups.some((g) => g.id === group))
+        continue;
+      groupOf[id] = group;
+    }
+  }
+  return {
+    chatTitles: titles,
+    chatPinned: ids(data.chatPinned),
+    chatArchived: ids(data.chatArchived),
+    chatGroups: groups,
+    chatGroupOf: groupOf,
+  };
 }
 
 const shortString = (value: unknown, max = 4096): string | null =>

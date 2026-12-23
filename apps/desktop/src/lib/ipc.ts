@@ -1,6 +1,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { homeDir, join } from "@tauri-apps/api/path";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
@@ -40,6 +41,8 @@ export type SessionInfo = {
   command?: string[];
   /** Plan del agente según sus hooks (ausente si no armó ninguno). */
   plan?: PlanItem[];
+  /** Herramienta que el agente está usando ahora (o para la que pide permiso). */
+  tool?: AgentTool | null;
 };
 
 /** Espejo de `lenz_protocol::AgentState`. */
@@ -293,6 +296,8 @@ export const onAgentState = (
     conversation: string | null,
     /** El plan entero si cambió con este aviso; `null` si sigue igual. */
     plan: PlanItem[] | null,
+    /** La herramienta en curso después del aviso (`null`: ninguna). */
+    tool: AgentTool | null,
   ) => void,
 ): Promise<UnlistenFn> =>
   listen<{
@@ -301,6 +306,7 @@ export const onAgentState = (
     agent: string | null;
     conversation: string | null;
     plan?: PlanItem[] | null;
+    tool?: AgentTool | null;
   }>("agent-state", (e) =>
     callback(
       e.payload.session,
@@ -308,8 +314,12 @@ export const onAgentState = (
       e.payload.agent,
       e.payload.conversation,
       e.payload.plan ?? null,
+      e.payload.tool ?? null,
     ),
   );
+
+/** Espejo de `lenz_protocol::AgentTool`: una herramienta del agente en curso. */
+export type AgentTool = { name: string; input: string };
 
 // ---------------------------------------------------------------------------------------------
 // Explorador y editor: el disco lo maneja el daemon (`crates/lenz-daemon/src/files.rs`).
@@ -394,6 +404,13 @@ export const suggestCommitMessage = (root: string) =>
 /** Bytes de una imagen para la vista previa (llegan como `ArrayBuffer`, sin pasar por JSON). */
 export const readImage = (path: string) => invoke<ArrayBuffer>("read_image", { path });
 
+/** Diálogo del sistema para elegir uno o varios archivos. Vacío si se canceló. */
+export async function pickFiles(title: string): Promise<string[]> {
+  const picked = await openDialog({ directory: false, multiple: true, title });
+  if (Array.isArray(picked)) return picked;
+  return typeof picked === "string" ? [picked] : [];
+}
+
 /** Diálogo del sistema para elegir una carpeta. `null` si se canceló. */
 export async function pickFolder(title: string): Promise<string | null> {
   const picked = await openDialog({ directory: true, multiple: false, title });
@@ -405,6 +422,80 @@ export const daemonUpdatePending = () => invoke<boolean>("daemon_update_pending"
 
 /** Aplica la versión nueva del daemon ya: las terminales abiertas vuelven dormidas. */
 export const restartDaemon = () => invoke<void>("restart_daemon");
+
+// ---------------------------------------------------------------------------------------------
+// Vista Chat: las conversaciones de Claude Code las lee el daemon (`chat.rs`, ADR 0013).
+// ---------------------------------------------------------------------------------------------
+
+/** Espejo de `lenz_protocol::ChatConversation`. */
+export type ChatConversation = {
+  id: string;
+  title: string;
+  /** Carpeta de la cuenta de Claude Code (`~/.claude`, `~/.claude-trabajo`…). */
+  account: string;
+  modifiedMs: number;
+  size: number;
+  /** El comienzo de la última respuesta de Claude, en una línea. */
+  preview?: string | null;
+};
+
+/** Espejo de `lenz_protocol::ChatBlock`. */
+export type ChatBlock =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string }
+  | { type: "toolUse"; id: string; name: string; input: string }
+  | { type: "toolResult"; toolUseId: string; text: string; isError: boolean }
+  | { type: "image" };
+
+/** Espejo de `lenz_protocol::ChatEntry`. */
+export type ChatEntry = {
+  uuid: string;
+  messageId: string | null;
+  role: "user" | "assistant";
+  time: string | null;
+  blocks: ChatBlock[];
+};
+
+/** Espejo de `lenz_protocol::ChatChunk`. */
+export type ChatChunk = {
+  entries: ChatEntry[];
+  offset: number;
+  truncated: boolean;
+  /** Lo último que se vio en este trozo (`null` si no venía). */
+  model?: string | null;
+  gitBranch?: string | null;
+  contextTokens?: number | null;
+};
+
+/** Conversaciones de Claude Code iniciadas en la carpeta `cwd`, la más reciente primero. */
+export const listChats = (cwd: string) => invoke<ChatConversation[]>("list_chats", { cwd });
+
+/** Espejo de `lenz_protocol::ChatHit`: una conversación donde aparece lo buscado. */
+export type ChatHit = { id: string; snippet: string };
+
+/** Conversaciones de `cwd` con `query` en sus mensajes (sin mayúsculas). */
+export const searchChats = (cwd: string, query: string) =>
+  invoke<ChatHit[]>("search_chats", { cwd, query });
+
+/**
+ * Archivos arrastrados a la ventana desde el sistema: `over` mientras pasan por encima, `drop`
+ * con sus rutas al soltarlos y `leave` si se van. Devuelve la función que deja de escuchar.
+ */
+export async function onFileDrop(
+  handler: (event: { type: "over" | "drop" | "leave"; paths: string[] }) => void,
+): Promise<() => void> {
+  if (!hasBackend()) return () => {};
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const p = event.payload;
+    if (p.type === "drop") handler({ type: "drop", paths: p.paths });
+    else if (p.type === "leave") handler({ type: "leave", paths: [] });
+    else handler({ type: "over", paths: p.type === "enter" ? p.paths : [] });
+  });
+}
+
+/** Mensajes de una conversación desde `from` (bytes); con 0, los últimos `maxEntries`. */
+export const readChat = (conversation: string, from: number, maxEntries: number) =>
+  invoke<ChatChunk>("read_chat", { conversation, from, maxEntries });
 
 // ---------------------------------------------------------------------------------------------
 // Notas: la bóveda (carpeta de `.md`) la lee, vigila y cambia el daemon (`notes.rs`, `files.rs`).

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 25;
+pub const PROTOCOL_VERSION: u32 = 27;
 
 /// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
 /// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
@@ -27,7 +27,13 @@ pub const PROTOCOL_VERSION: u32 = 25;
 /// 25 no la sube: el plan del agente (`plan` en `SetAgentState`, `SessionInfo` y
 /// `Event::AgentState`) son campos con `#[serde(default)]` que un daemon viejo ignora, y
 /// `UpdatePlan` lo manda solo el comando `lenz plan`, que es del mismo build que su daemon.
-pub const MIN_DAEMON_PROTOCOL: u32 = 24;
+/// 26: `ListChats` y `ReadChat` (vista Chat). Un daemon viejo no los entiende.
+/// 27 también suma `tool` (la herramienta en curso) en `SessionInfo`, `SetAgentState` y
+/// `Event::AgentState`, con `#[serde(default)]`.
+/// 27: `SearchChats` (buscar dentro de las conversaciones). Un daemon viejo no lo entiende.
+/// También suma `preview` en `ChatConversation` y `model`, `git_branch` y `context_tokens` en
+/// `ChatChunk`, con `#[serde(default)]`.
+pub const MIN_DAEMON_PROTOCOL: u32 = 27;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -76,6 +82,20 @@ pub struct SessionInfo {
     /// [`PlanStatus::Deleted`]. La UI lo vuelca en la tarea conectada a la terminal en el lienzo.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plan: Vec<PlanItem>,
+    /// Herramienta que el agente está usando ahora (o para la que pide permiso), según sus
+    /// hooks. `None` si no está usando ninguna.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<AgentTool>,
+}
+
+/// Una herramienta del agente en curso (hook `PreToolUse`). También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTool {
+    /// `Bash`, `Read`, `Skill`…
+    pub name: String,
+    /// Su entrada en JSON (recortada).
+    pub input: String,
 }
 
 /// Estado de un paso del plan de un agente.
@@ -97,6 +117,106 @@ pub struct PlanItem {
     pub id: String,
     pub text: String,
     pub status: PlanStatus,
+}
+
+/// Una conversación de Claude Code en la lista de la vista Chat. También va a la UI (JSON camelCase).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatConversation {
+    /// El `session_id` de Claude Code (el nombre del archivo `<id>.jsonl`).
+    pub id: String,
+    /// El que le puso el usuario, el que generó Claude o el primer mensaje.
+    pub title: String,
+    /// Carpeta de la cuenta de Claude Code (`~/.claude`, `~/.claude-trabajo`…): para reanudarla
+    /// con la misma (`CLAUDE_CONFIG_DIR`).
+    pub account: String,
+    /// Última modificación, en milisegundos desde 1970.
+    pub modified_ms: i64,
+    pub size: u64,
+    /// El comienzo de la última respuesta de Claude, en una línea (para la lista).
+    #[serde(default)]
+    pub preview: Option<String>,
+}
+
+/// Quién escribió un mensaje de la conversación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatRole {
+    User,
+    Assistant,
+}
+
+/// Un pedazo de un mensaje. Va a la UI como `{ "type": "text", … }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ChatBlock {
+    Text {
+        text: String,
+    },
+    /// Razonamiento del agente (cuando Claude Code lo guarda; suele venir vacío).
+    Thinking {
+        text: String,
+    },
+    /// El agente usó una herramienta. `input` es el JSON de entrada (recortado).
+    ToolUse {
+        id: String,
+        name: String,
+        input: String,
+    },
+    /// Lo que devolvió la herramienta `tool_use_id` (recortado).
+    ToolResult {
+        tool_use_id: String,
+        text: String,
+        is_error: bool,
+    },
+    /// Una imagen (no se manda: solo se marca que estaba).
+    Image,
+}
+
+/// Un mensaje de la conversación (una línea del `.jsonl`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatEntry {
+    pub uuid: String,
+    /// Id del mensaje de la API: una respuesta del agente llega en varias líneas con el mismo.
+    pub message_id: Option<String>,
+    pub role: ChatRole,
+    /// Fecha ISO 8601 (como la escribe Claude Code).
+    pub time: Option<String>,
+    pub blocks: Vec<ChatBlock>,
+}
+
+/// Una conversación donde aparece lo buscado ([`Request::SearchChats`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHit {
+    pub id: String,
+    /// El pedazo de mensaje donde aparece, en una línea.
+    pub snippet: String,
+}
+
+/// Respuesta a [`Request::ReadChat`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChunk {
+    pub entries: Vec<ChatEntry>,
+    /// Desde dónde seguir leyendo la próxima vez (bytes).
+    pub offset: u64,
+    /// Había más mensajes antes de los que vienen (se mandan solo los últimos).
+    pub truncated: bool,
+    /// Modelo de la última respuesta leída en este trozo (`None` si no hubo).
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Rama de git en la que estaba la conversación, según su último mensaje leído.
+    #[serde(default)]
+    pub git_branch: Option<String>,
+    /// Tokens del contexto en la última respuesta leída (entrada + caché).
+    #[serde(default)]
+    pub context_tokens: Option<u64>,
 }
 
 /// Lo que cambió en el plan del agente, según un hook (ver `hooks.rs`).
@@ -592,12 +712,32 @@ pub enum Request {
         /// Cambio en el plan del agente, si el hook fue de su lista de pasos.
         #[serde(default)]
         plan: Option<PlanChange>,
+        /// La herramienta que va a usar (hook `PreToolUse`). Sin ella, la que había se olvida,
+        /// salvo que el agente pida permiso (`NeedsInput`): es para esa.
+        #[serde(default)]
+        tool: Option<AgentTool>,
     },
     /// Cambia el plan del agente de la sesión: lo manda `lenz plan` (ver `plan_cli.rs`). Se
     /// reenvía a todos como [`Event::AgentState`]. Solo lo usa el comando, no la app.
     UpdatePlan {
         session: SessionId,
         change: PlanChange,
+    },
+    /// Conversaciones de Claude Code iniciadas en la carpeta `cwd` (vista Chat).
+    ListChats {
+        cwd: String,
+    },
+    /// Mensajes de una conversación desde la posición `from` (bytes; 0 = desde el principio, y
+    /// llegan los últimos `max_entries`).
+    ReadChat {
+        conversation: String,
+        from: u64,
+        max_entries: u32,
+    },
+    /// Busca `query` (sin mayúsculas) en los mensajes de las conversaciones de `cwd`.
+    SearchChats {
+        cwd: String,
+        query: String,
     },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
@@ -651,6 +791,13 @@ pub enum Response {
     NoteLinks(Vec<NoteLinks>),
     /// Respuesta a [`Request::SearchNotes`].
     NoteMatches(Vec<NoteMatch>),
+    /// Respuesta a [`Request::ListChats`].
+    Chats(Vec<ChatConversation>),
+    /// Respuesta a [`Request::ReadChat`].
+    ChatChunk(ChatChunk),
+    /// Respuesta a [`Request::SearchChats`]: las conversaciones donde aparece, la más reciente
+    /// primero.
+    ChatHits(Vec<ChatHit>),
     File(FileContent),
     /// Fecha de modificación, en milisegundos desde 1970 (`None`: el archivo no existe).
     Modified(Option<i64>),
@@ -706,6 +853,9 @@ pub enum Event {
         /// El plan entero, si cambió con este aviso (`None`: sigue igual).
         #[serde(default)]
         plan: Option<Vec<PlanItem>>,
+        /// La herramienta en curso después de este aviso (`None`: ninguna).
+        #[serde(default)]
+        tool: Option<AgentTool>,
     },
     /// Algo cambió en la bóveda de notas vigilada ([`Request::WatchNotes`]). Va a todos los
     /// clientes. `paths`: rutas relativas a la bóveda con `/` (agrupadas, sin repetir).

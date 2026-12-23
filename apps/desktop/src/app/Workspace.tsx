@@ -1,14 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BoardScreen } from "@/board/BoardScreen";
+import { ChatScreen } from "@/chat/ChatScreen";
 import { BelltechLogo } from "@/components/ui/BelltechLogo";
 import { BrandMark } from "@/components/ui/BrandMark";
-import {
-  BoardIcon,
-  CanvasIcon,
-  NotesIcon,
-  SettingsIcon,
-  TerminalIcon,
-} from "@/components/ui/icons";
+import { BoardIcon, CanvasIcon, ChatIcon, NotesIcon, SettingsIcon } from "@/components/ui/icons";
 import { preloadFileEditor } from "@/explorer/FileEditor";
 import { useT } from "@/i18n/i18n";
 import { whenIdle } from "@/lib/idle";
@@ -19,10 +14,10 @@ import { NotesScreen, preloadNoteEditor } from "@/notes/NotesScreen";
 import { NoProjects } from "@/projects/NoProjects";
 import { ProjectRail } from "@/projects/ProjectRail";
 import { preloadSettings, SettingsDialog } from "@/settings/SettingsDialog";
+import { useSessionsStore } from "@/stores/sessions-store";
 import { useSettingsDialog } from "@/stores/settings-dialog-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWorkspaceStore, type WorkspaceView } from "@/stores/workspace-store";
-import { TerminalScreen } from "@/terminal/TerminalScreen";
 import { CanvasScreen } from "./CanvasScreen";
 import { useWindowDrag } from "./use-window-drag";
 import { type ViewItem, ViewSwitch } from "./ViewSwitch";
@@ -33,7 +28,7 @@ const loadCanvas = () => import("@/canvas/Canvas");
 const Canvas = lazy(() => loadCanvas().then((m) => ({ default: m.Canvas })));
 
 const VIEWS: ViewItem[] = [
-  { id: "terminal", action: "viewTerminal", icon: <TerminalIcon className="size-[14px]" /> },
+  { id: "chat", action: "viewChat", icon: <ChatIcon className="size-[14px]" /> },
   { id: "canvas", action: "viewCanvas", icon: <CanvasIcon className="size-[14px]" /> },
   { id: "notes", action: "viewNotes", icon: <NotesIcon className="size-[14px]" /> },
   { id: "board", action: "viewBoard", icon: <BoardIcon className="size-[14px]" /> },
@@ -65,6 +60,17 @@ export function Workspace() {
   const [skipWelcome, setSkipWelcome] = useState(false);
   const noProjects = useSettingsStore((s) => s.loaded && s.settings.projects.length === 0);
   const welcome = hasBackend() && noProjects && !skipWelcome && view !== "notes";
+
+  // Los chats sin pestaña que te necesitan o terminaron sin que los vieras: número en Chat.
+  const chatOnly = useWorkspaceStore((s) => s.chatOnly);
+  const sessions = useSessionsStore((s) => s.sessions);
+  const doneUnseen = useSessionsStore((s) => s.doneUnseen);
+  const chatBadge = sessions.filter(
+    (x) =>
+      chatOnly[x.id] &&
+      !x.exited &&
+      (x.agentState === "needsInput" || (x.agentState === "done" && doneUnseen[x.id])),
+  ).length;
 
   const projectName = useSettingsStore(
     (s) => s.settings.projects.find((p) => p.id === s.settings.activeProject)?.name ?? "",
@@ -133,6 +139,7 @@ export function Workspace() {
         <ViewSwitch
           views={VIEWS}
           view={view}
+          badges={{ chat: chatBadge }}
           onSelect={(v) => {
             useSettingsDialog.getState().close();
             setView(v);
@@ -168,13 +175,13 @@ export function Workspace() {
             <NoProjects
               onSkip={() => {
                 setSkipWelcome(true);
-                setView("terminal");
+                setView("canvas");
               }}
             />
           ) : null}
-          {!welcome && view === "terminal" && <TerminalScreen />}
           {!welcome && view === "notes" && <NotesScreen />}
           {!welcome && view === "board" && <BoardScreen />}
+          {!welcome && view === "chat" && <ChatScreen />}
           {!welcome && view === "canvas" && (
             <CanvasScreen>
               <Suspense fallback={null}>

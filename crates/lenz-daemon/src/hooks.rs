@@ -15,8 +15,8 @@
 use std::{io::Read, path::Path, time::Duration};
 
 use lenz_protocol::{
-    frame, paths, transport, AgentState, ClientMessage, PlanChange, PlanItem, PlanStatus, Request,
-    ServerMessage, SessionId,
+    frame, paths, transport, AgentState, AgentTool, ClientMessage, PlanChange, PlanItem,
+    PlanStatus, Request, ServerMessage, SessionId,
 };
 use serde_json::{json, Map, Value};
 
@@ -33,6 +33,7 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 const EVENTS: &[(&str, &str)] = &[
     ("SessionStart", "start"),
     ("UserPromptSubmit", "working"),
+    ("PreToolUse", "tool"),
     ("PostToolUse", "working"),
     ("Notification", "notification"),
     ("Stop", "done"),
@@ -99,7 +100,7 @@ fn merge_hooks(settings: &mut Value, exe: &str) -> anyhow::Result<()> {
             "command": format!("\"{exe}\" {FLAG} {kind}"),
             "timeout": 5,
         });
-        groups.push(if *event == "PostToolUse" {
+        groups.push(if *event == "PostToolUse" || *event == "PreToolUse" {
             json!({ "matcher": "*", "hooks": [command] })
         } else {
             json!({ "hooks": [command] })
@@ -163,6 +164,7 @@ pub fn run_hook(args: &[String]) {
     // El temporizador se crea dentro del runtime (fuera de él, tokio entra en pánico).
     let conversation = conversation_of(&input);
     let plan = (kind == "working").then(|| plan_of(&input)).flatten();
+    let tool = (kind == "tool").then(|| tool_of(&input)).flatten();
     runtime.block_on(async {
         let request = Request::SetAgentState {
             session: SessionId(session),
@@ -170,15 +172,34 @@ pub fn run_hook(args: &[String]) {
             agent: agent_for(kind),
             conversation,
             plan,
+            tool,
         };
         let _ = tokio::time::timeout(TIMEOUT, send(request)).await;
     });
 }
 
+/// Entrada de una herramienta que se guarda como mucho (la UI muestra un resumen).
+const MAX_TOOL_INPUT: usize = 4000;
+
+/// La herramienta que va a usar el agente, del JSON de `PreToolUse`.
+fn tool_of(input: &str) -> Option<AgentTool> {
+    let value = serde_json::from_str::<Value>(input).ok()?;
+    let name = value.get("tool_name")?.as_str()?.to_owned();
+    let input = value
+        .get("tool_input")
+        .map(Value::to_string)
+        .unwrap_or_default();
+    let input = match input.char_indices().nth(MAX_TOOL_INPUT) {
+        Some((i, _)) => input[..i].to_owned(),
+        None => input,
+    };
+    Some(AgentTool { name, input })
+}
+
 /// `Some(None)` borra el estado; `None` deja el que había.
 fn state_for(kind: &str, input: &str) -> Option<Option<AgentState>> {
     match kind {
-        "working" => Some(Some(AgentState::Working)),
+        "working" | "tool" => Some(Some(AgentState::Working)),
         "done" => Some(Some(AgentState::Done)),
         "start" | "end" => Some(None),
         "notification" => {
@@ -430,11 +451,26 @@ mod tests {
             "\"C:/x/lenz-daemon.exe\" --hook done"
         );
         assert_eq!(settings["hooks"]["PostToolUse"][0]["matcher"], "*");
+        assert_eq!(settings["hooks"]["PreToolUse"][0]["matcher"], "*");
         assert_eq!(settings["model"], "opus");
 
         // Volver a instalar no duplica.
         let again = settings.clone();
         merge_hooks(&mut settings, "C:/x/lenz-daemon.exe").unwrap();
         assert_eq!(settings, again);
+    }
+
+    #[test]
+    fn reads_the_tool_about_to_run() {
+        let input = r#"{"tool_name":"Bash","tool_input":{"command":"npm test"}}"#;
+        assert_eq!(
+            tool_of(input),
+            Some(AgentTool {
+                name: "Bash".into(),
+                input: r#"{"command":"npm test"}"#.into()
+            })
+        );
+        assert_eq!(state_for("tool", input), Some(Some(AgentState::Working)));
+        assert_eq!(tool_of("{}"), None);
     }
 }

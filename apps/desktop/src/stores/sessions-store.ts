@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   type AgentState,
+  type AgentTool,
   closeSession,
   createSession,
   type LaunchSpec,
@@ -31,6 +32,7 @@ type SessionsState = {
     launch?: LaunchSpec,
     cwd?: string | null,
     size?: { cols: number; rows: number },
+    options?: { chatOnly?: boolean },
   ) => Promise<SessionInfo | null>;
   /** Cambia el nombre visible (lo guarda el daemon). */
   rename: (sessionId: string, title: string) => Promise<void>;
@@ -54,6 +56,7 @@ type SessionsState = {
     agent: string | null,
     conversation?: string | null,
     plan?: PlanItem[] | null,
+    tool?: AgentTool | null,
   ) => void;
   /**
    * Agentes que terminaron su turno sin que el usuario mirara su pestaña: el punto verde del
@@ -99,7 +102,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     }
   },
 
-  create: async (launch, cwd, size) => {
+  create: async (launch, cwd, size, options) => {
     try {
       // Sin agente, la shell elegida en Ajustes > Terminal (si está instalada).
       const base =
@@ -111,6 +114,8 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         size?.rows ?? INITIAL_ROWS,
         spec,
       );
+      // Antes de que llegue a la lista: así nunca aparece como pestaña.
+      if (options?.chatOnly) useWorkspaceStore.getState().hideFromCanvas(session.id);
       set((s) => ({ sessions: [...s.sessions, session], error: null }));
       return session;
     } catch (error) {
@@ -160,6 +165,10 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
     // Sigue en el mismo proyecto aunque su carpeta no sea de ninguno.
     const owner = useWorkspaceStore.getState().assigned[old.id];
     if (owner !== undefined) useWorkspaceStore.getState().assign([session.id], owner);
+    // La de un chat sigue fuera de las pestañas.
+    if (useWorkspaceStore.getState().chatOnly[old.id]) {
+      useWorkspaceStore.getState().hideFromCanvas(session.id);
+    }
     set((s) => ({
       sessions: [...s.sessions.filter((x) => x.id !== old.id), session],
       replacedBy: { ...s.replacedBy, [old.id]: session.id },
@@ -185,7 +194,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         : { programTitles: { ...s.programTitles, [sessionId]: title } },
     ),
 
-  setAgentState: (sessionId, state, agent, conversation, plan) =>
+  setAgentState: (sessionId, state, agent, conversation, plan, tool = null) =>
     set((s) => ({
       sessions: s.sessions.map((x) =>
         x.id === sessionId
@@ -195,6 +204,7 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
               agent,
               conversation: conversation ?? x.conversation,
               plan: plan ?? x.plan,
+              tool,
             }
           : x,
       ),

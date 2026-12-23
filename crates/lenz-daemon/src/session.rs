@@ -19,7 +19,9 @@ use std::{
 };
 
 use anyhow::{anyhow, Context};
-use lenz_protocol::{AgentState, PlanChange, PlanItem, PlanStatus, SessionId, SessionInfo};
+use lenz_protocol::{
+    AgentState, AgentTool, PlanChange, PlanItem, PlanStatus, SessionId, SessionInfo,
+};
 use portable_pty::{ChildKiller, MasterPty};
 use tokio::sync::broadcast;
 
@@ -86,6 +88,8 @@ pub struct Session {
     command: Option<Vec<String>>,
     /// Plan del agente según sus hooks (ver [`apply_plan`]).
     plan: Mutex<Vec<PlanItem>>,
+    /// Herramienta en curso del agente (hook `PreToolUse`).
+    tool: Mutex<Option<AgentTool>>,
 }
 
 /// Pasos como mucho por sesión: un agente que se desboca no llena la memoria ni la tarea.
@@ -167,6 +171,7 @@ impl Session {
             command: self.command.clone(),
             dormant: false,
             plan: self.plan.lock().unwrap().clone(),
+            tool: self.tool.lock().unwrap().clone(),
         }
     }
 
@@ -219,6 +224,20 @@ impl Session {
                 changed = true;
             }
         }
+        changed
+    }
+
+    /// La herramienta en curso tras un aviso del agente: la nueva si la trae; si pide permiso,
+    /// sigue la que había (es para esa); si no, ninguna. Devuelve `true` si cambió.
+    pub fn set_tool(&self, state: Option<AgentState>, tool: Option<AgentTool>) -> bool {
+        let mut current = self.tool.lock().unwrap();
+        let next = match tool {
+            Some(tool) => Some(tool),
+            None if state == Some(AgentState::NeedsInput) => current.clone(),
+            None => None,
+        };
+        let changed = *current != next;
+        *current = next;
         changed
     }
 
@@ -427,6 +446,7 @@ impl SessionManager {
             pid,
             conversation: Mutex::new(None),
             plan: Mutex::new(Vec::new()),
+            tool: Mutex::new(None),
             command,
         });
 

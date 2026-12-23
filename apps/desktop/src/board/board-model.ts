@@ -141,7 +141,34 @@ export const WORK_MODES: readonly WorkMode[] = ["do", "review", "plan", "custom"
 const readOnly = (mode: WorkMode) => mode === "review" || mode === "plan";
 
 /** Modelos de Claude Code por alias (`claude --model opus`); `""` = el que tenga configurado. */
-export const CLAUDE_MODELS = ["", "opus", "sonnet", "haiku"] as const;
+/**
+ * Modelos de Claude Code para `--model` / `/model`: el configurado (`""`) y cada versión. Los
+ * ids se nombran con `modelLabel` (`claude-opus-5-6` → `Opus 5.6`).
+ */
+export const CLAUDE_MODELS = [
+  "",
+  "claude-opus-5-6",
+  "claude-opus-5-5",
+  "claude-sonnet-5-6",
+  "claude-haiku-5-5",
+  "claude-fable-5-2",
+] as const;
+
+/**
+ * Los modelos de `CLAUDE_MODELS` por familia (`opus`, `sonnet`…): así el selector muestra
+ * "Opus ›" y, al lado, sus versiones.
+ */
+export function claudeFamilies(): { family: string; models: string[] }[] {
+  const out: { family: string; models: string[] }[] = [];
+  for (const id of CLAUDE_MODELS) {
+    if (!id) continue;
+    const family = id.startsWith("claude-") ? (id.split("-")[1] ?? id) : id;
+    const group = out.find((g) => g.family === family);
+    if (group) group.models.push(id);
+    else out.push({ family, models: [id] });
+  }
+  return out;
+}
 
 /** Cómo se elige el modelo de cada agente: de una lista, escrito a mano o no se puede. */
 export function modelChoice(provider: string): "list" | "text" | null {

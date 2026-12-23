@@ -18,7 +18,7 @@ import {
 import { useSettingsStore } from "@/stores/settings-store";
 import { SectionHeader } from "../SettingsControls";
 
-const SCOPES: ShortcutScope[] = ["global", "terminal", "notes", "canvas"];
+const SCOPES: ShortcutScope[] = ["global", "chat", "notes", "canvas"];
 
 /** Atajos de teclado: clic en una combinación, se pulsa la nueva y queda guardada. */
 export function ShortcutsSection() {
@@ -30,27 +30,22 @@ export function ShortcutsSection() {
   const [problem, setProblem] = useState<{ action: ShortcutAction; text: string } | null>(null);
 
   const names: Record<ShortcutAction, string> = {
-    viewTerminal: s.viewTerminal,
     viewCanvas: s.viewCanvas,
     viewNotes: s.viewNotes,
     viewBoard: s.viewBoard,
+    viewChat: s.viewChat,
     openSettings: s.openSettings,
     newTerminal: s.newTerminal,
     newTask: s.newTask,
     group: s.group,
     undo: s.undo,
     redo: s.redo,
-    terminalNew: s.terminalNew,
-    terminalClose: s.terminalClose,
-    terminalNext: s.terminalNext,
-    terminalPrevious: s.terminalPrevious,
-    terminalExplorer: s.terminalExplorer,
-    terminalFind: s.terminalFind,
     notesQuickOpen: s.notesQuickOpen,
     notesNew: s.notesNew,
     notesGraph: s.notesGraph,
     notesTask: s.notesTask,
     notesHighlight: s.notesHighlight,
+    chatFind: s.chatFind,
   };
 
   const describe = (p: BindingProblem) =>

@@ -9,6 +9,7 @@
 
 mod agent_detect;
 mod canvas_background;
+mod chat;
 mod claude_accounts;
 mod claude_limits;
 mod commit_message;

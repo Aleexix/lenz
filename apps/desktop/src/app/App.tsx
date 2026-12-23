@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { alertAgentState, watchSessionExits } from "@/agents/alerts";
 import { Button } from "@/components/ui/Button";
+import { Tooltips } from "@/components/ui/Tooltips";
 import { HomeScreen } from "@/home/HomeScreen";
 import { useT } from "@/i18n/i18n";
 import {
@@ -52,16 +53,23 @@ export function App() {
     void detectShells();
 
     const unlisten = onDaemonDisconnected(() => setDisconnected(true));
-    const unlistenAgents = onAgentState((session, state, agent, conversation, plan) => {
+    const unlistenAgents = onAgentState((session, state, agent, conversation, plan, tool) => {
       const before = useSessionsStore.getState().sessions.find((s) => s.id === session);
-      useSessionsStore.getState().setAgentState(session, state, agent, conversation, plan);
+      useSessionsStore.getState().setAgentState(session, state, agent, conversation, plan, tool);
       if (before && before.agentState !== state) alertAgentState(session, state);
     });
     const stopExitAlerts = watchSessionExits();
+    // Lo que se recordaba de sesiones que ya no existen se olvida (solo con la lista del daemon).
+    const stopForget = useSessionsStore.subscribe((s, prev) => {
+      if (s.status === "ready" && (s.sessions !== prev.sessions || prev.status !== "ready")) {
+        useWorkspaceStore.getState().forget(s.sessions.map((x) => x.id));
+      }
+    });
     return () => {
       void unlisten.then((fn) => fn());
       void unlistenAgents.then((fn) => fn());
       stopExitAlerts();
+      stopForget();
     };
   }, [backend, loadSessions]);
 
@@ -140,6 +148,7 @@ export function App() {
       {!entered && <TitleBar />}
       {welcomeOpen && <Welcome onDone={finishWelcome} />}
       <PerfOverlay />
+      <Tooltips />
     </div>
   );
 }

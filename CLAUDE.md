@@ -4,7 +4,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 
 - Arquitectura completa y el porqué de cada decisión: [`ARQUITECTURA.md`](ARQUITECTURA.md). Léelo antes de cambios grandes.
 - Plataformas: **Windows y macOS**. Todo cambio debe funcionar en ambas.
-- Estado: **fases 1 (daemon + terminal) y 2 (lienzo) hechas**; la **3 (agentes)** va a medias: perfiles, lanzamiento de agentes y squads ya están, los estados por hooks ya están para Claude Code (ver `docs/adr/0004-estado-de-agentes-por-hooks.md`). La vista Terminal (grupos de pestañas, vista dividida, explorador, editor y mascota) se trajo de la rama `francis-terminal-chat`. Ver la hoja de ruta en `ARQUITECTURA.md` §18.
+- Estado: **fases 1 (daemon + terminal) y 2 (lienzo) hechas**; la **3 (agentes)** va a medias: perfiles, lanzamiento de agentes y squads ya están, los estados por hooks ya están para Claude Code (ver `docs/adr/0004-estado-de-agentes-por-hooks.md`). Las vistas son Chat, Lienzo, Notas y Tablero; la vista Terminal y la mascota se quitaron (ADR 0014): las terminales viven en el lienzo y el explorador, el editor y git, en sus paneles. Ver la hoja de ruta en `ARQUITECTURA.md` §18.
 
 ---
 
@@ -21,7 +21,7 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Límites del plan de Claude (línea de estado)               | `crates/lenz-daemon/src/claude_limits.rs`                                       |
 | Cuentas de Claude Code (`~/.claude`, `~/.claude-trabajo`…) | `crates/lenz-daemon/src/claude_accounts.rs`                                     |
 | Uso de tokens de los agentes                               | `crates/lenz-daemon/src/usage.rs`                                               |
-| Estado de los agentes por hooks (pestañas de Terminal)     | `crates/lenz-daemon/src/hooks.rs`, `src/terminal/tab-status.ts`                 |
+| Estado de los agentes por hooks                            | `crates/lenz-daemon/src/hooks.rs`, `src/terminal/tab-status.ts`                 |
 | Plan del agente → checks de su tarea (ADR 0012)            | `plan_cli.rs` (`lenz plan`), `hooks.rs`, `src/canvas/agent-plan.ts`             |
 | Qué agente corre en una terminal (por sus procesos)        | `crates/lenz-daemon/src/agent_detect.rs` (ADR 0007)                             |
 | Servidor del pipe/socket del daemon                        | `crates/lenz-daemon/src/ipc.rs`                                                 |
@@ -34,9 +34,9 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Conexión, arranque y reconexión al daemon                  | `apps/desktop/src-tauri/src/daemon_client.rs`                                   |
 | Ventanas, permisos, bundle, íconos                         | `apps/desktop/src-tauri/tauri.conf.json`, `capabilities/`                       |
 | Lienzo, tipos de nodo                                      | `apps/desktop/src/canvas/`                                                      |
-| Vista Terminal: grupos de pestañas, vista dividida         | `apps/desktop/src/terminal/` (`TerminalScreen.tsx`, `tab-groups.ts`)            |
 | Wrapper de xterm.js y sus extras (portapapeles, avisos)    | `apps/desktop/src/terminal/TerminalView.tsx`, `terminal-extras.ts`              |
 | Explorador y editor de archivos (UI)                       | `apps/desktop/src/explorer/`, `src/stores/explorer-store.ts`                    |
+| Vista Chat: conversaciones de Claude Code (ADR 0013)       | `crates/lenz-daemon/src/chat.rs`, `src/chat/`, `src/stores/chat-store.ts`       |
 | Vista Notas (árbol, pestañas y editor de notas)            | `apps/desktop/src/notes/`, `src/stores/notes-store.ts`                          |
 | Proyectos (rail, ícono y color, cambio de proyecto)        | `apps/desktop/src/projects/`                                                    |
 | Vista Tablero (Kanban de las tareas del lienzo)            | `apps/desktop/src/board/`, `settings.boardColumns`, `TaskNodeData.status`       |
@@ -44,7 +44,6 @@ Lenz es una app de escritorio (Tauri 2 + React) para orquestar agentes de IA de 
 | Estado de git del explorador                               | `crates/lenz-daemon/src/git.rs`, `src/explorer/git-index.ts`                    |
 | Panel de git (commit, push, mensaje con IA)                | `git.rs`, `commit_message.rs`, `src/git/`, `src/stores/git-store.ts`            |
 | Reanudar conversaciones de Claude (pestañas dormidas)      | `ipc.rs`, `storage.rs`, `src/terminal/ResumeCard.tsx` (ADR 0005)                |
-| Mascota (tiburón martillo)                                 | `apps/desktop/src/mascot/`, `src/stores/mascot-store.ts`                        |
 | Perfiles de agentes, avisos del sistema y sonido           | `apps/desktop/src/agents/`                                                      |
 | Ajustes y proveedores (UI)                                 | `apps/desktop/src/settings/` (formato en `settings/persistence.ts`)             |
 | Textos en español e inglés                                 | `apps/desktop/src/i18n/` (`es.ts` manda la forma, `en.ts` la sigue)             |
@@ -173,4 +172,4 @@ Los instaladores no tienen certificados de pago: Windows muestra SmartScreen y m
 - Cada proyecto tiene su lienzo, guardado entero como un documento JSON en SQLite (tabla `canvas`, `id` = id del proyecto; `"main"` es el de antes de los proyectos, que pasa al primero que se abre). Ver `docs/adr/0002-lienzo-en-sqlite.md`; el formato lo define `apps/desktop/src/canvas/persistence.ts`.
 - Los tipos de `src/lib/ipc.ts` se escriben a mano como espejo de `lenz-protocol` (no hay bindings generados).
 - **Estados de agentes por hooks**: solo Claude Code. El daemon registra sus hooks en el `settings.json` de cada cuenta de Claude Code (`~/.claude`, `~/.claude-*`) al arrancar (ver ADR 0004). Las notificaciones del sistema salen de esos hooks (te necesita o terminó), de la campana / OSC 9 / OSC 777 y del fin del proceso.
-- Git: ya está el panel de la vista Terminal (preparar, commit, push y mensaje con IA; ver ADR 0005). Los worktrees (fase 4) y la revisión de diffs (fase 5) todavía no tienen código.
+- Git: ya está el panel de git del lienzo (preparar, commit, push y mensaje con IA; ver ADR 0005). Los worktrees (fase 4) y la revisión de diffs (fase 5) todavía no tienen código.

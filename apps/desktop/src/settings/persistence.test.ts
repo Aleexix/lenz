@@ -65,8 +65,6 @@ describe("ajustes", () => {
       cursorStyle: "underline",
       scrollback: 12000,
       copyOnSelect: true,
-      mascot: false,
-      mascotCorner: "left",
       explorerRoot: "/Users/ana/code/lenz",
       projects: [
         {
@@ -105,6 +103,11 @@ describe("ajustes", () => {
       notesSidebarWidth: 320,
       notesSidebar: false,
       notesPinned: ["Inicio.md"],
+      chatTitles: { "abc-1": "Arreglar el login" },
+      chatPinned: ["abc-1"],
+      chatArchived: ["def-2"],
+      chatGroups: [{ id: "g1", name: "Login", collapsed: false }],
+      chatGroupOf: { "abc-1": "g1" },
       notesGraph: {
         vault: "/Users/ana/Notas",
         zones: true,

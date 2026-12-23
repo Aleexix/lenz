@@ -8,10 +8,18 @@
 
 use std::path::{Path, PathBuf};
 
-/// `<config de Claude>/projects`, donde Claude guarda las conversaciones.
-pub fn projects_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
+/// `<config de Claude>/projects`, donde Claude guarda las conversaciones. La cuenta es la del
+/// `CLAUDE_CONFIG_DIR` con que se abre la terminal (`env`), si trae uno (otra cuenta, p. ej.
+/// `~/.claude-trabajo`); si no, la del daemon o `~/.claude`.
+pub fn projects_dir(env: Option<&[(String, String)]>) -> Option<PathBuf> {
+    let from_env = env.and_then(|vars| {
+        vars.iter()
+            .rev()
+            .find(|(k, _)| k == "CLAUDE_CONFIG_DIR")
+            .map(|(_, v)| PathBuf::from(v))
+    });
+    let base = from_env
+        .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from))
         .or_else(|| dirs::home_dir().map(|h| h.join(".claude")))?;
     Some(base.join("projects"))
 }
@@ -104,6 +112,18 @@ mod tests {
         assert_eq!(
             without_missing_resume(command.clone(), Some(dir.path())),
             command
+        );
+    }
+
+    #[test]
+    fn looks_in_the_account_of_the_terminal() {
+        let env = vec![(
+            "CLAUDE_CONFIG_DIR".to_string(),
+            "/home/ana/.claude-trabajo".to_string(),
+        )];
+        assert_eq!(
+            projects_dir(Some(&env)),
+            Some(PathBuf::from("/home/ana/.claude-trabajo").join("projects"))
         );
     }
 

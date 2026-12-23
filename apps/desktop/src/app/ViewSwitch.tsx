@@ -10,13 +10,15 @@ type ViewSwitchProps = {
   views: ViewItem[];
   view: WorkspaceView;
   onSelect: (view: WorkspaceView) => void;
+  /** Número sobre una vista (p. ej. los chats que te necesitan o terminaron). */
+  badges?: Partial<Record<WorkspaceView, number>>;
 };
 
 /**
  * Interruptor Terminal | Lienzo en el centro de la barra superior. Una pastilla se desliza bajo
  * la vista activa (solo se anima `translate`, y nada con `prefers-reduced-motion`).
  */
-export function ViewSwitch({ views, view, onSelect }: ViewSwitchProps) {
+export function ViewSwitch({ views, view, onSelect, badges = {} }: ViewSwitchProps) {
   const t = useT();
   const index = Math.max(
     0,
@@ -37,7 +39,13 @@ export function ViewSwitch({ views, view, onSelect }: ViewSwitchProps) {
         }}
       />
       {views.map((v) => (
-        <SwitchButton key={v.id} item={v} on={v.id === view} onSelect={onSelect} />
+        <SwitchButton
+          key={v.id}
+          item={v}
+          on={v.id === view}
+          onSelect={onSelect}
+          badge={badges[v.id] ?? 0}
+        />
       ))}
     </fieldset>
   );
@@ -47,23 +55,35 @@ function SwitchButton({
   item,
   on,
   onSelect,
+  badge,
 }: {
   item: ViewItem;
   on: boolean;
   onSelect: (view: WorkspaceView) => void;
+  badge: number;
 }) {
-  const label = useT().workspace.views[item.id];
+  const t = useT();
+  const label = t.workspace.views[item.id];
   const shortcut = useShortcutLabel(item.action);
   return (
     <button
       type="button"
       aria-pressed={on}
       title={`${label} (${shortcut})`}
+      aria-label={badge > 0 ? t.workspace.withBadge(label, badge) : undefined}
       onClick={() => onSelect(item.id)}
       className={`relative z-[1] flex h-[26px] min-w-[104px] cursor-pointer items-center justify-center gap-[7px] rounded-[7px] border-0 bg-transparent px-3 font-medium text-body transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-electric-400 motion-reduce:transition-none ${on ? "text-ice" : "text-ice/60 hover:text-ice/85"}`}
     >
       {item.icon}
       {label}
+      {badge > 0 && (
+        <span
+          aria-hidden
+          className="lenz-chat-in grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 font-semibold text-[10px] text-navy-975 tabular-nums"
+        >
+          {badge > 9 ? "9+" : badge}
+        </span>
+      )}
     </button>
   );
 }

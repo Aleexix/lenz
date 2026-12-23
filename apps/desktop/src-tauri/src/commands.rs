@@ -2,8 +2,9 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ClaudeLimits, DirEntry, DpaFetch, FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks,
-    NoteMatch, Request, Response, SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
+    ChatChunk, ChatConversation, ChatHit, ClaudeLimits, DirEntry, DpaFetch, FileContent, GitPanel,
+    GitStatus, NoteEntry, NoteLinks, NoteMatch, Request, Response, SessionId, SessionInfo,
+    UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -524,6 +525,50 @@ pub async fn read_image(
 ) -> CmdResult<tauri::ipc::Response> {
     match client.request(Request::ReadImage { path }).await? {
         Response::Bytes(bytes) => Ok(tauri::ipc::Response::new(bytes)),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Conversaciones de Claude Code iniciadas en la carpeta `cwd` (vista Chat).
+#[tauri::command]
+pub async fn list_chats(
+    client: State<'_, DaemonClient>,
+    cwd: String,
+) -> CmdResult<Vec<ChatConversation>> {
+    match client.request(Request::ListChats { cwd }).await? {
+        Response::Chats(list) => Ok(list),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Mensajes de una conversación desde la posición `from` (vista Chat).
+#[tauri::command]
+pub async fn read_chat(
+    client: State<'_, DaemonClient>,
+    conversation: String,
+    from: u64,
+    max_entries: u32,
+) -> CmdResult<ChatChunk> {
+    let request = Request::ReadChat {
+        conversation,
+        from,
+        max_entries,
+    };
+    match client.request(request).await? {
+        Response::ChatChunk(chunk) => Ok(chunk),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Conversaciones de `cwd` donde aparece `query` (vista Chat).
+#[tauri::command]
+pub async fn search_chats(
+    client: State<'_, DaemonClient>,
+    cwd: String,
+    query: String,
+) -> CmdResult<Vec<ChatHit>> {
+    match client.request(Request::SearchChats { cwd, query }).await? {
+        Response::ChatHits(hits) => Ok(hits),
         other => Err(unexpected(other)),
     }
 }

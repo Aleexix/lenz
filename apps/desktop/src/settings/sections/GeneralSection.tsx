@@ -26,7 +26,7 @@ export function GeneralSection() {
     });
   };
 
-  const startViews = (["terminal", "canvas", "notes", "board", "last"] as const).map((value) => ({
+  const startViews = (["chat", "canvas", "notes", "board", "last"] as const).map((value) => ({
     value,
     label: g.startViews[value],
   }));

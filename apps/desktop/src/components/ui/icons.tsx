@@ -1,12 +1,20 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Archive,
+  ArrowDown,
   ArrowDownWideNarrow,
   ArrowRight,
+  ArrowUp,
   Bot,
+  BotMessageSquare,
   ChartColumn,
+  ChevronRight,
   ChevronsDownUp,
+  CircleCheck,
+  CircleUser,
   Database,
+  Ellipsis,
   Eye,
   EyeOff,
   FilePlus,
@@ -15,14 +23,19 @@ import {
   FolderCog,
   FolderPlus,
   FolderTree,
+  Gauge,
   GitBranch,
   Group,
   ListTodo,
+  LoaderCircle,
   Lock,
   Maximize2,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Paperclip,
   Pause,
+  Pencil,
   Pin,
   Play,
   Plus,
@@ -32,9 +45,13 @@ import {
   Scan,
   Search,
   Settings,
+  ShieldQuestionMark,
   SlidersHorizontal,
+  Sparkles,
+  Square,
   SquareCheckBig,
   SquareKanban,
+  SquareSlash,
   SquareTerminal,
   StickyNote,
   Timer,
@@ -100,12 +117,36 @@ export const GraphIcon = wrap(Waypoints);
 export const FitIcon = wrap(Scan);
 /** Flechas en círculo (actualizar). */
 export const RefreshIcon = wrap(RefreshCw);
+export const ChatIcon = wrap(BotMessageSquare);
+/** Globo de diálogo (una conversación de la lista). */
+export const ConversationIcon = wrap(MessageSquare);
+/** Rueda que gira (trabajando). */
+export const SpinnerIcon = wrap(LoaderCircle);
+/** Check en un círculo (terminó). */
+export const DoneIcon = wrap(CircleCheck);
+/** Cuadrado relleno (detener al agente). */
+export const StopIcon = wrap(Square);
+/** Lápiz (editar, renombrar). */
+export const EditIcon = wrap(Pencil);
+/** Caja de archivo (archivar). */
+export const ArchiveIcon = wrap(Archive);
+/** Tres puntos (más opciones). */
+export const MoreIcon = wrap(Ellipsis);
+/** Medidor (cuánto contexto lleva una conversación). */
+export const ContextIcon = wrap(Gauge);
+/** Escudo con pregunta (el agente pide permiso). */
+export const PermissionIcon = wrap(ShieldQuestionMark);
+/** Barra en un cuadro (comandos `/`). */
+export const SlashIcon = wrap(SquareSlash);
 /** Ventana de terminal con prompt. */
 export const TerminalIcon = wrap(SquareTerminal);
 /** Nodos conectados (el lienzo). */
 export const CanvasIcon = wrap(Workflow);
 /** Flecha hacia la derecha. */
 export const ArrowRightIcon = wrap(ArrowRight);
+export const ArrowUpIcon = wrap(ArrowUp);
+export const ArrowDownIcon = wrap(ArrowDown);
+export const ChevronRightIcon = wrap(ChevronRight);
 /** Columnas de un tablero (la vista Tablero). */
 export const BoardIcon = wrap(SquareKanban);
 /** Tarea: casilla marcada. */
@@ -120,6 +161,9 @@ export const PlusIcon = wrap(Plus);
 export const TrashIcon = wrap(Trash2);
 /** Cerrar (equis). */
 export const CloseIcon = wrap(X);
+export const AttachIcon = wrap(Paperclip);
+export const ModelIcon = wrap(Sparkles);
+export const AccountIcon = wrap(CircleUser);
 /** Abrir en grande. */
 export const ExpandIcon = wrap(Maximize2);
 /** Lupa. */

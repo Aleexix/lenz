@@ -332,8 +332,10 @@ fn handle_request(
             rows,
         } => {
             // `claude --resume` de una conversación que nunca se guardó: abre Claude de cero.
-            let command =
-                resume::without_missing_resume(command, resume::projects_dir().as_deref());
+            let command = resume::without_missing_resume(
+                command,
+                resume::projects_dir(Some(&env)).as_deref(),
+            );
             match daemon.sessions.create(CreateSpec {
                 cwd,
                 command,
@@ -411,11 +413,13 @@ fn handle_request(
             agent,
             conversation,
             plan,
+            tool,
         } => match daemon.sessions.get(&session) {
             Some(s) => {
                 let changed = s.set_agent_state(state, agent.clone(), conversation);
                 let plan_changed = plan.is_some_and(|change| s.apply_plan(change));
-                if changed || plan_changed {
+                let tool_changed = s.set_tool(state, tool);
+                if changed || plan_changed || tool_changed {
                     let info = s.info();
                     tracing::debug!(%session, ?state, ?agent, plan_changed, "estado del agente");
                     if changed {
@@ -427,6 +431,7 @@ fn handle_request(
                         agent,
                         conversation: info.conversation,
                         plan: plan_changed.then_some(info.plan),
+                        tool: info.tool,
                     });
                 }
                 Response::Ok
@@ -444,6 +449,7 @@ fn handle_request(
                         agent: info.agent,
                         conversation: info.conversation,
                         plan: Some(info.plan),
+                        tool: info.tool,
                     });
                 }
                 Response::Ok
@@ -565,7 +571,10 @@ fn handle_request(
         | Request::SearchNotes { .. }
         | Request::CreateEntry { .. }
         | Request::RenameEntry { .. }
-        | Request::TrashEntry { .. }) => file_request(request),
+        | Request::TrashEntry { .. }
+        | Request::ListChats { .. }
+        | Request::ReadChat { .. }
+        | Request::SearchChats { .. }) => file_request(request),
         // Se atiende antes, en `handle_client`, sin bloquear al resto.
         Request::DpaTickets { .. } => Response::Error {
             message: "DpaTickets se atiende aparte".into(),
@@ -596,6 +605,9 @@ fn is_file_request(request: &Request) -> bool {
             | Request::CreateEntry { .. }
             | Request::RenameEntry { .. }
             | Request::TrashEntry { .. }
+            | Request::ListChats { .. }
+            | Request::ReadChat { .. }
+            | Request::SearchChats { .. }
     )
 }
 
@@ -649,6 +661,16 @@ fn file_request(request: Request) -> Response {
         }
         Request::RenameEntry { from, to } => files::rename_entry(&from, &to).map(|()| Response::Ok),
         Request::TrashEntry { path } => files::trash_entry(&path).map(|()| Response::Ok),
+        Request::ListChats { cwd } => Ok(Response::Chats(crate::chat::list(&cwd))),
+        Request::ReadChat {
+            conversation,
+            from,
+            max_entries,
+        } => crate::chat::read(&conversation, from, max_entries.clamp(1, 2000) as usize)
+            .map(Response::ChatChunk),
+        Request::SearchChats { cwd, query } => {
+            Ok(Response::ChatHits(crate::chat::search(&cwd, &query)))
+        }
         other => Err(anyhow::anyhow!("no es una petición de archivos: {other:?}")),
     };
     result.unwrap_or_else(error)

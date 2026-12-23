@@ -396,6 +396,9 @@ function deleteKey() {
 }
 
 /** Estado del lienzo en la UI. Las terminales son una copia del daemon. */
+/** El nodo ampliado de cada lienzo (por proyecto) mientras la app está abierta. */
+const focusByCanvas = new Map<string, string | null>();
+
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   nodes: [],
   edges: [],
@@ -458,6 +461,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     // Lo pendiente del lienzo que se deja va al daemon antes de cambiar.
     flushSave();
     const token = ++loadToken;
+    // El nodo ampliado del lienzo que se deja se recuerda, para volver a él igual.
+    if (current.canvasId) focusByCanvas.set(current.canvasId, current.focusId);
     set({
       canvasId: id,
       restored: false,
@@ -486,12 +491,15 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     }
     // Mientras tanto se pidió otro lienzo: este ya no se muestra.
     if (token !== loadToken) return;
+    const nodes = saved ? fitSquads(saved.nodes, null) : [];
+    const focus = focusByCanvas.get(id) ?? null;
     set((s) => ({
-      nodes: saved ? fitSquads(saved.nodes, null) : [],
+      nodes,
       edges: saved?.edges ?? [],
       viewport: saved?.viewport ?? null,
       restored: true,
       version: s.version + 1,
+      focusId: focus && nodes.some((n) => n.id === focus) ? focus : null,
     }));
     // Ajusta las terminales guardadas a las sesiones vivas (si ya llegaron del daemon).
     const sessions = useSessionsStore.getState();
@@ -798,7 +806,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const s = get();
     // Solo las terminales del proyecto de este lienzo. Las dormidas (de antes de reiniciar el
     // daemon) se quedan con su lugar, su grupo y sus conexiones: el nodo ofrece reanudarlas.
-    const sessions = sessionsOfActiveProject(all);
+    // Las del Chat no tienen nodo hasta que se piden ("Ver en el lienzo"); hasta saber cuáles
+    // son (se leen del daemon), no se suma ninguna terminal nueva.
+    const { chatOnly, chatOnlyLoaded } = useWorkspaceStore.getState();
+    const sessions = sessionsOfActiveProject(all).filter((x) => !chatOnly[x.id]);
     const alive = new Map(sessions.map((x) => [x.id, x]));
     // Reanudar crea una sesión nueva: el nodo de la vieja pasa a ella, en el mismo lugar.
     const { replacedBy } = useSessionsStore.getState();
@@ -835,8 +846,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const origin = visibleOrigin(s.viewport);
     for (const info of sessions) {
       if (known.has(info.id) || closing.has(info.id) || creatingTerminals > 0) continue;
-      // Una sesión abierta fuera del lienzo (p. ej. en la vista Terminal) no es un cambio que se
-      // pueda deshacer: entra también en el historial para que deshacer no la cierre.
+      if (!chatOnlyLoaded) continue;
+      // Una sesión abierta fuera del lienzo (p. ej. desde el Chat) no es un cambio que se pueda
+      // deshacer: entra también en el historial para que deshacer no la cierre.
       const node = terminalNode(info, freePosition(nodes, origin));
       nodes = [...nodes, node];
       addToHistory(node);
@@ -1044,14 +1056,20 @@ useSessionsStore.subscribe((state, prev) => {
   if (state.sessions !== prev.sessions) useCanvasStore.getState().syncSessions(state.sessions);
 });
 
-// El proyecto de una sesión puede cambiar sin que cambien las sesiones: la vista Terminal le
-// asigna uno a las que arrancaron fuera de toda carpeta, o se agrega o quita un proyecto.
+// El proyecto de una sesión puede cambiar sin que cambien las sesiones (se agrega o quita un
+// proyecto), y una sesión del Chat puede pasar a tener nodo ("Ver en el lienzo").
 const resyncSessions = () => {
   const sessions = useSessionsStore.getState();
   if (sessions.status === "ready") useCanvasStore.getState().syncSessions(sessions.sessions);
 };
 useWorkspaceStore.subscribe((state, prev) => {
-  if (state.assigned !== prev.assigned) resyncSessions();
+  if (
+    state.assigned !== prev.assigned ||
+    state.chatOnly !== prev.chatOnly ||
+    state.chatOnlyLoaded !== prev.chatOnlyLoaded
+  ) {
+    resyncSessions();
+  }
 });
 useSettingsStore.subscribe((state, prev) => {
   if (state.settings.projects !== prev.settings.projects) resyncSessions();
