@@ -49,3 +49,20 @@ Ideas por validar antes de pasarlas a la hoja de ruta (`ARQUITECTURA.md` §18). 
 - **Área:** lienzo | agentes | daemon
 - **Descripción:** que las conexiones del lienzo pasen trabajo de un agente a otro. Cinco modos: relevos, director (MCP de Lenz), abanico + juez, cola de tareas y escritor ↔ revisor. Opciones animadas: https://claude.ai/artifact/2rmZHJbP5kV5zX3rsfJd17
 - **Notas:** todos comparten un motor de flujos en el daemon que escucha el hook `Stop` y lee la última respuesta del `transcript_path`. Empezar por relevos; abanico necesita worktrees (fase 4).
+
+### Navegador que el agente usa y el usuario ve
+
+- **Fecha:** 2026-12-23
+- **Estado:** 💡 por validar
+- **Área:** agentes | lienzo | chat
+- **Descripción:** un panel con un navegador dentro de Lenz (nodo del lienzo y pestaña lateral del Chat) que el agente maneja (navegar, clic, llenar formularios, capturas) mientras el usuario lo ve en vivo y puede tomar el control (un login, un captcha). Sirve para que Claude pruebe la app web que está haciendo y para tareas en páginas reales.
+- **Notas:** versión pensada: el daemon abre un Chromium/Edge aparte con su propio perfil y puerto de depuración; a cada sesión de Claude se le conecta un MCP de navegador (p. ej. Playwright MCP) contra ese navegador; el panel muestra la pantalla por el screencast del protocolo de depuración de Chrome. Costo medio-alto (1–2 semanas). Riesgos: instrucciones maliciosas en las páginas (perfil aparte, permisos para acciones sensibles), necesita Edge o Chrome instalado, y Anthropic ya tiene "Claude in Chrome" (lo distinto es verlo junto a la terminal y la tarea). Recomendada como la siguiente grande; empezar por el nodo del lienzo.
+
+### Oficina de agentes
+
+- **Fecha:** 2026-12-23
+- **Estado:** 💡 por validar
+- **Área:** agentes | squads
+- **Descripción:** una vista tipo oficina, propia de Lenz, donde cada agente de un squad es un personaje en su escritorio. Se personalizan los personajes y la oficina, y se ve de un vistazo quién trabaja (escribiendo), quién te necesita (mano levantada), quién terminó (café) y quién falló. Clic en un escritorio abre el chat o la terminal de ese agente.
+- **Notas:** debe ser una oficina original (nada de *The Office* / Dunder Mifflin: nombres, personajes ni su look). Los estados ya salen de los hooks; lo caro es el arte (personajes, escritorios, animaciones) y el editor. Empezar chico: escritorios fijos, avatares de una lista, nombre y color, animación por estado, en pixel art o ASCII. Riesgos: que crezca sin fin, rendimiento de las animaciones (pausarlas fuera de la vista, respetar "reducir movimiento") y que quede como decoración (la mascota se quitó por eso). Esperar a que los squads se usen de verdad.
+- **Arte (propuesta):** pixel art de 32×32, top-down o 3/4, con la paleta de `lenz-brand/`. Personajes modulares por capas (cuerpo, pelo, ropa, accesorios) sobre la misma grilla de cuadros, así la personalización es combinar capas. Se dibuja en Aseprite (o Pixelorama, gratis) y se exporta como sprite sheet + JSON con las etiquetas de cada animación (idle, escribiendo, mano levantada, café, error). Antes de encargar todo: probar el estilo con un personaje y un escritorio en sus 5 estados.
