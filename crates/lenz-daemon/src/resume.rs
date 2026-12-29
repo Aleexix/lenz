@@ -24,6 +24,56 @@ pub fn projects_dir(env: Option<&[(String, String)]>) -> Option<PathBuf> {
     Some(base.join("projects"))
 }
 
+/// El id de `claude … --resume <id>`, si el comando es eso.
+fn resume_id(command: Option<&Vec<String>>) -> Option<&str> {
+    let command = command?;
+    if !is_claude(command.first()) {
+        return None;
+    }
+    let flag = command.iter().position(|a| a == "--resume" || a == "-r")?;
+    command.get(flag + 1).map(String::as_str)
+}
+
+/// Prepara una terminal que reanuda una conversación de Claude: si la conversación no está en la
+/// cuenta con que se abre (su `CLAUDE_CONFIG_DIR`, o la del daemon), se busca en las demás
+/// cuentas (`~/.claude-trabajo`…) y se abre con la que la tiene. Así "Reanudar" funciona aunque
+/// quien lo pide no sepa de qué cuenta era (una terminal dormida, por ejemplo). Si no está en
+/// ninguna, se abre Claude de cero (ver [`without_missing_resume`]).
+pub fn prepare(
+    command: Option<Vec<String>>,
+    mut env: Vec<(String, String)>,
+) -> (Option<Vec<String>>, Vec<(String, String)>) {
+    let accounts: Vec<PathBuf> = crate::claude_accounts::discover()
+        .into_iter()
+        .map(|a| a.dir)
+        .collect();
+    let projects = projects_dir(Some(&env));
+    if let (Some(id), Some(own)) = (resume_id(command.as_ref()), projects.as_deref()) {
+        if !conversation_exists(own, id) {
+            if let Some(account) = account_with(&accounts, id) {
+                tracing::info!(conversation = %id, account = %account.display(), "la conversación es de otra cuenta; se reanuda con esa");
+                env.push((
+                    "CLAUDE_CONFIG_DIR".to_string(),
+                    account.to_string_lossy().into_owned(),
+                ));
+            }
+        }
+    }
+    let command = without_missing_resume(command, projects_dir(Some(&env)).as_deref());
+    (command, env)
+}
+
+/// La cuenta (su carpeta) que tiene guardada la conversación `id`, si alguna la tiene.
+fn account_with(accounts: &[PathBuf], id: &str) -> Option<PathBuf> {
+    accounts
+        .iter()
+        .find(|dir| {
+            let projects = dir.join("projects");
+            projects.is_dir() && conversation_exists(&projects, id)
+        })
+        .cloned()
+}
+
 /// Si el comando es `claude … --resume <id>` y esa conversación no existe en `projects`, lo
 /// devuelve sin `--resume <id>`. Sin carpeta de proyectos que mirar no lo toca: mejor el error
 /// de Claude que perder una conversación que sí existía.
@@ -113,6 +163,20 @@ mod tests {
             without_missing_resume(command.clone(), Some(dir.path())),
             command
         );
+    }
+
+    #[test]
+    fn finds_the_account_that_has_the_conversation() {
+        let dir = Dir::new("accounts");
+        let main = dir.path().join(".claude");
+        let work = dir.path().join(".claude-trabajo");
+        std::fs::create_dir_all(main.join("projects").join("C--x")).unwrap();
+        let project = work.join("projects").join("C--x");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("abc-123.jsonl"), "{}").unwrap();
+        let accounts = vec![main, work.clone()];
+        assert_eq!(account_with(&accounts, "abc-123"), Some(work));
+        assert_eq!(account_with(&accounts, "zzz-999"), None);
     }
 
     #[test]

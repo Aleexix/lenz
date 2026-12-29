@@ -65,7 +65,8 @@ export function FocusView() {
 
   return (
     <div
-      className="absolute inset-0 z-30 flex gap-3.5 bg-navy-975/92 p-[22px]"
+      // Abajo queda espacio para el dock, que sigue a la vista sobre el foco.
+      className="absolute inset-0 z-30 flex gap-3.5 bg-navy-975/92 p-[22px] pb-[78px]"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) setFocus(null);
       }}

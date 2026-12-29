@@ -7,6 +7,16 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.14
+
+### Mejoras
+
+- Con una terminal expandida en el lienzo, la barra de abajo sigue a la vista: abre los paneles sin salir de ella.
+
+### Arreglos
+
+- Reanudar una conversación de otra cuenta de Claude (por ejemplo, la de trabajo) ya no abre Claude desde cero: la retoma con su historial.
+
 ## 0.1.13
 
 ### Nuevo

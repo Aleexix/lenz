@@ -40,6 +40,9 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
   const panel = useCanvasPanelStore((s) => s.panel);
   const togglePanel = useCanvasPanelStore((s) => s.toggle);
   const unseen = useActivityStore(unseenCount);
+  // Con un nodo expandido el dock sigue a la vista, encima del modo foco.
+  const focused = useCanvasStore((s) => s.focusId !== null);
+  const setFocus = useCanvasStore((s) => s.setFocus);
   // Terminales de este lienzo cuyo agente te espera.
   const terminalIds = useCanvasStore(
     useShallow((s) => s.nodes.flatMap((n) => (n.type === "terminal" ? [n.data.sessionId] : []))),
@@ -60,7 +63,9 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
     },
   ];
   return (
-    <div className="absolute bottom-4 left-1/2 z-[6] flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-pop">
+    <div
+      className={`absolute bottom-4 left-1/2 ${focused ? "z-[31]" : "z-[6]"} flex -translate-x-1/2 gap-[3px] rounded-xl border border-electric-400/30 bg-navy-900/95 p-1 shadow-pop`}
+    >
       {ITEMS.map((kind) => {
         const Icon = KIND_ICON[kind];
         const action = KIND_ACTION[kind];
@@ -69,7 +74,11 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
             key={kind}
             label={t.canvas.newKind[kind]}
             shortcut={action ? label(action) : undefined}
-            onClick={() => onCreate(kind)}
+            onClick={() => {
+              // Lo nuevo aparece en el lienzo: se sale del foco para verlo.
+              if (focused) setFocus(null);
+              onCreate(kind);
+            }}
           >
             <Icon className="size-[18px]" />
           </DockButton>

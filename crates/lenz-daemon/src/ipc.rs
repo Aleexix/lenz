@@ -331,11 +331,9 @@ fn handle_request(
             cols,
             rows,
         } => {
-            // `claude --resume` de una conversación que nunca se guardó: abre Claude de cero.
-            let command = resume::without_missing_resume(
-                command,
-                resume::projects_dir(Some(&env)).as_deref(),
-            );
+            // `claude --resume`: con la cuenta que tiene la conversación; si ninguna la tiene
+            // (nunca se guardó), abre Claude de cero.
+            let (command, env) = resume::prepare(command, env);
             match daemon.sessions.create(CreateSpec {
                 cwd,
                 command,
