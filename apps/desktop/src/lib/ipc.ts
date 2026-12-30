@@ -477,6 +477,56 @@ export type ChatHit = { id: string; snippet: string };
 export const searchChats = (cwd: string, query: string) =>
   invoke<ChatHit[]>("search_chats", { cwd, query });
 
+/** Espejo de `lenz_protocol::BrowserInfo`: un navegador del agente abierto (ADR 0015). */
+export type BrowserInfo = {
+  id: string;
+  /** WebSocket del CDP del navegador. */
+  ws_url: string;
+  port: number;
+  /** Archivo para `claude --mcp-config`. */
+  mcp_config: string;
+  /** `Edge`, `Chrome`… */
+  browser: string;
+};
+
+/** El Claude de la sesión `session` abrió su navegador `id` (ADR 0015). */
+export const onBrowserOpened = (
+  callback: (id: string, session: string) => void,
+): Promise<UnlistenFn> =>
+  listen<{ id: string; session: string }>("browser-opened", (e) =>
+    callback(e.payload.id, e.payload.session),
+  );
+
+/** Abre el navegador del nodo `id` (o da el que ya está abierto). */
+export const startBrowser = (id: string) => invoke<BrowserInfo>("start_browser", { id });
+
+/** El usuario toma (o devuelve) el control del navegador `id`: mientras, el agente espera. */
+export const setBrowserControl = (id: string, control: boolean) =>
+  invoke<void>("set_browser_control", { id, control });
+
+/** El agente quiso usar el navegador `id` mientras el usuario lo tenía. */
+export const onBrowserBlocked = (callback: (id: string) => void): Promise<UnlistenFn> =>
+  listen<string>("browser-blocked", (e) => callback(e.payload));
+
+/** Lo que el agente va a hacer en el navegador `id` (lo avisa su MCP justo antes). */
+export type BrowserActivity = {
+  id: string;
+  tool: string;
+  target: string | null;
+  text: string | null;
+};
+
+export const onBrowserActivity = (
+  callback: (activity: BrowserActivity) => void,
+): Promise<UnlistenFn> => listen<BrowserActivity>("browser-activity", (e) => callback(e.payload));
+
+/** Abre `url` en el navegador de siempre del usuario. */
+export const openUrl = (url: string) => invoke<void>("open_url", { url });
+
+/** Cierra el navegador `id`; con `forget`, borra también su perfil. */
+export const stopBrowser = (id: string, forget: boolean) =>
+  invoke<void>("stop_browser", { id, forget });
+
 /**
  * Archivos arrastrados a la ventana desde el sistema: `over` mientras pasan por encima, `drop`
  * con sus rutas al soltarlos y `leave` si se van. Devuelve la función que deja de escuchar.

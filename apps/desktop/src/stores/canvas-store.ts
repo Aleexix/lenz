@@ -7,6 +7,8 @@ import type {
   XYPosition,
 } from "@xyflow/react";
 import { create } from "zustand";
+import { launchSpec } from "@/agents/profiles";
+import { dropBrowserSession, sessionBrowserId } from "@/browser/browser-session";
 import { applyAgentPlans } from "@/canvas/agent-plan";
 import {
   collapsedSquadWidth,
@@ -20,6 +22,7 @@ import {
   SQUAD_TOP,
   snap,
   TERMINAL_NODE_GRID,
+  TERMINAL_NODE_WIDTH,
 } from "@/canvas/layout";
 import { parseCanvas, serializeCanvas } from "@/canvas/persistence";
 import {
@@ -35,7 +38,15 @@ import {
   type TerminalNodeType,
 } from "@/canvas/types";
 import { t } from "@/i18n/i18n";
-import { hasBackend, type LaunchSpec, loadCanvas, type SessionInfo, saveCanvas } from "@/lib/ipc";
+import {
+  hasBackend,
+  type LaunchSpec,
+  loadCanvas,
+  onBrowserOpened,
+  type SessionInfo,
+  saveCanvas,
+  stopBrowser,
+} from "@/lib/ipc";
 import {
   activeProjectPath,
   canvasIdOf,
@@ -589,6 +600,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const removed = new Set(changes.filter((c) => c.type === "remove").map((c) => c.id));
     if (removed.size > 0) s.record(deleteKey());
     const removedTerminals = s.nodes.filter((n) => removed.has(n.id) && n.type === "terminal");
+    const removedBrowsers = s.nodes.filter((n) => removed.has(n.id) && n.type === "browser");
     let nodes = appliers().nodes([...changes, ...extra], s.nodes);
     let edges = s.edges;
     if (removed.size > 0) ({ nodes, edges } = withoutNodes(nodes, edges, removed));
@@ -596,6 +608,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
     // Borrar una terminal del lienzo termina su proceso, igual que su ✕.
     for (const n of removedTerminals) closeTerminal(n.id);
+    // Y borrar un navegador lo cierra, con su perfil.
+    for (const n of removedBrowsers) closeBrowser(n.id);
     if (removed.has(s.focusId ?? "")) set({ focusId: null });
   },
 
@@ -636,6 +650,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const pos = { x: snap(position.x), y: snap(position.y) };
     if (kind === "terminal") {
       await createTerminal(pos, link, launch, true);
+      return;
+    }
+    if (kind === "browser") {
+      await createBrowser(pos, link);
       return;
     }
     get().record();
@@ -944,12 +962,92 @@ function addToHistory(node: TerminalNodeType) {
  * se puede deshacer (deshacer cierra su sesión). El paso se guarda cuando la sesión ya llegó:
  * así un intento fallido no deja un paso vacío en el historial.
  */
+/** Cierra el navegador de un nodo que sale del lienzo y borra su perfil. */
+function closeBrowser(id: string) {
+  dropBrowserSession(id);
+  if (hasBackend()) void stopBrowser(id, true).catch(() => {});
+}
+
+/** Pone un nodo Navegador `id` en el lienzo (sin abrir nada: lo abre el nodo al verse). */
+function addBrowserNode(id: string, position: XYPosition, link?: NodeLink) {
+  const node: ContentNode = {
+    id,
+    type: "browser",
+    position,
+    dragHandle: ".node-drag-handle",
+    data: { title: t().canvas.browser.defaultTitle },
+  };
+  useCanvasStore.setState((s) => ({
+    nodes: fitSquads([...s.nodes, node], s.dragPreview),
+    edges: linkEdges(s.edges, id, link),
+  }));
+}
+
+/**
+ * Desde el dock: una terminal con Claude Code y, a su derecha, su navegador, conectados. Todo
+ * Claude de Lenz trae el MCP del navegador (lo agrega el daemon); el navegador es el de esa
+ * sesión, así que la terminal sale enseguida y el navegador se abre mientras tanto.
+ */
+async function createBrowser(position: XYPosition, link: NodeLink | undefined) {
+  const claude =
+    hasBackend() && !link
+      ? useSettingsStore
+          .getState()
+          .settings.profiles.find((p) => p.provider === "claude" && p.command.trim())
+      : undefined;
+  useCanvasStore.getState().record();
+  if (claude) {
+    const spec = launchSpec(claude);
+    spec.command = [...spec.command, "--append-system-prompt", t().canvas.browser.agentPrompt];
+    spec.title = t().canvas.browser.agentTitle;
+    const terminal = await createTerminal(
+      { x: snap(position.x - TERMINAL_NODE_WIDTH - NEXT_NODE_GAP), y: position.y },
+      undefined,
+      spec,
+      false,
+    );
+    if (terminal) {
+      const id = sessionBrowserId(terminal);
+      addBrowserNode(id, position);
+      useCanvasStore.getState().connect(terminal, id);
+      return;
+    }
+  } else if (hasBackend() && !link) {
+    showToast(t().canvas.browser.noClaude);
+  }
+  addBrowserNode(`browser-${uid()}`, position, link);
+}
+
+/**
+ * El Claude de una terminal abrió su navegador (lo pidió con una herramienta): su nodo aparece a
+ * la derecha de la terminal, conectado. Si la terminal no está en este lienzo, solo se avisa.
+ */
+function showSessionBrowser(id: string, session: string) {
+  const store = useCanvasStore.getState();
+  if (store.nodes.some((n) => n.id === id)) return;
+  const terminal = store.nodes.find((n) => n.id === session && n.type === "terminal");
+  if (!terminal) {
+    showToast(t().canvas.browser.openedElsewhere);
+    return;
+  }
+  store.record();
+  const size = nodeSize(terminal);
+  addBrowserNode(id, {
+    x: snap(terminal.position.x + size.width + NEXT_NODE_GAP),
+    y: snap(terminal.position.y),
+  });
+  useCanvasStore.getState().connect(session, id);
+  showToast(t().canvas.browser.opened);
+}
+
+if (hasBackend()) void onBrowserOpened(showSessionBrowser);
+
 async function createTerminal(
   position: XYPosition,
   link: NodeLink | undefined,
   launch: LaunchSpec | undefined,
   recordHistory: boolean,
-) {
+): Promise<string | null> {
   creatingTerminals++;
   let session: SessionInfo | null;
   try {
@@ -974,6 +1072,7 @@ async function createTerminal(
   // Las sesiones que se abrieron mientras tanto en otro lado entran ahora.
   const sessions = useSessionsStore.getState();
   if (sessions.status === "ready") useCanvasStore.getState().syncSessions(sessions.sessions);
+  return session?.id ?? null;
 }
 
 /** Vuelve a un estado guardado. Las terminales se ajustan a las sesiones vivas del daemon. */

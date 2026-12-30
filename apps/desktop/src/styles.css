@@ -998,3 +998,52 @@ body.lenz-resizing-y * {
     opacity: 0.6;
   }
 }
+
+/* Spinner del tiburón (components/ui/SharkSpinner.tsx): el anillo gira y el tiburón nada en él. */
+@keyframes lenz-shark-orbit {
+  to {
+    rotate: 360deg;
+  }
+}
+.lenz-shark-orbit {
+  animation: lenz-shark-orbit var(--orbit, 2.4s) linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-shark-orbit {
+    animation: none;
+  }
+}
+
+/* Navegador del agente (browser/BrowserExtras.tsx): el aviso, el clic y el elemento tocado. */
+@keyframes lenz-browser-ripple {
+  from {
+    scale: 0.4;
+    opacity: 0.9;
+  }
+  to {
+    scale: 1.6;
+    opacity: 0;
+  }
+}
+@keyframes lenz-browser-pop {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+.lenz-browser-ripple {
+  animation: lenz-browser-ripple 0.6s ease-out forwards;
+}
+.lenz-browser-chip {
+  animation: lenz-browser-pop 0.18s ease-out;
+}
+.lenz-browser-target {
+  animation: lenz-fade-in 0.15s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lenz-browser-ripple,
+  .lenz-browser-chip,
+  .lenz-browser-target {
+    animation: none;
+  }
+}

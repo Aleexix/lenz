@@ -1,5 +1,6 @@
 import type { Viewport } from "@xyflow/react";
 import {
+  type BrowserNodeData,
   emptyTask,
   emptyTimer,
   type FlowEdge,
@@ -32,6 +33,15 @@ type SavedNode =
       width?: number;
       height?: number;
       data: MetricsNodeData;
+    }
+  | {
+      id: string;
+      type: "browser";
+      x: number;
+      y: number;
+      width?: number;
+      height?: number;
+      data: BrowserNodeData;
     }
   | {
       id: string;
@@ -83,6 +93,11 @@ export function serializeCanvas({ nodes, edges, viewport }: CanvasSnapshot): str
         return n.width && n.height
           ? { id: n.id, type: "metrics", x, y, width: n.width, height: n.height, data: n.data }
           : { id: n.id, type: "metrics", x, y, data: n.data };
+      }
+      if (n.type === "browser") {
+        return n.width && n.height
+          ? { id: n.id, type: "browser", x, y, width: n.width, height: n.height, data: n.data }
+          : { id: n.id, type: "browser", x, y, data: n.data };
       }
       return { id: n.id, type: "note", x, y, data: n.data };
     }),
@@ -201,6 +216,16 @@ export function parseCanvas(json: string): CanvasSnapshot | null {
         height: num(n.height) || undefined,
         dragHandle: ".node-drag-handle",
         data: { provider: typeof d.provider === "string" ? d.provider : null },
+      });
+    } else if (n.type === "browser") {
+      nodes.push({
+        id: n.id,
+        type: "browser",
+        position,
+        width: num(n.width) || undefined,
+        height: num(n.height) || undefined,
+        dragHandle: ".node-drag-handle",
+        data: { title: str(d.title, "Navegador") },
       });
     } else if (n.type === "squad") {
       nodes.push({

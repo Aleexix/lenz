@@ -7,6 +7,24 @@ El release falla si la versión del tag no tiene sección. Formato:
 - `## X.Y.Z` y, debajo, grupos `### Nuevo`, `### Mejoras` o `### Arreglos` con viñetas `- …`.
 - Cada viñeta, una frase corta para el usuario: qué puede hacer ahora, no cómo se programó.
 
+## 0.1.15
+
+### Nuevo
+
+- Navegador de Claude en el lienzo: cuando le pides algo en una página ("abre BCM", "prueba el login"), Claude abre su propio navegador junto a la terminal y lo ves en vivo.
+- Mientras Claude usa la página ves qué va a hacer ("va a hacer clic en «Entrar»"), su cursor y lo que tocó.
+- Tomar el control: usa tú la página (por ejemplo, para iniciar sesión) y Claude espera hasta que se la devuelvas.
+- Pasos y Consola en el navegador: cada cosa que hizo Claude con una miniatura, y los errores y pedidos de red que fallaron.
+- El navegador también aparece al costado del Chat cuando Claude lo abre en esa conversación.
+- Buscar en la página (Ctrl+F), zoom y abrir la página en tu navegador de siempre.
+- `lenz task`: Claude lee la tarea conectada a su terminal (título, descripción, prioridad, checks y notas conectadas).
+- Ajustes › Comandos de Lenz: los comandos que puede usar el agente dentro de Lenz y para qué sirven.
+
+### Mejoras
+
+- Nuevo indicador de carga: un tiburón martillo que nada en el anillo.
+- Se quitaron las teclas sueltas del lienzo (T, A, G), que se disparaban al escribir.
+
 ## 0.1.14
 
 ### Mejoras

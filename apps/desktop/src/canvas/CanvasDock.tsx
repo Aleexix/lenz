@@ -11,7 +11,6 @@ import {
   UndoIcon,
 } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
-import { KIND_ACTION } from "@/lib/shortcuts";
 import { useShortcutLabels } from "@/lib/use-shortcuts";
 import { unseenCount, useActivityStore } from "@/stores/activity-store";
 import { type CanvasPanel, useCanvasPanelStore } from "@/stores/canvas-panel-store";
@@ -27,7 +26,7 @@ type CanvasDockProps = {
 };
 
 /** Lo que se crea desde el dock. Las notas ya no se crean (las de lienzos viejos se siguen viendo). */
-const ITEMS: ContentKind[] = ["terminal", "task", "timer", "metrics"];
+const ITEMS: ContentKind[] = ["terminal", "browser", "task", "timer", "metrics"];
 
 /** Barra flotante para crear nodos y agrupar la selección. */
 export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
@@ -68,12 +67,10 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
     >
       {ITEMS.map((kind) => {
         const Icon = KIND_ICON[kind];
-        const action = KIND_ACTION[kind];
         return (
           <DockButton
             key={kind}
             label={t.canvas.newKind[kind]}
-            shortcut={action ? label(action) : undefined}
             onClick={() => {
               // Lo nuevo aparece en el lienzo: se sale del foco para verlo.
               if (focused) setFocus(null);
@@ -102,7 +99,7 @@ export function CanvasDock({ onCreate, onGroup }: CanvasDockProps) {
         </DockButton>
       ))}
       <span className="mx-[3px] my-1 w-px bg-electric-400/20" />
-      <DockButton label={t.canvas.dock.group} shortcut={label("group")} onClick={onGroup}>
+      <DockButton label={t.canvas.dock.group} onClick={onGroup}>
         <GroupIcon className="size-[18px]" />
       </DockButton>
       <span className="mx-[3px] my-1 w-px bg-electric-400/20" />

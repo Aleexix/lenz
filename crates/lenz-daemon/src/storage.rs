@@ -71,6 +71,14 @@ impl Storage {
             .optional()?)
     }
 
+    /// Todos los lienzos guardados, el último cambiado primero.
+    pub fn all_canvases(&self) -> anyhow::Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT document FROM canvas ORDER BY updated_at DESC")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     pub fn save_canvas(&self, id: &str, document: &str) -> anyhow::Result<()> {
         let now = now_ms();
         self.conn.lock().unwrap().execute(

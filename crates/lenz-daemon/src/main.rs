@@ -8,6 +8,8 @@
 //! - `lenz-daemon --plan …`: el comando `lenz plan` de las terminales (ver `plan_cli.rs`).
 
 mod agent_detect;
+mod browser;
+mod browser_mcp;
 mod canvas_background;
 mod chat;
 mod claude_accounts;
@@ -27,6 +29,7 @@ mod session;
 #[cfg(unix)]
 mod shell_path;
 mod storage;
+mod task_context;
 mod usage;
 
 use std::{fs::OpenOptions, sync::Mutex};
@@ -45,6 +48,10 @@ fn main() -> anyhow::Result<()> {
     if args.iter().any(|a| a == "--hook") {
         hooks::run_hook(&args);
         return Ok(());
+    }
+    // Lo abre cada Claude de Lenz como su MCP del navegador (ver `browser_mcp.rs`).
+    if args.iter().any(|a| a == browser_mcp::FLAG) {
+        std::process::exit(browser_mcp::run());
     }
     if args.iter().any(|a| a == plan_cli::FLAG) {
         std::process::exit(plan_cli::run(&args));
@@ -81,6 +88,7 @@ fn main() -> anyhow::Result<()> {
         hooks::install();
         plan_cli::install();
         claude_limits::repair();
+        browser::register_user_mcp();
     });
     let daemon = ipc::Daemon::new(build_id);
     let result = runtime.block_on(ipc::serve(daemon.clone()));

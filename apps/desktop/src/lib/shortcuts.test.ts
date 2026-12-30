@@ -31,26 +31,29 @@ describe("atajos", () => {
     const redo = bindingFor({}, "redo");
     expect(matches(press("Z", "KeyZ", { ctrlKey: true, shiftKey: true }), redo)).toBe(true);
     expect(matches(press("z", "KeyZ", { ctrlKey: true }), redo)).toBe(false);
-    expect(matches(press("t", "KeyT"), bindingFor({}, "newTerminal"))).toBe(true);
-    expect(matches(press("t", "KeyT", { altKey: true }), bindingFor({}, "newTerminal"))).toBe(
-      false,
-    );
+    const notes = bindingFor({}, "notesNew");
+    expect(matches(press("n", "KeyN", { ctrlKey: true }), notes)).toBe(true);
+    expect(matches(press("n", "KeyN", { ctrlKey: true, altKey: true }), notes)).toBe(false);
   });
 
   it("usa la combinación del usuario si la cambió", () => {
-    const custom = parseShortcuts({ group: { mod: true, key: "g" }, nada: { key: "x" } });
-    expect(custom).toEqual({ group: { mod: true, shift: false, alt: false, key: "g" } });
-    expect(matches(press("g", "KeyG"), bindingFor(custom, "group"))).toBe(false);
-    expect(matches(press("g", "KeyG", { ctrlKey: true }), bindingFor(custom, "group"))).toBe(true);
+    const custom = parseShortcuts({ undo: { mod: true, alt: true, key: "u" }, nada: { key: "x" } });
+    expect(custom).toEqual({ undo: { mod: true, shift: false, alt: true, key: "u" } });
+    expect(matches(press("z", "KeyZ", { ctrlKey: true }), bindingFor(custom, "undo"))).toBe(false);
+    expect(
+      matches(press("u", "KeyU", { ctrlKey: true, altKey: true }), bindingFor(custom, "undo")),
+    ).toBe(true);
   });
 
   it("explica por qué no se puede usar una combinación", () => {
     const k = (key: string, code: string, mods = {}) =>
       bindingFromEvent(press(key, code, mods)) as NonNullable<ReturnType<typeof bindingFromEvent>>;
     expect(bindingProblem({}, "viewCanvas", k("p", "KeyP"))).toBe("needsModifier");
-    expect(bindingProblem({}, "group", k("c", "KeyC", { ctrlKey: true }))).toBe("reserved");
-    expect(bindingProblem({}, "group", k("t", "KeyT"))).toEqual({ takenBy: "newTerminal" });
-    expect(bindingProblem({}, "group", k("j", "KeyJ"))).toBeNull();
+    expect(bindingProblem({}, "undo", k("c", "KeyC", { ctrlKey: true }))).toBe("reserved");
+    expect(bindingProblem({}, "undo", k("z", "KeyZ", { ctrlKey: true, shiftKey: true }))).toEqual({
+      takenBy: "redo",
+    });
+    expect(bindingProblem({}, "undo", k("j", "KeyJ"))).toBeNull();
     expect(bindingProblem({}, "viewCanvas", k("j", "KeyJ", { altKey: true }))).toBeNull();
     // En el Chat una tecla sin modificador es de lo que se escribe.
     expect(bindingProblem({}, "chatFind", k("j", "KeyJ"))).toBe("needsModifier");

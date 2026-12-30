@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { alertAttention } from "@/agents/alerts";
+import { BrowserView } from "@/browser/BrowserView";
 import { IconButton } from "@/components/ui/IconButton";
 import { CloseIcon } from "@/components/ui/icons";
 import { useT } from "@/i18n/i18n";
@@ -26,6 +27,7 @@ function dotOf(node: ContentNode) {
   }
   if (node.type === "timer") return node.data.startedAt !== null ? "bg-electric-400" : "bg-ice/35";
   if (node.type === "metrics") return "bg-[#c792ff]";
+  if (node.type === "browser") return "bg-electric-400";
   return "bg-warn";
 }
 
@@ -49,12 +51,22 @@ export function FocusView() {
     }),
   );
   const markExited = useSessionsStore((s) => s.markExited);
+  // Un navegador se abre junto a la terminal que lo usa (la conectada a él), para ver las dos.
+  const agent = useCanvasStore((s) => {
+    if (s.focusId === null || !s.focusId.startsWith("browser-")) return null;
+    const edge = s.edges.find((e) => e.target === s.focusId || e.source === s.focusId);
+    const other = edge && (edge.source === s.focusId ? edge.target : edge.source);
+    const n = s.nodes.find((x) => x.id === other);
+    return n?.type === "terminal" && !n.data.dormant ? n.data.sessionId : null;
+  });
 
   useEffect(() => {
     if (!focusId) return;
     const onKey = (e: KeyboardEvent) => {
       // Dentro de la terminal, Esc es del programa (vim, el agente…), no del foco.
-      const inTerminal = e.target instanceof HTMLElement && e.target.closest(".xterm") !== null;
+      // Y en la página de un navegador con el control tomado, es de la página.
+      const inTerminal =
+        e.target instanceof HTMLElement && e.target.closest(".xterm, .lenz-browser-page") !== null;
       if (e.key === "Escape" && !inTerminal) setFocus(null);
     };
     window.addEventListener("keydown", onKey);
@@ -161,6 +173,27 @@ export function FocusView() {
         ) : node.type === "metrics" ? (
           <div className="mx-auto min-h-0 w-full max-w-[560px] flex-1 overflow-auto">
             <MetricsBody id={node.id} data={node.data} />
+          </div>
+        ) : node.type === "browser" ? (
+          <div className="flex min-h-0 flex-1">
+            {agent && (
+              <div className="lenz-term min-h-0 w-[40%] flex-none border-navy-800 border-r bg-navy-950 p-3">
+                <TerminalView
+                  key={agent}
+                  sessionId={agent}
+                  onExit={(code) => markExited(agent, code)}
+                  onReady={(term) =>
+                    attachTerminalExtras(term, {
+                      notify: showToast,
+                      onAttention: () => alertAttention(agent),
+                    })
+                  }
+                />
+              </div>
+            )}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <BrowserView key={node.id} id={node.id} size="big" />
+            </div>
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">

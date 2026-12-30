@@ -99,6 +99,11 @@ export const emptyTimer = (): TimerNodeData => ({
 export const timerElapsed = (data: TimerNodeData, now = Date.now()) =>
   data.elapsedMs + (data.startedAt === null ? 0 : Math.max(0, now - data.startedAt));
 
+/** Navegador del agente (ADR 0015). El id del nodo es también el del navegador en el daemon. */
+export type BrowserNodeData = {
+  title: string;
+};
+
 /** `null` = todos los agentes. */
 export type MetricsNodeData = { provider: string | null };
 
@@ -124,6 +129,7 @@ export type NoteNodeType = Node<NoteNodeData, "note">;
 export type SquadNodeType = Node<SquadNodeData, "squad">;
 export type TimerNodeType = Node<TimerNodeData, "timer">;
 export type MetricsNodeType = Node<MetricsNodeData, "metrics">;
+export type BrowserNodeType = Node<BrowserNodeData, "browser">;
 
 /** Nodos que se conectan entre sí (los grupos solo los envuelven). */
 export type ContentNode =
@@ -131,7 +137,8 @@ export type ContentNode =
   | TaskNodeType
   | NoteNodeType
   | TimerNodeType
-  | MetricsNodeType;
+  | MetricsNodeType
+  | BrowserNodeType;
 export type ContentKind = ContentNode["type"];
 
 /** Unión de todos los nodos del lienzo. */

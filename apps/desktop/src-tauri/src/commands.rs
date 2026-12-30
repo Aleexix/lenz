@@ -2,9 +2,9 @@
 //! Cada comando delega al daemon a través de `DaemonClient`; nada de lógica de negocio aquí.
 
 use lenz_protocol::{
-    ChatChunk, ChatConversation, ChatHit, ClaudeLimits, DirEntry, DpaFetch, FileContent, GitPanel,
-    GitStatus, NoteEntry, NoteLinks, NoteMatch, Request, Response, SessionId, SessionInfo,
-    UsageBucket, PROTOCOL_VERSION,
+    BrowserInfo, ChatChunk, ChatConversation, ChatHit, ClaudeLimits, DirEntry, DpaFetch,
+    FileContent, GitPanel, GitStatus, NoteEntry, NoteLinks, NoteMatch, Request, Response,
+    SessionId, SessionInfo, UsageBucket, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 use tauri::{
@@ -556,6 +556,53 @@ pub async fn read_chat(
     };
     match client.request(request).await? {
         Response::ChatChunk(chunk) => Ok(chunk),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Abre el navegador del nodo `id` (o da el que ya está abierto). ADR 0015.
+#[tauri::command]
+pub async fn start_browser(client: State<'_, DaemonClient>, id: String) -> CmdResult<BrowserInfo> {
+    match client.request(Request::StartBrowser { id }).await? {
+        Response::Browser(info) => Ok(info),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// El usuario toma (o devuelve) el control del navegador `id`: mientras, el agente espera.
+#[tauri::command]
+pub async fn set_browser_control(
+    client: State<'_, DaemonClient>,
+    id: String,
+    control: bool,
+) -> CmdResult<()> {
+    match client
+        .request(Request::SetBrowserControl { id, control })
+        .await?
+    {
+        Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Abre `url` en el navegador de siempre del usuario.
+#[tauri::command]
+pub async fn open_url(client: State<'_, DaemonClient>, url: String) -> CmdResult<()> {
+    match client.request(Request::OpenUrl { url }).await? {
+        Response::Ok => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Cierra el navegador `id`; con `forget`, borra también su perfil.
+#[tauri::command]
+pub async fn stop_browser(
+    client: State<'_, DaemonClient>,
+    id: String,
+    forget: bool,
+) -> CmdResult<()> {
+    match client.request(Request::StopBrowser { id, forget }).await? {
+        Response::Ok => Ok(()),
         other => Err(unexpected(other)),
     }
 }

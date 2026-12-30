@@ -17,16 +17,20 @@ import {
   profileAccount,
   workArgs,
 } from "@/board/board-model";
+import { BrowserView } from "@/browser/BrowserView";
+import { sessionBrowserId, useBrowserOpen } from "@/browser/browser-session";
 import { levelColor } from "@/canvas/CanvasUsage";
 import { ProviderLogo } from "@/canvas/ProviderLogo";
 import { Button } from "@/components/ui/Button";
 import { Dropdown, DropdownChevron } from "@/components/ui/Dropdown";
+import { IconButton } from "@/components/ui/IconButton";
 import {
   AccountIcon,
   ArchiveIcon,
   ArrowDownIcon,
   ArrowUpIcon,
   AttachIcon,
+  BrowserIcon,
   CanvasIcon,
   ChatIcon,
   ChevronRightIcon,
@@ -403,7 +407,48 @@ export function ChatScreen() {
           <Empty text={t.pick} />
         )}
       </section>
+      {selected && !newChat && (
+        <ChatBrowser session={liveSessionOf(sessions, selected)?.id ?? null} />
+      )}
     </div>
+  );
+}
+
+/**
+ * El navegador del Claude de esta conversación, en vivo al costado (ADR 0015). Aparece cuando
+ * Claude lo abre; se puede esconder y volver a mostrar.
+ */
+function ChatBrowser({ session }: { session: string | null }) {
+  const m = useT().canvas.browser;
+  const id = session ? sessionBrowserId(session) : null;
+  const open = useBrowserOpen(id);
+  const [hidden, setHidden] = useState<string | null>(null);
+  if (!id || !open) return null;
+  if (hidden === id) {
+    return (
+      <button
+        type="button"
+        onClick={() => setHidden(null)}
+        className="flex w-9 flex-none cursor-pointer flex-col items-center gap-2 border-0 border-navy-800 border-l bg-navy-950 pt-3 text-ice/60 hover:text-ice"
+        title={m.showInChat}
+        aria-label={m.showInChat}
+      >
+        <BrowserIcon className="size-4" />
+      </button>
+    );
+  }
+  return (
+    <aside className="flex w-[44%] min-w-[380px] max-w-[760px] flex-none flex-col border-navy-800 border-l bg-navy-900">
+      <div className="flex items-center gap-2 border-navy-800 border-b px-3 py-2">
+        <BrowserIcon className="size-3.5 text-electric-400" />
+        <span className="font-semibold text-body">{m.defaultTitle}</span>
+        <span className="text-caption text-ice/50">{m.live}</span>
+        <IconButton label={m.hideInChat} className="ml-auto" onClick={() => setHidden(id)}>
+          <CloseIcon className="size-3.5" />
+        </IconButton>
+      </div>
+      <BrowserView id={id} />
+    </aside>
   );
 }
 

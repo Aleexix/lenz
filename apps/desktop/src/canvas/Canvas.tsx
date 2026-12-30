@@ -16,7 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { hasMod, isMac } from "@/lib/platform";
-import { eventKey, type ShortcutAction } from "@/lib/shortcuts";
+import { eventKey } from "@/lib/shortcuts";
 import { isShortcut } from "@/lib/use-shortcuts";
 import { resolveAppearance } from "@/settings/apply-appearance";
 import { doneColumnIds, labColumnIds } from "@/settings/persistence";
@@ -80,11 +80,6 @@ const pinchBoost = (e: WheelEvent) =>
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.closest("input, textarea, select, .xterm") !== null);
-
-const SHORTCUT_KINDS: [ShortcutAction, ContentKind][] = [
-  ["newTerminal", "terminal"],
-  ["newTask", "task"],
-];
 
 function FlowCanvas() {
   const snapEnabled = useSettingsStore((s) => s.settings.canvasSnap);
@@ -265,19 +260,13 @@ function FlowCanvas() {
     setViewport(crisp);
   }, [getViewport, moveViewport, setViewport]);
 
-  // Atajos de una tecla (sin modificadores) mientras no se escribe en ningún lado.
+  // Deshacer, rehacer y Enter, mientras no se escribe en ningún lado. (Las teclas solas para crear
+  // nodos se quitaron: se disparaban al escribir en el navegador.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
       // Las combinaciones se eligen en Ajustes > Atajos. En un campo de texto, Mod+Z deshace el texto.
-      const kind = SHORTCUT_KINDS.find(([action]) => isShortcut(e, action))?.[1];
-      if (kind) {
-        e.preventDefault();
-        createInCenter(kind);
-      } else if (isShortcut(e, "group")) {
-        e.preventDefault();
-        groupSelection();
-      } else if (isShortcut(e, "undo")) {
+      if (isShortcut(e, "undo")) {
         e.preventDefault();
         undo();
       } else if (isShortcut(e, "redo") || (hasMod(e) && !e.shiftKey && eventKey(e) === "y")) {
@@ -297,7 +286,7 @@ function FlowCanvas() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [createInCenter, groupSelection, undo, redo]);
+  }, [undo, redo]);
 
   const onConnectEnd: OnConnectEnd = (event, state) => {
     setConnecting(false);

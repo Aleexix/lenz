@@ -33,16 +33,26 @@ pub const DISCONNECTED_EVENT: &str = "daemon-disconnected";
 pub const AGENT_STATE_EVENT: &str = "agent-state";
 /// Evento global: algo cambió en la bóveda de notas vigilada.
 pub const NOTES_CHANGED_EVENT: &str = "notes-changed";
+/// El Claude de una sesión abrió su navegador (ADR 0015).
+pub const BROWSER_OPENED_EVENT: &str = "browser-opened";
+/// El agente quiso usar un navegador que tenía el usuario.
+pub const BROWSER_BLOCKED_EVENT: &str = "browser-blocked";
+/// El agente va a usar una herramienta del navegador.
+pub const BROWSER_ACTIVITY_EVENT: &str = "browser-activity";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pedidos que esperan a otro programa: un push por la red, los hooks del commit o Claude.
 const SLOW_REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
+/// Abrir un navegador: el daemon espera hasta 15 s a que abra su puerto (ver `browser.rs`).
+const BROWSER_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn timeout_for(request: &Request) -> Duration {
     match request {
         Request::GitCommit { .. }
         | Request::GitPush { .. }
         | Request::SuggestCommitMessage { .. } => SLOW_REQUEST_TIMEOUT,
+        Request::StartBrowser { .. } | Request::StopBrowser { .. } => BROWSER_REQUEST_TIMEOUT,
+        Request::SetBrowserControl { .. } | Request::OpenUrl { .. } => REQUEST_TIMEOUT,
         _ => REQUEST_TIMEOUT,
     }
 }
@@ -332,6 +342,20 @@ impl DaemonClient {
 }
 
 #[derive(Clone, serde::Serialize)]
+struct BrowserActivityPayload {
+    id: String,
+    tool: String,
+    target: Option<String>,
+    text: Option<String>,
+}
+
+#[derive(Clone, serde::Serialize)]
+struct BrowserOpenedPayload {
+    id: String,
+    session: SessionId,
+}
+
+#[derive(Clone, serde::Serialize)]
 struct NotesChangedPayload {
     vault: String,
     paths: Vec<String>,
@@ -370,6 +394,31 @@ fn dispatch(app: &AppHandle, subscribers: &Subscribers, event: Event) {
                     tool,
                 },
             );
+            return;
+        }
+        Event::BrowserActivity {
+            id,
+            tool,
+            target,
+            text,
+        } => {
+            let _ = app.emit(
+                BROWSER_ACTIVITY_EVENT,
+                BrowserActivityPayload {
+                    id,
+                    tool,
+                    target,
+                    text,
+                },
+            );
+            return;
+        }
+        Event::BrowserBlocked { id } => {
+            let _ = app.emit(BROWSER_BLOCKED_EVENT, id);
+            return;
+        }
+        Event::BrowserOpened { id, session } => {
+            let _ = app.emit(BROWSER_OPENED_EVENT, BrowserOpenedPayload { id, session });
             return;
         }
         Event::NotesChanged { vault, paths } => {

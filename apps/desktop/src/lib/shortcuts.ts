@@ -12,9 +12,6 @@ export type ShortcutAction =
   | "viewBoard"
   | "viewChat"
   | "openSettings"
-  | "newTerminal"
-  | "newTask"
-  | "group"
   | "undo"
   | "redo"
   | "notesQuickOpen"
@@ -57,9 +54,6 @@ export const SHORTCUTS: readonly {
   { action: "notesGraph", scope: "notes", binding: bind("g", { mod: true }) },
   { action: "notesTask", scope: "notes", binding: bind("l", { mod: true }) },
   { action: "notesHighlight", scope: "notes", binding: bind("h", { mod: true, shift: true }) },
-  { action: "newTerminal", scope: "canvas", binding: bind("t") },
-  { action: "newTask", scope: "canvas", binding: bind("a") },
-  { action: "group", scope: "canvas", binding: bind("g") },
   { action: "undo", scope: "canvas", binding: bind("z", { mod: true }) },
   { action: "redo", scope: "canvas", binding: bind("z", { mod: true, shift: true }) },
 ];
@@ -167,9 +161,3 @@ export function parseShortcuts(raw: unknown): ShortcutMap {
   }
   return out;
 }
-
-/** Atajo que crea cada tipo de nodo en el lienzo (los paneles nuevos no tienen tecla propia). */
-export const KIND_ACTION: Partial<Record<string, ShortcutAction>> = {
-  terminal: "newTerminal",
-  task: "newTask",
-};

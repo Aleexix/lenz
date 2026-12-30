@@ -79,13 +79,15 @@ pub fn run(args: &[String]) -> i32 {
         .skip(1)
         .map(String::as_str)
         .collect();
+    // `lenz task`: la tarea conectada a la terminal (título, descripción, checks…).
+    let task = matches!(rest.first(), Some(&("task" | "tarea")));
     // `lenz plan set …` y también `lenz set …`.
     let rest = match rest.first() {
         Some(&"plan") => &rest[1..],
         _ => &rest[..],
     };
     let Ok(session) = std::env::var("LENZ_SESSION_ID") else {
-        write_err("lenz plan solo funciona dentro de una terminal de Lenz.");
+        write_err("lenz solo funciona dentro de una terminal de Lenz.");
         return 1;
     };
     if let Ok(endpoint) = std::env::var(hooks::ENDPOINT_ENV) {
@@ -98,6 +100,19 @@ pub fn run(args: &[String]) -> i32 {
     else {
         return 1;
     };
+    if task {
+        return match runtime.block_on(send(Request::SessionTask { session })) {
+            Ok(Response::Text(text)) => {
+                println_out(&text);
+                0
+            }
+            Ok(_) => 1,
+            Err(e) => {
+                write_err(&format!("lenz task: {e:#}"));
+                1
+            }
+        };
+    }
     match runtime.block_on(execute(&session, rest)) {
         Ok(text) => {
             println_out(&text);
@@ -247,7 +262,7 @@ async fn plan_of(session: &SessionId) -> anyhow::Result<Vec<PlanItem>> {
     }
 }
 
-async fn send(request: Request) -> anyhow::Result<Response> {
+pub(crate) async fn send(request: Request) -> anyhow::Result<Response> {
     let stream = tokio::time::timeout(std::time::Duration::from_secs(3), transport::connect())
         .await
         .map_err(|_| anyhow::anyhow!("Lenz no responde"))??;

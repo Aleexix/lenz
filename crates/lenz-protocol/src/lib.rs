@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// Versión del protocolo. Se compara en el handshake; si no coincide, la app reinicia el daemon.
-pub const PROTOCOL_VERSION: u32 = 27;
+pub const PROTOCOL_VERSION: u32 = 28;
 
 /// La versión más vieja del daemon con la que este cliente sabe hablar. Un daemon compatible
 /// (de esta versión o más nueva) no se reinicia mientras tenga terminales abiertas: reiniciarlo
@@ -33,7 +33,9 @@ pub const PROTOCOL_VERSION: u32 = 27;
 /// 27: `SearchChats` (buscar dentro de las conversaciones). Un daemon viejo no lo entiende.
 /// También suma `preview` en `ChatConversation` y `model`, `git_branch` y `context_tokens` en
 /// `ChatChunk`, con `#[serde(default)]`.
-pub const MIN_DAEMON_PROTOCOL: u32 = 27;
+/// 28: `StartBrowser`, `SessionBrowser` y `StopBrowser`, y `Event::BrowserOpened` (navegador del
+/// agente, ADR 0015), y `SessionTask` (`lenz task`). Un daemon viejo no los entiende.
+pub const MIN_DAEMON_PROTOCOL: u32 = 28;
 
 /// Identificador de una sesión de terminal administrada por el daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -739,8 +741,61 @@ pub enum Request {
         cwd: String,
         query: String,
     },
+    /// Abre el navegador del nodo `id` del lienzo (o da el que ya está abierto; ADR 0015).
+    StartBrowser {
+        id: String,
+    },
+    /// El navegador de la sesión `session` (lo pide el MCP del navegador de su Claude). Sin
+    /// `start`, solo reserva su puerto (no lo abre); con `start`, lo abre si hace falta y, si lo
+    /// abrió, avisa a la app con [`Event::BrowserOpened`].
+    SessionBrowser {
+        session: SessionId,
+        start: bool,
+    },
+    /// La tarea conectada a la terminal `session` en el lienzo, en texto para el agente
+    /// (`lenz task`). Responde [`Response::Text`].
+    SessionTask {
+        session: SessionId,
+    },
+    /// El usuario tomó (o devolvió) el control del navegador `id`. Mientras lo tiene, el agente no
+    /// puede usarlo: `SessionBrowser { start: true }` responde un error que se lo explica.
+    SetBrowserControl {
+        id: String,
+        control: bool,
+    },
+    /// El agente de `session` va a usar una herramienta del navegador (lo manda su MCP justo
+    /// antes): la app lo muestra en el nodo. `target`: el elemento ("Agregar al carrito"),
+    /// `text`: lo que escribe o la dirección que abre.
+    BrowserActivity {
+        session: SessionId,
+        tool: String,
+        target: Option<String>,
+        text: Option<String>,
+    },
+    /// Abre `url` (http o https) en el navegador de siempre del usuario.
+    OpenUrl {
+        url: String,
+    },
+    /// Cierra el navegador `id`. `forget`: borra también su perfil (el nodo se quitó).
+    StopBrowser {
+        id: String,
+        forget: bool,
+    },
     /// Apaga el daemon (y todas sus sesiones).
     Shutdown,
+}
+
+/// Un navegador del agente abierto ([`Request::StartBrowser`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserInfo {
+    pub id: String,
+    /// WebSocket del CDP del navegador (`ws://127.0.0.1:<port>/devtools/browser/…`).
+    pub ws_url: String,
+    pub port: u16,
+    /// Archivo para `claude --mcp-config`: el MCP de Playwright conectado a este navegador.
+    pub mcp_config: String,
+    /// `Edge`, `Chrome`…
+    pub browser: String,
 }
 
 /// Mensaje daemon → app.
@@ -798,6 +853,8 @@ pub enum Response {
     /// Respuesta a [`Request::SearchChats`]: las conversaciones donde aparece, la más reciente
     /// primero.
     ChatHits(Vec<ChatHit>),
+    /// Respuesta a [`Request::StartBrowser`].
+    Browser(BrowserInfo),
     File(FileContent),
     /// Fecha de modificación, en milisegundos desde 1970 (`None`: el archivo no existe).
     Modified(Option<i64>),
@@ -860,6 +917,18 @@ pub enum Event {
     /// Algo cambió en la bóveda de notas vigilada ([`Request::WatchNotes`]). Va a todos los
     /// clientes. `paths`: rutas relativas a la bóveda con `/` (agrupadas, sin repetir).
     NotesChanged { vault: String, paths: Vec<String> },
+    /// El Claude de `session` abrió su navegador ([`Request::SessionBrowser`]): la app muestra el
+    /// nodo `id` junto a esa terminal.
+    BrowserOpened { id: String, session: SessionId },
+    /// El agente quiso usar el navegador `id` mientras el usuario tenía el control: quedó esperando.
+    BrowserBlocked { id: String },
+    /// El agente va a usar una herramienta en el navegador `id` ([`Request::BrowserActivity`]).
+    BrowserActivity {
+        id: String,
+        tool: String,
+        target: Option<String>,
+        text: Option<String>,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]

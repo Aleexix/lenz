@@ -11,8 +11,8 @@ use std::{
 };
 
 use lenz_protocol::{
-    frame, ClientMessage, Event, Request, Response, ServerMessage, SessionId, SessionInfo,
-    PROTOCOL_VERSION,
+    frame, BrowserInfo, ClientMessage, Event, Request, Response, ServerMessage, SessionId,
+    SessionInfo, PROTOCOL_VERSION,
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -28,6 +28,7 @@ use tokio::{
 
 use crate::{
     agent_detect::AgentDetector,
+    browser::BrowserManager,
     files, notes, resume,
     session::{CreateSpec, Session, SessionManager, SessionOutput},
     storage::Storage,
@@ -56,6 +57,8 @@ pub struct Daemon {
     agents: AgentDetector,
     /// La bóveda de notas que se está vigilando (una sola para todo Lenz; ADR 0009).
     notes: Mutex<Option<notes::Watcher>>,
+    /// Navegadores del agente abiertos (ADR 0015).
+    browsers: BrowserManager,
 }
 
 impl Daemon {
@@ -87,6 +90,7 @@ impl Daemon {
             shutdown: watch::Sender::new(false),
             events,
             notes: Mutex::new(None),
+            browsers: BrowserManager::default(),
         })
     }
 
@@ -109,6 +113,7 @@ pub async fn serve(daemon: Arc<Daemon>) -> anyhow::Result<()> {
     tokio::spawn(idle_watchdog(daemon.clone()));
     let result = platform::serve(daemon.clone()).await;
     save_sessions(&daemon);
+    daemon.browsers.stop_all();
     result
 }
 
@@ -255,6 +260,26 @@ where
             });
             continue;
         }
+        // Abrir un navegador espera a que abra su puerto (hasta unos segundos): en otro hilo.
+        if matches!(
+            msg.request,
+            Request::StartBrowser { .. }
+                | Request::SessionBrowser { .. }
+                | Request::SetBrowserControl { .. }
+                | Request::BrowserActivity { .. }
+                | Request::OpenUrl { .. }
+                | Request::StopBrowser { .. }
+        ) {
+            let out = out_tx.clone();
+            let id = msg.id;
+            let request = msg.request;
+            let daemon = daemon.clone();
+            tokio::task::spawn_blocking(move || {
+                let response = browser_request(&daemon, request);
+                let _ = out.blocking_send(ServerMessage::Response { id, response });
+            });
+            continue;
+        }
         // Leer o guardar archivos puede tardar (un disco lento, una imagen grande): se hace en
         // otro hilo para que la entrada de las terminales de este cliente no espere detrás.
         if is_file_request(&msg.request) {
@@ -334,6 +359,8 @@ fn handle_request(
             // `claude --resume`: con la cuenta que tiene la conversación; si ninguna la tiene
             // (nunca se guardó), abre Claude de cero.
             let (command, env) = resume::prepare(command, env);
+            // Todo Claude de Lenz lleva el MCP del navegador, dormido hasta que lo use (ADR 0015).
+            let command = command.map(with_browser_mcp);
             match daemon.sessions.create(CreateSpec {
                 cwd,
                 command,
@@ -577,8 +604,117 @@ fn handle_request(
         Request::DpaTickets { .. } => Response::Error {
             message: "DpaTickets se atiende aparte".into(),
         },
+        // Se atienden antes, en `handle_client`, en otro hilo.
+        Request::StartBrowser { .. }
+        | Request::SessionBrowser { .. }
+        | Request::SetBrowserControl { .. }
+        | Request::BrowserActivity { .. }
+        | Request::OpenUrl { .. }
+        | Request::StopBrowser { .. } => Response::Error {
+            message: "el navegador se atiende aparte".into(),
+        },
+        Request::SessionTask { session } => {
+            let canvases = daemon
+                .storage
+                .as_ref()
+                .map(|s| s.all_canvases().unwrap_or_default())
+                .unwrap_or_default();
+            let text = canvases
+                .iter()
+                .find_map(|doc| crate::task_context::render(doc, &session.0))
+                .unwrap_or_else(|| "Esta terminal no está en ningún lienzo.".into());
+            Response::Text(text)
+        }
         Request::Shutdown => Response::Ok,
     }
+}
+
+/// Suma `--mcp-config` con el MCP del navegador a un comando de Claude Code que no lo tenga.
+fn with_browser_mcp(mut command: Vec<String>) -> Vec<String> {
+    // Registrado en las cuentas de Claude (ámbito de usuario): no hace falta sumarlo.
+    if crate::browser::user_mcp_registered() || !resume::is_claude(command.first()) {
+        return command;
+    }
+    let has = command
+        .windows(2)
+        .any(|w| w[0] == "--mcp-config" && w[1].ends_with("lenz-mcp.json"));
+    if has {
+        return command;
+    }
+    match crate::browser::lazy_mcp_config() {
+        Ok(path) => {
+            command.push("--mcp-config".into());
+            command.push(path.to_string_lossy().into_owned());
+        }
+        Err(e) => tracing::warn!(error = %format!("{e:#}"), "sin MCP del navegador"),
+    }
+    command
+}
+
+/// Abrir o cerrar un navegador del agente (`browser.rs`). Bloqueante.
+fn browser_request(daemon: &Daemon, request: Request) -> Response {
+    let result = match request {
+        Request::StartBrowser { id } => daemon.browsers.start(&id).map(Response::Browser),
+        Request::SessionBrowser { session, start } => {
+            let id = crate::browser::session_browser_id(&session.0);
+            // El usuario lo está usando: el agente no lo toca, y se le dice qué hacer.
+            if start && daemon.browsers.is_controlled(&id) {
+                let _ = daemon.events.send(Event::BrowserBlocked { id });
+                return error(anyhow::anyhow!(
+                    "El usuario tomó el control del navegador y lo está usando. No lo uses ahora: \
+                     espera a que te lo devuelva (o pregúntale si ya terminó) y vuelve a intentarlo."
+                ));
+            }
+            if start {
+                daemon.browsers.start_fresh(&id).map(|(info, fresh)| {
+                    // La app pone el nodo junto a la terminal de la sesión.
+                    if fresh {
+                        let _ = daemon.events.send(Event::BrowserOpened {
+                            id: id.clone(),
+                            session,
+                        });
+                    }
+                    Response::Browser(info)
+                })
+            } else {
+                daemon.browsers.reserve(&id).map(|port| {
+                    Response::Browser(BrowserInfo {
+                        id,
+                        port,
+                        ws_url: String::new(),
+                        mcp_config: String::new(),
+                        browser: String::new(),
+                    })
+                })
+            }
+        }
+        Request::BrowserActivity {
+            session,
+            tool,
+            target,
+            text,
+        } => {
+            let _ = daemon.events.send(Event::BrowserActivity {
+                id: crate::browser::session_browser_id(&session.0),
+                tool,
+                target,
+                text,
+            });
+            Ok(Response::Ok)
+        }
+        Request::OpenUrl { url } => crate::browser::open_external(&url).map(|()| Response::Ok),
+        Request::SetBrowserControl { id, control } => {
+            daemon.browsers.set_control(&id, control);
+            Ok(Response::Ok)
+        }
+        Request::StopBrowser { id, forget } => {
+            daemon.browsers.stop(&id, forget).map(|()| Response::Ok)
+        }
+        other => Err(anyhow::anyhow!(
+            "no es una petición del navegador: {other:?}"
+        )),
+    };
+    result.unwrap_or_else(error)
 }
 
 fn is_file_request(request: &Request) -> bool {

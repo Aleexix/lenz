@@ -101,7 +101,7 @@ pub fn without_missing_resume(
     Some(command)
 }
 
-fn is_claude(program: Option<&String>) -> bool {
+pub(crate) fn is_claude(program: Option<&String>) -> bool {
     program
         .and_then(|p| Path::new(p).file_stem())
         .and_then(|s| s.to_str())

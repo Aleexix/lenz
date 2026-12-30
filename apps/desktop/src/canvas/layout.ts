@@ -13,6 +13,10 @@ export const METRICS_NODE_WIDTH = 720;
 export const METRICS_NODE_HEIGHT = 600;
 /** Lo mínimo para que el panel de métricas se lea (más chico, una sola columna). */
 export const METRICS_MIN = { minWidth: 380, minHeight: 300 };
+/** El navegador nace con la proporción de su ventana (1280 × 800) más sus barras. */
+export const BROWSER_NODE_WIDTH = 720;
+export const BROWSER_NODE_HEIGHT = 560;
+export const BROWSER_MIN = { minWidth: 420, minHeight: 300 };
 const GRID_GAP = 40;
 const GRID_COLUMNS = 2;
 export const SNAP = 20;
@@ -40,6 +44,7 @@ export const NODE_SIZE: Record<ContentKind, { width: number; height: number }> =
   note: { width: NOTE_NODE_WIDTH, height: 150 },
   timer: { width: TIMER_NODE_WIDTH, height: 230 },
   metrics: { width: METRICS_NODE_WIDTH, height: METRICS_NODE_HEIGHT },
+  browser: { width: BROWSER_NODE_WIDTH, height: BROWSER_NODE_HEIGHT },
 };
 
 /** Marco de los grupos alrededor de sus nodos (múltiplos de SNAP: el marco queda en la grilla). */

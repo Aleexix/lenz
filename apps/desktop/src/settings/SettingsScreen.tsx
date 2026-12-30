@@ -7,6 +7,7 @@ import { fieldClass } from "./SettingsControls";
 import { AboutSection } from "./sections/AboutSection";
 import { AppearanceSection } from "./sections/AppearanceSection";
 import { CanvasSection } from "./sections/CanvasSection";
+import { CommandsSection } from "./sections/CommandsSection";
 import { DpaSection } from "./sections/DpaSection";
 import { GeneralSection } from "./sections/GeneralSection";
 import { NotesSection } from "./sections/NotesSection";
@@ -26,6 +27,7 @@ const SECTIONS: { id: SectionId; category: Category; Component: ComponentType }[
   { id: "shortcuts", category: "app", Component: ShortcutsSection },
   { id: "providers", category: "agents", Component: ProvidersSection },
   { id: "skills", category: "agents", Component: SkillsSection },
+  { id: "commands", category: "agents", Component: CommandsSection },
   { id: "terminal", category: "workspace", Component: TerminalSection },
   { id: "canvas", category: "workspace", Component: CanvasSection },
   { id: "notes", category: "workspace", Component: NotesSection },

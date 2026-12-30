@@ -116,7 +116,13 @@ const PLAN_CONTEXT: &str = "Estás en una terminal de Lenz. Cuando un trabajo te
 arma el plan con el comando `lenz plan` (ya está en el PATH; ejecútalo con tu herramienta de \
 comandos): `lenz plan set \"paso 1\" \"paso 2\" …` crea el plan, `lenz plan start N` al empezar \
 un paso, `lenz plan done N` al terminarlo y `lenz plan` lo muestra. Lenz muestra esos pasos como \
-checks en la tarea del lienzo conectada a esta terminal. No busques otra forma de hablar con Lenz.";
+checks en la tarea del lienzo conectada a esta terminal. Para saber qué tarea te tocó (título, \
+descripción, prioridad, checks y notas de contexto), ejecuta `lenz task`. Para cualquier cosa en \
+un navegador (abrir una página, probar una web, iniciar sesión, leer la consola), usa las \
+herramientas `mcp__lenz-browser__*`: es el navegador de Lenz, que el usuario ve en vivo junto a \
+esta terminal. No abras páginas en el navegador del usuario (ni con comandos como `start`/`open` \
+ni con otras extensiones o skills de navegador) salvo que te lo pida así. No busques otra forma \
+de hablar con Lenz.";
 
 /// La salida del hook de `SessionStart`: JSON que Claude Code agrega a su contexto.
 fn start_output() -> String {
@@ -396,6 +402,7 @@ mod tests {
             .as_str()
             .unwrap();
         assert!(context.contains("lenz plan set") && context.contains("lenz plan done"));
+        assert!(context.contains("mcp__lenz-browser__") && context.contains("lenz task"));
     }
 
     #[test]

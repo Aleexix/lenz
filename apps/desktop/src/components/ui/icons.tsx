@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowDown,
   ArrowDownWideNarrow,
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   Bot,
@@ -13,8 +14,10 @@ import {
   ChevronsDownUp,
   CircleCheck,
   CircleUser,
+  Copy,
   Database,
   Ellipsis,
+  ExternalLink,
   Eye,
   EyeOff,
   FilePlus,
@@ -25,12 +28,14 @@ import {
   FolderTree,
   Gauge,
   GitBranch,
+  Globe,
   Group,
   ListTodo,
   LoaderCircle,
   Lock,
   Maximize2,
   MessageSquare,
+  MousePointer2,
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
@@ -42,6 +47,7 @@ import {
   Redo2,
   RefreshCw,
   RotateCcw,
+  RotateCw,
   Scan,
   Search,
   Settings,
@@ -61,6 +67,8 @@ import {
   Workflow,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
 /**
@@ -198,3 +206,19 @@ export const LabIcon = wrap(FlaskConical);
 export const LockIcon = wrap(Lock);
 /** Automático. */
 export const AutoIcon = wrap(Zap);
+/** Globo terráqueo (el navegador del agente). */
+export const BrowserIcon = wrap(Globe);
+/** Flecha a la izquierda (atrás). */
+export const ArrowLeftIcon = wrap(ArrowLeft);
+/** Flecha en círculo (recargar la página). */
+export const ReloadIcon = wrap(RotateCw);
+/** Puntero (tomar el control del navegador). */
+export const PointerIcon = wrap(MousePointer2);
+/** Dos hojas (copiar). */
+export const CopyIcon = wrap(Copy);
+/** Flecha saliendo de un cuadro (abrir afuera). */
+export const ExternalIcon = wrap(ExternalLink);
+/** Lupa con más (acercar). */
+export const ZoomInIcon = wrap(ZoomIn);
+/** Lupa con menos (alejar). */
+export const ZoomOutIcon = wrap(ZoomOut);

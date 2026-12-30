@@ -129,4 +129,21 @@ describe("persistencia del lienzo", () => {
     const t = odd?.nodes[0];
     expect(t?.type === "timer" && t.data).toEqual(emptyTimer());
   });
+
+  it("guarda navegadores con su tamaño", () => {
+    const browser: LenzNode = {
+      id: "browser-a1b2c3d4",
+      type: "browser",
+      position: { x: 900, y: 40 },
+      width: 760,
+      height: 540,
+      data: { title: "Navegador" },
+    };
+    const back = parseCanvas(serializeCanvas({ nodes: [browser], edges: [], viewport: null }));
+    expect(back?.nodes).toEqual([{ ...browser, dragHandle: ".node-drag-handle" }]);
+    const bare = parseCanvas(
+      JSON.stringify({ version: 1, nodes: [{ id: "browser-x", type: "browser", x: 0, y: 0 }] }),
+    );
+    expect(bare?.nodes[0]).toMatchObject({ type: "browser", data: { title: "Navegador" } });
+  });
 });

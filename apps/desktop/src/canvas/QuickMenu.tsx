@@ -3,15 +3,13 @@ import { launchSpec } from "@/agents/profiles";
 import { useInstalledAgents } from "@/agents/use-installed-agents";
 import { useT } from "@/i18n/i18n";
 import { hasBackend } from "@/lib/ipc";
-import { KIND_ACTION } from "@/lib/shortcuts";
-import { isShortcut, useShortcutLabels } from "@/lib/use-shortcuts";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { KindBadge } from "./nodes/NodeWindow";
 import { ProviderLogo } from "./ProviderLogo";
 import type { ContentKind } from "./types";
 
 /** Las notas ya no se crean (las de lienzos viejos se siguen viendo y se pueden borrar). */
-const OPTIONS: ContentKind[] = ["terminal", "task", "timer", "metrics"];
+const OPTIONS: ContentKind[] = ["terminal", "browser", "task", "timer", "metrics"];
 
 /** Menú rápido para elegir qué nodo crear (doble clic, "+", o conexión soltada en el vacío). */
 export function QuickMenu() {
@@ -21,7 +19,6 @@ export function QuickMenu() {
   const createAt = useCanvasStore((s) => s.createAt);
   const ref = useRef<HTMLDivElement>(null);
   const agents = useInstalledAgents(menu !== null);
-  const label = useShortcutLabels();
 
   useEffect(() => {
     if (!menu) return;
@@ -33,16 +30,11 @@ export function QuickMenu() {
       }
       // Los agentes van con números: 1 = el predeterminado.
       const agent = /^[1-9]$/.test(e.key) ? agents[Number(e.key) - 1] : undefined;
-      const option = OPTIONS.find((kind) => {
-        const action = KIND_ACTION[kind];
-        return action !== undefined && isShortcut(e, action);
-      });
-      if (!option && !agent) return;
+      if (!agent) return;
       // El atajo lo resuelve el menú, no el lienzo.
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (agent) void createAt("terminal", menu.place, launchSpec(agent));
-      else if (option) void createAt(option, menu.place);
+      void createAt("terminal", menu.place, launchSpec(agent));
     };
     const onDown = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) closeMenu();
@@ -91,11 +83,6 @@ export function QuickMenu() {
                 {disabled ? t.canvas.quickMenu.desktopOnly : t.canvas.quickMenu.hints[kind]}
               </em>
             </span>
-            {KIND_ACTION[kind] && (
-              <small className="ml-auto font-mono text-caption text-ice/60">
-                {label(KIND_ACTION[kind])}
-              </small>
-            )}
           </button>
         );
       })}

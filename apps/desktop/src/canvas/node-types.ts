@@ -1,5 +1,6 @@
 import type { EdgeTypes, NodeTypes } from "@xyflow/react";
 import { FlowEdgeView } from "./edges/FlowEdgeView";
+import { BrowserNode } from "./nodes/BrowserNode";
 import { MetricsNode } from "./nodes/MetricsNode";
 import { NoteNode } from "./nodes/NoteNode";
 import { SquadNode } from "./nodes/SquadNode";
@@ -20,6 +21,7 @@ export const nodeTypes = {
   timer: TimerNode,
   metrics: MetricsNode,
   squad: SquadNode,
+  browser: BrowserNode,
 } satisfies NodeTypes;
 
 export const edgeTypes = {

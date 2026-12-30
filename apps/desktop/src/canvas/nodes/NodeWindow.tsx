@@ -2,6 +2,7 @@ import { Handle, Position } from "@xyflow/react";
 import { type ReactNode, useContext } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import {
+  BrowserIcon,
   ChartIcon,
   CloseIcon,
   ExpandIcon,
@@ -22,6 +23,7 @@ export const KIND_ICON: Record<ContentKind, (props: { className?: string }) => R
   note: NoteIcon,
   timer: TimerIcon,
   metrics: ChartIcon,
+  browser: BrowserIcon,
 };
 
 /** Color de acento de cada tipo de nodo. */
@@ -32,6 +34,7 @@ const KIND_TONE: Record<ContentKind, string> = {
   // Monocromo, como el temporizador quieto (el acento es para cuando corre).
   timer: "text-ice/85 bg-ice/10",
   metrics: "text-[#c792ff] bg-[#c792ff]/15",
+  browser: "text-electric-400 bg-electric-400/15",
 };
 
 export function KindBadge({

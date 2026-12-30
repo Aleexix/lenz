@@ -95,7 +95,7 @@ describe("ajustes", () => {
       canvasDim: 30,
       canvasBlur: 4,
       canvasDots: true,
-      shortcuts: { group: { mod: true, shift: false, alt: false, key: "g" } },
+      shortcuts: { undo: { mod: true, shift: false, alt: true, key: "u" } },
       notesVault: "/Users/ana/Notas",
       notesTabs: ["Inicio.md", "Proyectos/Lenz.md"],
       notesActive: "Proyectos/Lenz.md",
